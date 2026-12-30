@@ -124,7 +124,7 @@ export function analyzePractice(
   );
   if (results.some((result) => result.error))
     return { results, stages: null, plan: null };
-  const { items, target, shortfall } = selectItems(
+  const { items, target, shortfall, size } = selectItems(
     candidates,
     amount,
     seed,
@@ -150,7 +150,12 @@ export function analyzePractice(
     eligibility: Object.freeze({ ...eligibility }),
     stopWords: Object.freeze({ ...stopWords }),
   };
-  return { results, stages, plan };
+  const overlapping = stages.retained - size;
+  return {
+    results,
+    stages: overlapping ? { ...stages, overlapping } : stages,
+    plan,
+  };
 }
 
 export type PracticeSession = NonNullable<ReturnType<typeof startPractice>>;

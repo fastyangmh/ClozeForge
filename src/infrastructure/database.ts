@@ -1,3 +1,4 @@
+import { mergeSettings, type DrawChange } from "../domain/cloze/preferences";
 import {
   canSaveRound,
   canSettleRound,
@@ -376,16 +377,16 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
     };
   }
 
+  async readDraw(id: string) {
+    return (await this.db.documents.get(id))?.draw;
+  }
   loadPreferences(scope: "defaults" | "draft" = "defaults") {
     return this.db.preferences.get(scope);
   }
   async savePreferences(
     next: SavedPreferences,
     previous?: SavedPreferences,
-    changes: ReadonlyMap<
-      string,
-      { before: DrawSettings; next: DrawSettings }
-    > = new Map(),
+    changes: ReadonlyMap<string, DrawChange> = new Map(),
   ) {
     const { preferences } = this.db;
     await this.db.transaction(
@@ -511,24 +512,4 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
       },
     );
   }
-}
-
-// A different tab may have written other fields since this workspace loaded.
-function mergeSettings<T extends DrawSettings>(stored: T, before: T, next: T) {
-  function changed<T extends object>(current: T, previous: T, values: T): T {
-    const result = { ...current };
-    for (const key in values)
-      if (values[key] !== previous[key]) result[key] = values[key];
-    return result;
-  }
-  return {
-    ...changed(stored, before, next),
-    grading: changed(stored.grading, before.grading, next.grading),
-    stopWords: changed(stored.stopWords, before.stopWords, next.stopWords),
-    eligibility: changed(
-      stored.eligibility,
-      before.eligibility,
-      next.eligibility,
-    ),
-  };
 }

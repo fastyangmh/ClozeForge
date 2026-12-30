@@ -1,3 +1,5 @@
+import { practiceRecency, type HistoryEntry } from "../domain/learning/history";
+import type { Document } from "../domain/document/document";
 import { defaultAmount } from "../domain/cloze/amount";
 import type { RuleResult, RuleStages } from "../domain/cloze/rules";
 import { selectionSettings } from "../domain/cloze/selection";
@@ -35,6 +37,20 @@ export function practiceSettings(
   };
 }
 
+export function analysisInput(
+  document: Document,
+  settings: ReturnType<typeof practiceSettings>,
+  records: readonly HistoryEntry[],
+) {
+  return {
+    document,
+    settings,
+    ...(settings.mode === "random" && {
+      recency: practiceRecency(records, document.id),
+    }),
+  };
+}
+
 type RuleIssue = { kind: "syntax" | "timeout" | "execution"; index: number };
 type Status = "idle" | "saving" | "analyzing" | "empty" | "failed";
 export function useAnalysis(onStart: (plan: PracticeSession) => void) {
@@ -69,7 +85,9 @@ export function useAnalysis(onStart: (plan: PracticeSession) => void) {
   }, [cancel]);
   type Selection = Omit<PracticeInput, "seed">;
   async function run(
-    prepare: () => Promise<Selection | undefined> | Selection,
+    prepare: (
+      signal: AbortSignal,
+    ) => Promise<Selection | undefined> | Selection,
     testOnly = false,
   ) {
     cancel();
@@ -82,7 +100,7 @@ export function useAnalysis(onStart: (plan: PracticeSession) => void) {
     let plan: PracticeSession | null;
     const seed = !testOnly && summary ? summary.seed : practiceSeed();
     try {
-      const input = await prepare();
+      const input = await prepare(signal);
       if (signal.aborted) return;
       if (!input) {
         setStatus("idle");

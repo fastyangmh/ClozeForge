@@ -264,3 +264,15 @@ test("empty Include identifies the stage and offers editing, return or a reset w
   await user.click(button("Start practice"));
   await screen.findByRole("article");
 });
+test("All explains a reduced count when a manual mark claims a Word", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(screen.getByRole("textbox"));
+  await user.paste("{{Redis}}");
+  await user.click(screen.getByRole("radio", { name: "Mixed" }));
+  await user.selectOptions(screen.getByLabelText("Question amount"), "all");
+  await user.click(screen.getByRole("button", { name: "Preview count" }));
+  expect(
+    (await screen.findByRole("region", { name: "Draw preview" })).textContent,
+  ).toContain("Overlapping blanks were removed.");
+});

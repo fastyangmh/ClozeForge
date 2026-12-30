@@ -1,20 +1,28 @@
+import { useRef, useEffect } from "react";
 import { Button } from "../../app/ui/Button";
 import { drawValues, usePreferences } from "../../app/preferences";
 import type { Labels } from "../../app/preferences";
 import type { useAnalysis } from "../../app/useAnalysis";
 
 export function DrawPreview({
+  focusRule,
   analysis,
   t,
 }: {
+  focusRule: (kind: "include" | "exclude") => void;
   analysis: ReturnType<typeof useAnalysis>;
   t: Labels;
 }) {
   const { summary, stages, results } = analysis;
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (summary) panel.current?.scrollIntoView?.({ block: "nearest" });
+  }, [summary]);
   if (!summary || !stages) return null;
   const { selected, positions, shortfall, target } = summary;
   return (
     <section
+      ref={panel}
       aria-label={t.drawPreview}
       aria-live="polite"
       className="mx-4 mb-4 space-y-2 rounded-lg bg-accent px-4 py-3 text-sm sm:mx-6"
@@ -42,21 +50,9 @@ export function DrawPreview({
               size="sm"
               variant="outline"
               onClick={() => {
-                const kind = stages.included ? "exclude" : "include";
-                const index = usePreferences
-                  .getState()
-                  .rules.findIndex(
-                    (rule) => rule.enabled && rule.kind === kind,
-                  );
-                const field =
-                  stages.before && index >= 0
-                    ? document.querySelector<HTMLInputElement>(
-                        '[data-pattern="' + index + '"]',
-                      )
-                    : null;
-                const details = field?.closest("details");
-                if (details) details.open = true;
-                (field ?? document.getElementById("practice-mode"))?.focus();
+                if (stages.before)
+                  focusRule(stages.included ? "exclude" : "include");
+                else document.getElementById("practice-mode")?.focus();
               }}
             >
               {t.editSettings}
@@ -89,6 +85,7 @@ export function DrawPreview({
           </div>
         </>
       )}
+      {stages.overlapping && shortfall !== "overlap" && <p>{t.overlap}</p>}
       {shortfall ? (
         <p>
           {t.shortfall(selected, target)} {t[shortfall]}
@@ -96,7 +93,9 @@ export function DrawPreview({
       ) : selected > target ? (
         <p>{t.aboveTarget}</p>
       ) : (
-        selected < stages.retained && <p>{t.withinBudget(target)}</p>
+        selected < stages.retained - (stages.overlapping ?? 0) && (
+          <p>{t.withinBudget(target)}</p>
+        )
       )}
     </section>
   );

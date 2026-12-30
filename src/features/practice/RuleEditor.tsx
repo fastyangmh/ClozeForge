@@ -1,5 +1,7 @@
 import {
   type ComponentProps,
+  type Ref,
+  useImperativeHandle,
   useEffectEvent,
   useState,
   useEffect,
@@ -61,7 +63,11 @@ function RuleInput({
   );
 }
 
+export type RuleEditorHandle = {
+  focusRule: (kind: "include" | "exclude") => void;
+};
 export function RuleEditor({
+  ref,
   rules,
   onChange,
   t,
@@ -71,6 +77,7 @@ export function RuleEditor({
   retry,
   disabled = false,
 }: {
+  ref?: Ref<RuleEditorHandle>;
   rules: readonly RegexRule[];
   onChange: (rules: readonly RegexRule[]) => void;
   t: Labels;
@@ -96,6 +103,14 @@ export function RuleEditor({
       rules.map((rule, i) => (index === i ? { ...rule, ...values } : rule)),
     );
   }
+  useImperativeHandle(ref, () => ({
+    focusRule(kind) {
+      const index = rules.findIndex(
+        (rule) => rule.enabled && rule.kind === kind,
+      );
+      if (index >= 0) edit(index);
+    },
+  }));
   function edit(index: number) {
     if (!panel.current) return;
     panel.current.open = true;

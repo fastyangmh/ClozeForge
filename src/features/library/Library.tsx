@@ -1,17 +1,17 @@
-import { practiceRecency } from "../../domain/learning/history";
 import { DrawPreview } from "./DrawPreview";
 import { AmountOptions } from "./AmountOptions";
-import { RuleEditor } from "../practice/RuleEditor";
-import {
-  createDocument,
-  type Document as PracticeSessionDocument,
-} from "../../domain/document/document";
+import { RuleEditor, type RuleEditorHandle } from "../practice/RuleEditor";
+import type { Document as Note } from "../../domain/document/document";
 import { ClozeOptions } from "./ClozeOptions";
 import {
   hasExtraction,
   selectsTypeWithoutExtraction,
 } from "../../domain/cloze/selection";
-import { useAnalysis, practiceSettings } from "../../app/useAnalysis";
+import {
+  analysisInput,
+  useAnalysis,
+  practiceSettings,
+} from "../../app/useAnalysis";
 import { FilterOptions } from "./FilterOptions";
 import type { Workspace } from "../../app/workspace";
 import { Documents } from "./Documents";
@@ -77,6 +77,7 @@ export function Library({
     () => !!current && manyLines(note),
     [current, note],
   );
+  const ruleEditor = useRef<RuleEditorHandle>(null);
   const fileName = useRef("");
   const editor = useRef<HTMLTextAreaElement>(null);
   const [reader] = useState(() => new FileReader());
@@ -88,6 +89,7 @@ export function Library({
   useEffect(
     () =>
       usePreferences.subscribe((next, previous) => {
+        if (workspace.applyingDraw()) return;
         if (
           next.mode !== previous.mode ||
           next.clozeType !== previous.clozeType ||
@@ -101,7 +103,7 @@ export function Library({
         )
           cancel();
       }),
-    [cancel],
+    [cancel, workspace],
   );
   const [failed, setFailed] = useState(false);
   const [reading, setReading] = useState(false);
@@ -146,23 +148,20 @@ export function Library({
     workspace.edit(source);
     requestAnimationFrame(() => editor.current?.focus());
   }
-  function drawInput(document: PracticeSessionDocument) {
-    return {
+  function drawInput(document: Note) {
+    return analysisInput(
       document,
-      settings: practiceSettings(usePreferences.getState()),
-      recency: practiceRecency(
-        workspace.practice.history.getState().records,
-        document.id,
-      ),
-    };
+      practiceSettings(usePreferences.getState()),
+      workspace.practice.history.getState().records,
+    );
   }
-  function testRules() {
+  function preview() {
     void analysis.run(
-      () => drawInput(current ?? createDocument("preview", note)),
+      async (signal) => drawInput(await workspace.previewDocument(signal)),
       true,
     );
   }
-  const retry = analysis.preview ? testRules : start;
+  const retry = analysis.preview ? preview : start;
   function start() {
     void analysis.run(async () => {
       const document = await workspace.save(t);
@@ -308,12 +307,13 @@ export function Library({
           }}
         />
         <RuleEditor
+          ref={ruleEditor}
           key={"rules-" + drawRevision}
           t={t}
           rules={rules}
           onChange={setRules}
           analysis={analysis}
-          onTest={testRules}
+          onTest={preview}
           disabled={busy || !note.trim() || !validAmount}
           retry={retry}
         />
@@ -394,7 +394,7 @@ export function Library({
             )}
             <Button
               variant="outline"
-              onClick={testRules}
+              onClick={preview}
               disabled={
                 busy ||
                 !note.trim() ||
@@ -422,7 +422,11 @@ export function Library({
         {!current && note.trim() && (
           <p className="px-6 pb-4 text-sm text-muted">{t.unsaved}</p>
         )}
-        <DrawPreview t={t} analysis={analysis} />
+        <DrawPreview
+          focusRule={(kind) => ruleEditor.current?.focusRule(kind)}
+          t={t}
+          analysis={analysis}
+        />
         <AnalysisStatus
           clozeType={clozeType}
           analysis={analysis}

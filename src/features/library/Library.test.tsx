@@ -4,7 +4,7 @@ import { createWorkspace } from "../../app/workspace";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
-import { usePreferences } from "../../app/preferences";
+import { drawValues, usePreferences } from "../../app/preferences";
 import { App } from "../../app/App";
 
 afterEach(() => {
@@ -244,4 +244,89 @@ test("an invalid amount stays with its editor and does not block a different doc
     false,
   );
   expect(screen.getByLabelText("Percentage")).toHaveProperty("value", "20");
+});
+
+test("a quick reversal while a Document preference write is pending persists the latest mode", async () => {
+  const storage = new LocalLibrary(new Database());
+  const item = await storage.create({ name: "Test", source: "Redis" });
+  const workspace = createWorkspace(storage);
+  await workspace.load();
+  await workspace.open(item.id);
+  let signal!: () => void;
+  const entered = new Promise<void>((resolve) => {
+    signal = resolve;
+  });
+  let allow!: () => void;
+  const resume = new Promise<void>((resolve) => {
+    allow = resolve;
+  });
+  const save = storage.savePreferences.bind(storage);
+  vi.spyOn(storage, "savePreferences").mockImplementationOnce(
+    async (...args) => {
+      signal();
+      await resume;
+      return save(...args);
+    },
+  );
+  usePreferences.getState().setMode("custom");
+  const first = workspace.savePreferences();
+  await entered;
+  usePreferences.getState().setMode("random");
+  const second = workspace.savePreferences();
+  allow();
+  await Promise.all([first, second]);
+  await workspace.open(item.id);
+  expect(usePreferences.getState().mode).toBe("random");
+});
+
+test("pasting an exact copy previews its stored settings, then persists current edits over them", async () => {
+  const storage = new LocalLibrary(new Database());
+  const workspace = createWorkspace(storage);
+  const source = "# Copy\n\nRedis Kafka";
+  await storage.create(
+    { name: "Copy", source },
+    {
+      ...drawValues(usePreferences.getInitialState()),
+      mode: "custom",
+      amount: { kind: "all" },
+    },
+  );
+  await workspace.load();
+  const user = userEvent.setup();
+  render(<App initialWorkspace={workspace} />);
+  await user.click(screen.getByRole("textbox"));
+  await user.paste(source);
+  const button = (name: string) => screen.getByRole("button", { name });
+  await user.click(button("Preview count"));
+  expect(
+    (await screen.findByRole("region", { name: "Draw preview" })).textContent,
+  ).toContain("2 selected");
+  expect(
+    screen.getByRole("combobox", { name: "Practice mode" }),
+  ).toHaveProperty("value", "custom");
+  await user.selectOptions(
+    screen.getByRole("combobox", { name: "Question amount" }),
+    "count",
+  );
+  await user.click(button("Save note"));
+  await screen.findByText("Saved");
+  await workspace.exportBackup();
+  const entries = await storage.list();
+  expect(entries).toHaveLength(1);
+  expect(entries[0]?.draw).toMatchObject({
+    mode: "custom",
+    amount: { kind: "count", value: 10 },
+  });
+  await user.clear(screen.getByRole("textbox"));
+  await user.click(button("Open Copy"));
+  await screen.findByText("Saved");
+  await user.click(screen.getByRole("textbox"));
+  await user.keyboard("{Control>}a{/Control}");
+  await user.paste(" ");
+  await user.selectOptions(
+    screen.getByRole("combobox", { name: "Theme" }),
+    "dark",
+  );
+  await workspace.exportBackup();
+  expect((await storage.loadPreferences())?.mode).toBe("random");
 });

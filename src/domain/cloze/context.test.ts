@@ -195,6 +195,9 @@ test("Random favors unseen then less recently practiced items, Custom follows th
     [itemKey("d", "word", "Kafka"), 50],
   ]);
   expect(startPractice(doc, 0, {}, recency)?.items[0]?.answer).toBe("SQLite");
+  expect(
+    startPractice(doc, 0, { mode: "custom" }, recency)?.items[0]?.answer,
+  ).toBe("Redis");
   recency.set(itemKey("d", "word", "SQLite"), 200);
   expect(startPractice(doc, 0, {}, recency)?.items[0]?.answer).toBe("Kafka");
   expect(
@@ -204,10 +207,10 @@ test("Random favors unseen then less recently practiced items, Custom follows th
       {
         mode: "custom",
         rules: [
-          { kind: "exclude", pattern: "SQLite", enabled: true, flags: "u" },
+          { kind: "exclude", pattern: "Redis", enabled: true, flags: "u" },
         ],
       },
       recency,
     )?.items[0]?.answer,
-  ).toBe("Redis");
+  ).toBe("Kafka");
 });

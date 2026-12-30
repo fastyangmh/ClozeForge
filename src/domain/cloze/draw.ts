@@ -119,7 +119,7 @@ export function selectItems(
         : size < target
           ? "available"
           : "overlap";
-  return { target, shortfall, items };
+  return { target, shortfall, items, size };
 }
 
 type Shortfall = "context" | "available" | "overlap" | null;
