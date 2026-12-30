@@ -46,6 +46,7 @@ export function App({ initialWorkspace }: { initialWorkspace?: Workspace }) {
   );
   const failed = useStore(workspace.state, (s) => s.failed);
   const preferences = useStore(workspace.state, (s) => s.preferences);
+  const currentId = useStore(workspace.state, (s) => s.current?.id);
   const { route, documentId } = useRoute();
   const compact = useCompactLayout() || route === "practice";
   const heading = useRef<HTMLHeadingElement>(null);
@@ -139,7 +140,11 @@ export function App({ initialWorkspace }: { initialWorkspace?: Workspace }) {
                     : "font-medium text-muted hover:bg-background hover:text-foreground",
                 )}
                 aria-current={route === key ? "page" : undefined}
-                href={"#/" + key}
+                href={
+                  key === "document" && currentId
+                    ? "#/document/" + currentId
+                    : "#/" + key
+                }
                 onClick={() => {
                   setDrawerOpen(false);
                   if (key === route) heading.current?.focus();

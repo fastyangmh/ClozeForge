@@ -215,6 +215,14 @@ export function restoreRecords(data: Backup) {
     checkIgnored(doc.id, doc.ignoredKeys ?? []);
     if (!doc.name.trim()) doc.name = pastedName(version.source);
   }
+  const edited = new Set<string>();
+  for (const draft of data.editorDrafts) {
+    check(
+      documents.get(draft.documentId)?.versionId === draft.versionId &&
+        !edited.has(draft.documentId),
+    );
+    edited.add(draft.documentId);
+  }
   const trees = new Map<string, PracticeSession["tree"]>();
   const plans = byId(
     data.plans.map((row) => restorePlan(row, versions, trees)),

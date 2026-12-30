@@ -1,3 +1,4 @@
+import { ImportOptions } from "./ImportOptions";
 import { DrawPreview } from "./DrawPreview";
 import { AmountOptions } from "./AmountOptions";
 import { RuleEditor, type RuleEditorHandle } from "../practice/RuleEditor";
@@ -65,6 +66,7 @@ export function Library({
     drawRevision,
     current,
     entries,
+    proposal,
     busy: writing,
     preferences,
   } = useStore(workspace.state);
@@ -102,25 +104,31 @@ export function Library({
   );
   const [failed, setFailed] = useState(false);
   const [reading, setReading] = useState(false);
-  const busy = reading || writing;
+  const busy = reading || writing || !!proposal;
 
-  const onLoad = useEffectEvent(() => {
-    void workspace.save(t, {
-      name: fileName.current,
-      source: String(reader.result),
-    });
+  const onLoad = useEffectEvent((signal: AbortSignal) => {
+    try {
+      const source = new TextDecoder("utf-8", {
+        fatal: true,
+        ignoreBOM: true,
+      }).decode(reader.result as ArrayBuffer);
+      void workspace.inspectImport({ name: fileName.current, source }, signal);
+    } catch {
+      setFailed(true);
+    }
   });
   useEffect(() => {
     const controller = new AbortController();
     const options = { signal: controller.signal };
-    reader.addEventListener("load", () => onLoad(), options);
+    reader.addEventListener("load", () => onLoad(controller.signal), options);
     reader.addEventListener("error", () => setFailed(true), options);
     reader.addEventListener("loadend", () => setReading(false), options);
     return () => {
       controller.abort();
       reader.abort();
+      workspace.cancelImport();
     };
-  }, [reader]);
+  }, [reader, workspace]);
 
   const replaceDraft = useCallback(() => {
     const { current, note } = workspace.state.getState();
@@ -165,7 +173,7 @@ export function Library({
     setFailed(false);
     fileName.current = file.name;
     setReading(true);
-    reader.readAsText(file);
+    reader.readAsArrayBuffer(file);
   }
 
   return (
@@ -213,6 +221,15 @@ export function Library({
             {t.importFile}
           </Button>
         </div>
+        {proposal && (
+          <ImportOptions
+            workspace={workspace}
+            t={t}
+            proposal={proposal}
+            entries={entries}
+            busy={writing}
+          />
+        )}
         {failed && (
           <p className="mx-6 mt-3 font-medium" role="alert">
             {t.fileError}
