@@ -46,7 +46,9 @@ export function selectItems(
     Math.min(available, extracted.length),
     seed,
   );
-  const custom = extracting ? resolveExtractions([...manual, ...chosen]) : manual;
+  const custom = extracting
+    ? resolveExtractions([...manual, ...chosen])
+    : manual;
   if (
     custom.length < manual.length + chosen.length &&
     chosen.length < extracted.length
