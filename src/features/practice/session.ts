@@ -1,5 +1,7 @@
 import {
-  primaryResult,
+  itemResult,
+  retrySummary,
+  type RetryRound,
   updateForgettingCounts,
   settle,
   type Settlement,
@@ -38,14 +40,15 @@ type Piece = {
   item: SessionItem;
 };
 
-export type CompletedSession = Settlement & { plan: PracticeSession };
+type PracticeRecord = Settlement & { retries: readonly RetryRound[] };
+export type CompletedSession = PracticeRecord & { plan: PracticeSession };
 type Lifecycle =
   | { status: "paused"; durationMs: number }
   | { status: "inProgress"; since: number; durationMs: number }
   | { status: "completed"; report: CompletedSession }
   | { status: "discarded" };
 export type PracticeHistory = {
-  records: readonly Settlement[];
+  records: readonly PracticeRecord[];
   latest: CompletedSession | null;
   forgetting: ReadonlyMap<string, number>;
 };
@@ -67,6 +70,27 @@ export function beginPractice(
   plan: PracticeSession,
   now: () => number = Date.now,
   history = createHistory(),
+) {
+  return beginRound(plan, now, history, null);
+}
+
+export function beginRetry(
+  history: StoreApi<PracticeHistory>,
+  now: () => number = Date.now,
+) {
+  const { latest } = history.getState();
+  if (!latest) return null;
+  const { remaining } = retrySummary(latest, latest.retries);
+  if (!remaining.size) return null;
+  const items = latest.plan.items.filter((item) => remaining.has(item.key));
+  return beginRound({ ...latest.plan, items }, now, history, latest);
+}
+
+function beginRound(
+  plan: PracticeSession,
+  now: () => number,
+  history: StoreApi<PracticeHistory>,
+  original: CompletedSession | null,
 ) {
   const lifecycle = createStore<Lifecycle>(() => ({
     status: "inProgress",
@@ -190,6 +214,9 @@ export function beginPractice(
   function finish() {
     const current = lifecycle.getState();
     if (current.status !== "inProgress") return null;
+    const { latest, records, forgetting } = history.getState();
+    const previous = original && records.at(-1);
+    if (original && (original !== latest || !previous)) return null;
     const at = now();
     const duration = elapsed(current, at);
     const snapshots = items.map((item) => {
@@ -197,20 +224,32 @@ export function beginPractice(
       return { item, state, timing: endFocus(state, at) };
     });
     const results = snapshots.map(({ item, state, timing }) =>
-      primaryResult(item, { ...state, ...timing }),
+      itemResult(item, { ...state, ...timing }),
     );
-    const record = settle(results, duration, at);
-    const report = { plan, ...record };
+    const record: PracticeRecord = previous
+      ? {
+          ...previous,
+          retries: [
+            ...previous.retries,
+            { results, durationMs: duration, completedAt: at },
+          ],
+        }
+      : { ...settle(results, duration, at), retries: [] };
+    const report = { plan: original?.plan ?? plan, ...record };
     lifecycle.setState({ status: "completed", report }, true);
     for (const { item, state, timing } of snapshots) {
       if (state.draft || state.composing || state.focusedAt !== null)
         item.progress.setState({ ...timing, draft: "", composing: false });
     }
-    history.setState(({ records, forgetting }) => ({
-      records: [...records, record],
+    history.setState({
+      records: original
+        ? [...records.slice(0, -1), record]
+        : [...records, record],
       latest: report,
-      forgetting: updateForgettingCounts(forgetting, record),
-    }));
+      forgetting: original
+        ? forgetting
+        : updateForgettingCounts(forgetting, record),
+    });
     return report;
   }
   function discard() {
@@ -226,6 +265,7 @@ export function beginPractice(
   }
   return {
     plan,
+    retryNumber: original ? original.retries.length + 1 : 0,
     lifecycle,
     history,
     finish,

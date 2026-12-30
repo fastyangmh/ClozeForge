@@ -13,7 +13,11 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { Library } from "../features/library/Library";
 import type { PracticeSession } from "../domain/cloze/practice";
-import { beginPractice, createHistory } from "../features/practice/session";
+import {
+  beginPractice,
+  beginRetry,
+  createHistory,
+} from "../features/practice/session";
 import { Practice, confirmDiscard } from "../features/practice/Practice";
 import { Appearance } from "./Appearance";
 import { routes, useCompactLayout, useRoute } from "./navigation";
@@ -50,6 +54,18 @@ export function App() {
     if (session && !confirmDiscard(session, t)) return;
     setSession(beginPractice(plan, Date.now, history));
     if (route !== "practice") location.assign("#/practice");
+  }
+  const status = session?.lifecycle.getState().status;
+  const retryOpen =
+    !!session?.retryNumber && (status === "paused" || status === "inProgress");
+  function retry() {
+    if (!retryOpen) {
+      if (session && !confirmDiscard(session, t)) return;
+      const round = beginRetry(history);
+      if (!round) return;
+      setSession(round);
+    }
+    location.assign("#/practice");
   }
   const [draft] = useState(() => createStore<string>(() => ""));
   const note = useStore(draft, (text) => (route === "document" ? text : ""));
@@ -138,7 +154,13 @@ export function App() {
               <p>{t.emptyPractice}</p>
             ))}
           {route === "report" && (
-            <Report t={t} history={records} onStart={start} />
+            <Report
+              t={t}
+              history={records}
+              onStart={start}
+              onRetry={retry}
+              retryOpen={retryOpen}
+            />
           )}
           {route === "settings" && <Appearance t={t} detailed />}
         </main>

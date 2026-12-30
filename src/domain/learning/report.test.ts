@@ -1,8 +1,8 @@
 import { expect, test } from "vitest";
 import { type PracticeOutcome } from "./response";
-import { summarize, type PrimaryResult } from "./report";
+import { retrySummary, settle, summarize, type ItemResult } from "./report";
 
-function result(outcome: PracticeOutcome, index: number): PrimaryResult {
+function result(outcome: PracticeOutcome, index: number): ItemResult {
   const correct = outcome === "assisted" || outcome === "recalled";
   return {
     key: String(index),
@@ -83,4 +83,35 @@ test("reveals retain hint use and corrections retain independent recall without 
     selfAssessed: 25,
     completion: 80,
   });
+});
+
+test("a forgotten primary, forgotten retry and recalled retry record one recovery and preserve the first pass", () => {
+  const primary = settle(
+    [result("forgotten", 0), result("selfAssessed", 1)],
+    20,
+    100,
+  );
+  const before = summarize(primary.results);
+  const retry = {
+    results: [result("forgotten", 0)],
+    completedAt: 200,
+    durationMs: 20,
+  };
+  const recovery = {
+    ...retry,
+    completedAt: 300,
+    results: [result("recalled", 0)],
+  };
+  expect(retrySummary(primary, [retry, recovery])).toEqual({
+    firstForgotten: 1,
+    rounds: 2,
+    retryForgotten: 1,
+    recovered: 1,
+    remaining: new Set(),
+  });
+  expect(primary.settled.map((r) => r.outcome)).toEqual([
+    "forgotten",
+    "selfAssessed",
+  ]);
+  expect(summarize(primary.results)).toEqual(before);
 });
