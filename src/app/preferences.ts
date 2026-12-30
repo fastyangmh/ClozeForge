@@ -348,6 +348,32 @@ const messages = {
     answered: "Answered",
     saving: "Saving results…",
     statistics: "Document statistics",
+    weaknessLevels: "Weakness levels",
+    weaknessBasis:
+      "Up to five answered first passes, oldest to newest. Retries do not affect priority.",
+    weaknessRank:
+      "Within a level, higher forgetting and hint rates come first, then the longest time since practice.",
+    includeNew: "Include new items",
+    removeNew: "Show history only",
+    levels: { high: "High", medium: "Medium", low: "Low", new: "New" },
+    reasons: {
+      latestForgotten: "Latest answer was Forgotten.",
+      frequentForgetting:
+        "Forgotten at least three times in the last five answers.",
+      recentForgetting: "Forgotten during the recent window.",
+      frequentAssistance: "At least two assisted answers.",
+      infrequentHelp:
+        "No forgotten answers and fewer than two assisted answers.",
+      noEvidence: "No answered first pass yet.",
+    },
+    recalledLabel: "Recalled",
+    customType: "Custom",
+    lifetimeRecall: "Lifetime independent recall",
+    recentRecall: "Recent independent recall",
+    recentForgotten: "Recent forgetting",
+    recentHints: "Recent hint usage",
+    lastPractice: "Last practiced",
+    moreItems: "Show more items",
     exportProgress: "Export progress",
     progressFailed:
       "Practice progress could not be saved. Retry or export before leaving.",
@@ -621,6 +647,30 @@ const messages = {
     answered: "已作答",
     saving: "正在儲存練習結果…",
     statistics: "文件統計",
+    weaknessLevels: "弱點等級",
+    weaknessBasis:
+      "只計最近五次已作答的首次結果，由舊到新排列。重試不影響等級。",
+    weaknessRank:
+      "同級先比較近期遺忘率，再比較提示使用率，較高者優先。兩者相同時，較久沒練習的排在前面。",
+    includeNew: "列出未練習項目",
+    removeNew: "只顯示歷程項目",
+    levels: { high: "高", medium: "中", low: "低", new: "新項目" },
+    reasons: {
+      latestForgotten: "最近一次作答為遺忘。",
+      frequentForgetting: "最近五次作答中至少遺忘三次。",
+      recentForgetting: "近期曾經遺忘。",
+      frequentAssistance: "近期至少有兩次輔助回憶。",
+      infrequentHelp: "近期沒有遺忘，輔助回憶少於兩次。",
+      noEvidence: "尚無已作答的首次結果。",
+    },
+    recalledLabel: "獨立回憶",
+    customType: "自訂",
+    lifetimeRecall: "累積獨立回憶率",
+    recentRecall: "近期獨立回憶率",
+    recentForgotten: "近期遺忘率",
+    recentHints: "近期提示使用率",
+    lastPractice: "上次練習",
+    moreItems: "顯示更多項目",
     exportProgress: "匯出進度",
     progressFailed: "無法儲存練習進度。離開前請重試或匯出。",
     recoveryWarning:

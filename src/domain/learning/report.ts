@@ -14,6 +14,10 @@ function answeredResults(results: readonly ItemResult[]) {
   return results.filter((item) => item.outcome !== "unanswered");
 }
 
+export function rate(count: number, total: number) {
+  return total === 0 ? null : Math.round((count * 10000) / total) / 100;
+}
+
 export function summarize(results: readonly ItemResult[]) {
   const answeredItems = answeredResults(results);
   const answered = answeredItems.length;
@@ -25,8 +29,7 @@ export function summarize(results: readonly ItemResult[]) {
     unanswered: 0,
   };
   for (const { outcome } of results) counts[outcome]++;
-  const percentage = (count: number, total = answered) =>
-    total === 0 ? null : Math.round((count * 10000) / total) / 100;
+  const percentage = (count: number, total = answered) => rate(count, total);
   const firstAttempt = answeredItems.filter(
     (item) => item.outcome === "recalled" && item.attempts[0]?.correct,
   ).length;

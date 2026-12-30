@@ -1,3 +1,4 @@
+import { practiceSeed } from "../infrastructure/random";
 import { mergeSettings, type DrawChange } from "../domain/cloze/preferences";
 import { createDocument } from "../domain/document/document";
 import type { DrawSettings } from "../domain/cloze/practice";
@@ -188,9 +189,12 @@ export function createWorkspace(
     }
   }
 
+  async function documentSettings(id: string) {
+    await writes;
+    return pending.get(id)?.next ?? (await storage.readDraw(id)) ?? defaults;
+  }
   async function pasteSettings(id: string, signal?: AbortSignal) {
-    const before =
-      pending.get(id)?.next ?? (await storage.readDraw(id)) ?? defaults;
+    const before = await documentSettings(id);
     signal?.throwIfAborted();
     const next = mergeSettings(before, draftBase, active);
     applyDraw(next);
@@ -299,6 +303,8 @@ export function createWorkspace(
     edit,
     readDocument: (id: string) => storage.readDocument(id),
     previewDocument,
+    documentSettings,
+    practiceSeed,
     applyingDraw: () => applying,
     applyDefaults: () => {
       state.setState((s) => ({ drawRevision: s.drawRevision + 1 }));
