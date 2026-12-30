@@ -1,4 +1,9 @@
-import { settle, summarize, type PracticeRecord } from "./report";
+import {
+  updateForgettingCounts,
+  settle,
+  summarize,
+  type PracticeRecord,
+} from "./report";
 
 export type HistoryEntry = PracticeRecord & {
   id: string;
@@ -6,6 +11,21 @@ export type HistoryEntry = PracticeRecord & {
   versionId: string;
 };
 export type RecordedEvents = Omit<HistoryEntry, "settled">;
+
+export function canSaveRound(
+  prior: RecordedEvents | undefined,
+  primary: PracticeRecord | null,
+) {
+  if (!prior || !primary) return !prior && !primary;
+  return prior.retries.length === primary.retries.length;
+}
+
+export function canSettleRound(
+  prior: RecordedEvents | undefined,
+  next: RecordedEvents,
+) {
+  return next.retries.length === (prior ? prior.retries.length + 1 : 0);
+}
 
 export function fromEvents(record: RecordedEvents): HistoryEntry {
   const { results, durationMs, completedAt } = record;
@@ -18,16 +38,13 @@ export function summarizeDocument(
 ) {
   const items = records.flatMap((record) => record.results);
   const { answered, selected, rates, counts } = summarize(items);
-  const forgetting = new Map<
-    string,
-    { key: string; answer: string; count: number }
-  >();
-  for (const { key, answer, outcome } of items) {
-    if (outcome !== "forgotten") continue;
-    const previous = forgetting.get(key);
-    if (previous) previous.count++;
-    else forgetting.set(key, { key, answer, count: 1 });
-  }
+  const countsByKey = updateForgettingCounts(new Map(), items);
+  const answers = new Map(items.map(({ key, answer }) => [key, answer]));
+  const forgetting = Array.from(countsByKey, ([key, count]) => ({
+    key,
+    count,
+    answer: answers.get(key)!,
+  }));
   return {
     documentId,
     sessions: records.length,
@@ -35,9 +52,7 @@ export function summarizeDocument(
     selected,
     rates,
     counts,
-    forgetting: [...forgetting.values()].sort((a, b) =>
-      a.key < b.key ? -1 : 1,
-    ),
+    forgetting: forgetting.sort((a, b) => (a.key < b.key ? -1 : 1)),
   };
 }
 

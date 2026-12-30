@@ -84,10 +84,10 @@ export type Settlement = ReturnType<typeof settle>;
 
 export function updateForgettingCounts(
   previous: ReadonlyMap<string, number>,
-  session: Settlement,
+  results: readonly ItemResult[],
 ) {
   const counts = new Map(previous);
-  for (const item of session.settled) {
+  for (const item of results) {
     if (item.outcome === "forgotten")
       counts.set(item.key, (counts.get(item.key) ?? 0) + 1);
   }

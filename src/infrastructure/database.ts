@@ -1,15 +1,20 @@
 import {
+  canSaveRound,
+  canSettleRound,
   rebuildStatistics,
+  fromEvents,
+  type RecordedEvents,
   summarizeDocument,
   type DocumentStatistics,
 } from "../domain/learning/history";
-import { fromEvents, type RecordedEvents } from "../domain/learning/history";
+
 import type {
+  PracticeProgress,
   PracticeHistory,
   CompletedSession,
 } from "../features/practice/session";
 import type { PracticeSession } from "../domain/cloze/practice";
-import type { PracticeProgress } from "../features/practice/session";
+
 import {
   sessionId,
   type PracticeStorage,
@@ -33,8 +38,9 @@ import type {
 import { newId } from "./random";
 
 export class Database extends Dexie {
+  declare closedRounds: Table<{ id: string; round: number }, [string, number]>;
   declare summaries: Table<DocumentStatistics, string>;
-  declare history: Table<RecordedEvents, string>;
+  declare history: Table<RecordedEvents, number>;
   declare plans: Table<{ id: string; plan: PracticeSession }, string>;
   declare progress: Table<PracticeProgress, string>;
   declare preferences: Table<SavedPreferences, string>;
@@ -49,10 +55,48 @@ export class Database extends Dexie {
       versions: "id, documentId, &[documentId+revision]",
     });
     this.version(2).stores({ plans: "id", progress: "id,updatedAt" });
-    this.version(3).stores({
-      history: "id, documentId, completedAt",
-      summaries: "documentId",
-    });
+    this.version(3)
+      .stores({
+        // The database sequence preserves settlement order even if the clock changes.
+        history: "++, &id, documentId",
+        summaries: "documentId",
+        closedRounds: "[id+round]",
+      })
+      .upgrade(async () => {
+        // In v2 a retry snapshot held the only durable copy of its completed rounds.
+        const records: RecordedEvents[] = [];
+        for (const { id, primary } of await this.progress
+          .orderBy("updatedAt")
+          .toArray()) {
+          if (!primary) continue;
+          const saved = await this.plans.get(id);
+          if (!saved) throw new Error("Missing retry plan");
+          const { results, durationMs, completedAt, retries } = primary;
+          const { version } = saved.plan;
+          records.push({
+            id,
+            documentId: version.documentId,
+            versionId: version.id,
+            results,
+            durationMs,
+            completedAt,
+            retries,
+          });
+        }
+        await this.history.bulkAdd(records);
+        await this.summaries.bulkPut(rebuildStatistics(records));
+        await this.indexClosedRounds(records);
+      });
+  }
+  async indexClosedRounds(records: readonly RecordedEvents[]) {
+    await this.closedRounds.bulkPut(
+      records.flatMap(({ id, retries }) =>
+        Array.from({ length: retries.length + 1 }, (_, round) => ({
+          id,
+          round,
+        })),
+      ),
+    );
   }
 }
 
@@ -81,31 +125,66 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
     });
   }
 
-  async readHistory(): Promise<PracticeHistory> {
-    const { history, plans, summaries } = this.db;
-    return this.db.transaction("r", history, plans, summaries, async () => {
-      const records = (await history.orderBy("completedAt").toArray()).map(
-        fromEvents,
-      );
-      const last = records.at(-1);
-      const saved = last && (await plans.get(last.id));
-      if (last && !saved) throw new Error("Missing completed plan");
-      const stats = await summaries.toArray();
-      const totals =
-        stats.reduce((count, doc) => count + doc.sessions, 0) === records.length
-          ? stats
-          : rebuildStatistics(records);
-      return {
-        records,
-        latest: last && saved ? { ...last, plan: saved.plan } : null,
-        statistics: new Map(totals.map((doc) => [doc.documentId, doc])),
-        forgetting: new Map(
-          totals.flatMap((doc) =>
-            doc.forgetting.map(({ key, count }) => [key, count] as const),
+  // After a single new settlement, read just that row. A concurrent settlement
+  // or a change to an earlier session falls back to the complete event stream.
+  private async readEvents(previous?: PracticeHistory) {
+    const { history, closedRounds } = this.db;
+    if (previous) {
+      const known = previous.records;
+      const expected =
+        known.reduce((count, record) => count + 1 + record.retries.length, 0) +
+        1;
+      if ((await closedRounds.count()) === expected) {
+        const latest = await history.toCollection().last();
+        if (latest) {
+          const before = known.at(-1);
+          if (
+            before?.id === latest.id &&
+            before.retries.length + 1 === latest.retries.length
+          )
+            return [...known.slice(0, -1), fromEvents(latest)];
+          if (
+            !latest.retries.length &&
+            (await history.count()) === known.length + 1
+          )
+            return [...known, fromEvents(latest)];
+        }
+      }
+    }
+    return (await history.toArray()).map(fromEvents);
+  }
+
+  async readHistory(previous?: PracticeHistory): Promise<PracticeHistory> {
+    const { history, plans, summaries, closedRounds } = this.db;
+    return this.db.transaction(
+      "r",
+      history,
+      plans,
+      summaries,
+      closedRounds,
+      async () => {
+        const records = await this.readEvents(previous);
+        const last = records.at(-1);
+        const saved = last && (await plans.get(last.id));
+        if (last && !saved) throw new Error("Missing completed plan");
+        const stats = await summaries.toArray();
+        const totals =
+          stats.reduce((count, doc) => count + doc.sessions, 0) ===
+          records.length
+            ? stats
+            : rebuildStatistics(records);
+        return {
+          records,
+          latest: last && saved ? { ...last, plan: saved.plan } : null,
+          statistics: new Map(totals.map((doc) => [doc.documentId, doc])),
+          forgetting: new Map(
+            totals.flatMap((doc) =>
+              doc.forgetting.map(({ key, count }) => [key, count] as const),
+            ),
           ),
-        ),
-      };
-    });
+        };
+      },
+    );
   }
 
   private async complete(report: CompletedSession) {
@@ -126,11 +205,13 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
       plans,
       progress,
       summaries,
+      this.db.closedRounds,
       async () => {
-        const prior = await history.get(id);
-        if (prior && prior.retries.length >= retries.length) return;
+        const prior = await history.get({ id });
+        if (!canSettleRound(prior, report)) return;
+        await this.db.closedRounds.add({ id, round: retries.length });
         if (prior) {
-          await history.update(id, { retries });
+          await history.where("id").equals(id).modify({ retries });
         } else {
           await plans.put({ id, plan });
           await history.add({
@@ -159,38 +240,59 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
       return this.complete(change.report);
     }
     const { plans, progress } = this.db;
-    // Enqueue the snapshot directly, without a read round trip before a pause or page exit.
-    if (change.kind === "save" && this.savedPlan === change.progress.id) {
-      await this.db.transaction("rw", progress, (tx) => {
-        const write = progress.put(change.progress);
-        // Ask IndexedDB to commit as soon as the request is queued. A navigation can
-        // destroy the page before its success callback would trigger auto-commit.
-        tx.idbtrans.commit?.();
-        return write;
-      });
+    const id = sessionId(change);
+    if (change.kind === "save" && this.savedPlan === id && this.db.isOpen()) {
+      // Queue everything before navigating away. A unique key prevents a stale tab
+      // from committing after the round has closed, without waiting for a read first.
+      const key: [string, number] = [
+        id,
+        change.progress.primary
+          ? change.progress.primary.retries.length + 1
+          : 0,
+      ];
+      const { closedRounds } = this.db;
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const tx = this.db
+            .backendDB()
+            .transaction([progress.name, closedRounds.name], "readwrite");
+          tx.oncomplete = () => resolve();
+          tx.onabort = () => reject(tx.error);
+          const guard = tx.objectStore(closedRounds.name);
+          guard.add({ id, round: key[1] });
+          guard.delete(key);
+          tx.objectStore(progress.name).put(change.progress);
+          tx.commit?.();
+        });
+      } catch (error) {
+        if (!(await closedRounds.get(key))) throw error;
+      }
       return;
     }
     this.savedPlan = undefined;
-    await this.db.transaction(
+    const stored = await this.db.transaction(
       "rw",
       plans,
       progress,
       this.db.history,
-      async () => {
+      async (tx) => {
+        const prior = await this.db.history.get({ id });
         if (change.kind === "save") {
-          const { id } = change.progress;
-          await Promise.all([
-            plans.put({ id, plan: change.plan }),
+          if (!canSaveRound(prior, change.progress.primary)) return;
+          const writes = [
             progress.put(change.progress),
-          ]);
+            plans.put({ id, plan: change.plan }),
+          ];
+          tx.idbtrans.commit?.();
+          await Promise.all(writes);
+          return id;
         } else {
-          const id = sessionId(change);
           await progress.delete(id);
-          if (!(await this.db.history.get(id))) await plans.delete(id);
+          if (!prior) await plans.delete(id);
         }
       },
     );
-    this.savedPlan = change.kind === "save" ? change.progress.id : undefined;
+    this.savedPlan = stored;
   }
 
   loadPreferences() {
@@ -252,11 +354,18 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
   open(id: string) {
     const { documents, versions } = this.db;
     return this.db.transaction("rw", documents, versions, async () => {
+      const doc = await this.readDocument(id);
+      await documents.update(id, { openedAt: Date.now() });
+      return doc;
+    });
+  }
+  readDocument(id: string) {
+    const { documents, versions } = this.db;
+    return this.db.transaction("r", documents, versions, async () => {
       const entry = await documents.get(id);
       const version = entry && (await versions.get(entry.versionId));
       if (!version || version.documentId !== id)
         throw new Error("Missing Document Version");
-      await documents.update(id, { openedAt: Date.now() });
       return { id, version: Object.freeze(version) };
     });
   }

@@ -62,7 +62,7 @@ export function App({ initialWorkspace }: { initialWorkspace?: Workspace }) {
   const settling = useStore(practice.settling);
   const incomplete = useStore(
     practice.failure,
-    (change) => change?.kind === "complete",
+    (change) => change?.kind === "complete" && change.report.id === session?.id,
   );
   const name = useStore(
     workspace.state,

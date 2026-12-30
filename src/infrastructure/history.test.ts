@@ -1,3 +1,4 @@
+import { Dexie } from "dexie";
 import { createPracticeWorkspace } from "../features/practice/persistence";
 import { expect, test, afterEach } from "vitest";
 import { startPractice } from "../domain/cloze/practice";
@@ -163,4 +164,90 @@ test("a failed settlement never reaches the workspace totals, retry commits once
   expect(history.records).toHaveLength(1);
   expect(history.latest?.retries[0]?.results[0]?.outcome).toBe("recalled");
   expect(history.statistics.get(document.id)?.counts.forgotten).toBe(1);
+});
+
+test("upgrading a paused v2 retry retains the settled first pass even when the retry is discarded", async () => {
+  const session = await sessionFor("Redis");
+  session.reveal(session.items[0]!);
+  const report = session.finish()!;
+  const retry = beginRetry(session.history)!;
+  retry.pause();
+  const { progress, plan } = retry.snapshot()!;
+  const { results, durationMs, completedAt, settled, retries } = report;
+  const old = new Dexie("upgrade-pending-retry");
+  old.version(2).stores({
+    preferences: "",
+    documents: "id, name, openedAt, sourceLength",
+    versions: "id, documentId, &[documentId+revision]",
+    plans: "id",
+    progress: "id,updatedAt",
+  });
+  await old.table("documents").bulkPut(await db.documents.toArray());
+  await old.table("versions").bulkPut(await db.versions.toArray());
+  await old.table("plans").put({ id: session.id, plan });
+  await old.table("progress").put({
+    ...progress,
+    primary: { results, durationMs, completedAt, settled, retries },
+  });
+  old.close();
+  const upgraded = new Database(old.name);
+  try {
+    const local = new LocalLibrary(upgraded);
+    expect((await local.readHistory()).latest).toEqual(report);
+    expect((await local.readPractice())?.progress.status).toBe("paused");
+    await local.writePractice({ kind: "discard", id: session.id });
+    expect((await local.readHistory()).latest).toEqual(report);
+    expect(
+      (await upgraded.summaries.get(report.documentId))?.counts.forgotten,
+    ).toBe(1);
+  } finally {
+    await upgraded.delete();
+  }
+});
+
+test("stale snapshots from a second tab cannot revive completed drafts or overwrite newer rounds", async () => {
+  const stale = new LocalLibrary(db);
+  const first = await sessionFor("Redis");
+  first.check(first.items[0]!, "Red");
+  const old = first.snapshot()!;
+  await library.writePractice({ kind: "save", ...old });
+  await stale.readPractice();
+  first.reveal(first.items[0]!);
+  const report = first.finish()!;
+  await library.writePractice({ kind: "complete", report });
+  await stale.writePractice({ kind: "save", ...old });
+  await stale.writePractice({ kind: "complete", report });
+  expect(await library.readPractice()).toBeNull();
+  expect(await db.progress.count()).toBe(0);
+  const retry = beginRetry(first.history)!;
+  const round = retry.snapshot()!;
+  await library.writePractice({ kind: "save", ...round });
+  await stale.writePractice({ kind: "save", ...old });
+  expect(await library.readPractice()).toEqual(round);
+  retry.reveal(retry.items[0]!);
+  await library.writePractice({ kind: "complete", report: retry.finish()! });
+  await stale.writePractice({ kind: "save", ...round });
+  expect(await db.progress.count()).toBe(0);
+});
+
+test("viewing the source beside the history does not change the Library order", async () => {
+  const doc = await library.create({ name: "Cache", source: "Redis" });
+  await db.documents.update(doc.id, { openedAt: 1 });
+  expect((await library.readDocument(doc.id)).version.source).toBe("Redis");
+  expect((await library.list())[0]?.openedAt).toBe(1);
+});
+
+test("latest report follows settlement order when the system clock moves backwards", async () => {
+  const { plan } = await sessionFor("Redis");
+  const first = beginPractice(plan, () => 200);
+  first.reveal(first.items[0]!);
+  await library.writePractice({ kind: "complete", report: first.finish()! });
+  const second = beginPractice(plan, () => 100);
+  second.check(second.items[0]!, "Redis");
+  await library.writePractice({ kind: "complete", report: second.finish()! });
+  const history = await library.readHistory();
+  expect(history.latest?.id).toBe(second.id);
+  expect(history.records.map((record) => record.completedAt)).toEqual([
+    200, 100,
+  ]);
 });

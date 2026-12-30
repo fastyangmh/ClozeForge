@@ -342,7 +342,7 @@ function beginRound(
       latest: report,
       forgetting: original
         ? forgetting
-        : updateForgettingCounts(forgetting, record),
+        : updateForgettingCounts(forgetting, record.settled),
     });
     return report;
   }
@@ -413,7 +413,7 @@ export function restorePractice(
     history.setState({
       records: [primary],
       latest: original,
-      forgetting: updateForgettingCounts(new Map(), primary),
+      forgetting: updateForgettingCounts(new Map(), primary.settled),
     });
   const byKey = new Map(plan.items.map((item) => [item.key, item]));
   const items = progress.items.map(({ key }) => {

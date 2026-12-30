@@ -17,7 +17,7 @@ export type PracticeWrite =
   | { kind: "complete"; report: CompletedSession };
 
 export interface PracticeStorage {
-  readHistory(): Promise<PracticeHistory>;
+  readHistory(previous?: PracticeHistory): Promise<PracticeHistory>;
   readPractice(): Promise<SavedPractice | null>;
   writePractice(change: PracticeWrite): Promise<void>;
 }
@@ -37,8 +37,8 @@ export function createPracticeWorkspace(storage: PracticeStorage) {
   const current = createStore<ActivePractice | null>(() => null);
   const history = createHistory();
   const settling = createStore(() => false);
-  async function refreshHistory() {
-    history.setState(await storage.readHistory(), true);
+  async function refreshHistory(previous?: PracticeHistory) {
+    history.setState(await storage.readHistory(previous), true);
   }
   const failure = createStore<PracticeWrite | null>(() => null);
   const failed = new Map<string, PracticeWrite>();
@@ -61,7 +61,7 @@ export function createPracticeWorkspace(storage: PracticeStorage) {
     if (completing) settling.setState(true);
     const write = storage
       .writePractice(change)
-      .then(() => (completing ? refreshHistory() : undefined))
+      .then(() => (completing ? refreshHistory(history.getState()) : undefined))
       .then(
         () => {
           if (pending.get(id) === change) pending.delete(id);

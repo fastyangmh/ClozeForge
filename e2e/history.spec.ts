@@ -47,8 +47,10 @@ for (const locale of ["en", "zh-TW"]) {
         history.getByText(text("Retry rounds 1", "重試回合數 1")),
       ).toBeVisible();
       await expect(
-        page.getByRole("main").getByText("50%", { exact: true }).first(),
-      ).toBeVisible();
+        page
+          .getByText(text("Independent recall", "獨立回憶率"), { exact: true })
+          .locator("+ dd"),
+      ).toHaveText("50%");
       await expect(
         page.getByText(text("Forgetting count 1", "累積遺忘次數 1")),
       ).toBeVisible();

@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { Database, LocalLibrary } from "../../infrastructure/database";
+import { createWorkspace } from "../../app/workspace";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import * as random from "../../infrastructure/random";
@@ -621,4 +623,28 @@ test("Document history shows the selected Document's cumulative forgetting even 
   expect(history.textContent).toContain("Recovered 1");
   expect(history.textContent).toContain("Independent recall 0%");
   expect(screen.getByText("Forgetting count 1")).toBeTruthy();
+});
+
+test("a failed settlement keeps its recovery notice without hiding a later committed report", async () => {
+  const db = new Database("report-recovery");
+  const storage = new LocalLibrary(db);
+  const workspace = createWorkspace(storage);
+  const doc = await storage.create({ name: "a", source: "Redis" });
+  const plan = startPractice(doc, 0)!;
+  const first = workspace.practice.start(plan);
+  await workspace.practice.saved();
+  vi.spyOn(storage, "writePractice").mockRejectedValueOnce(new Error("full"));
+  first.finish();
+  await workspace.practice.saved();
+  const second = workspace.practice.start(plan);
+  second.reveal(second.items[0]!);
+  second.finish();
+  await workspace.practice.saved();
+  history.replaceState(null, "", "#/report");
+  render(<App initialWorkspace={workspace} />);
+  expect(screen.getByRole("alert")).toBeTruthy();
+  expect(
+    screen.getByRole("button", { name: "Retry forgotten items" }),
+  ).toBeTruthy();
+  await db.delete();
 });
