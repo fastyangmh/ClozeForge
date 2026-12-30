@@ -1,3 +1,13 @@
+import {
+  rebuildStatistics,
+  summarizeDocument,
+  type DocumentStatistics,
+} from "../domain/learning/history";
+import { fromEvents, type RecordedEvents } from "../domain/learning/history";
+import type {
+  PracticeHistory,
+  CompletedSession,
+} from "../features/practice/session";
 import type { PracticeSession } from "../domain/cloze/practice";
 import type { PracticeProgress } from "../features/practice/session";
 import {
@@ -23,6 +33,8 @@ import type {
 import { newId } from "./random";
 
 export class Database extends Dexie {
+  declare summaries: Table<DocumentStatistics, string>;
+  declare history: Table<RecordedEvents, string>;
   declare plans: Table<{ id: string; plan: PracticeSession }, string>;
   declare progress: Table<PracticeProgress, string>;
   declare preferences: Table<SavedPreferences, string>;
@@ -37,6 +49,10 @@ export class Database extends Dexie {
       versions: "id, documentId, &[documentId+revision]",
     });
     this.version(2).stores({ plans: "id", progress: "id,updatedAt" });
+    this.version(3).stores({
+      history: "id, documentId, completedAt",
+      summaries: "documentId",
+    });
   }
 }
 
@@ -56,7 +72,92 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
     });
   }
 
+  async rebuildSummaries() {
+    const { history, summaries } = this.db;
+    await this.db.transaction("rw", history, summaries, async () => {
+      const rebuilt = rebuildStatistics(await history.toArray());
+      await summaries.clear();
+      await summaries.bulkPut(rebuilt);
+    });
+  }
+
+  async readHistory(): Promise<PracticeHistory> {
+    const { history, plans, summaries } = this.db;
+    return this.db.transaction("r", history, plans, summaries, async () => {
+      const records = (await history.orderBy("completedAt").toArray()).map(
+        fromEvents,
+      );
+      const last = records.at(-1);
+      const saved = last && (await plans.get(last.id));
+      if (last && !saved) throw new Error("Missing completed plan");
+      const stats = await summaries.toArray();
+      const totals =
+        stats.reduce((count, doc) => count + doc.sessions, 0) === records.length
+          ? stats
+          : rebuildStatistics(records);
+      return {
+        records,
+        latest: last && saved ? { ...last, plan: saved.plan } : null,
+        statistics: new Map(totals.map((doc) => [doc.documentId, doc])),
+        forgetting: new Map(
+          totals.flatMap((doc) =>
+            doc.forgetting.map(({ key, count }) => [key, count] as const),
+          ),
+        ),
+      };
+    });
+  }
+
+  private async complete(report: CompletedSession) {
+    const { history, plans, progress, summaries } = this.db;
+    const {
+      id,
+      plan,
+      documentId,
+      versionId,
+      results,
+      completedAt,
+      durationMs,
+      retries,
+    } = report;
+    await this.db.transaction(
+      "rw",
+      history,
+      plans,
+      progress,
+      summaries,
+      async () => {
+        const prior = await history.get(id);
+        if (prior && prior.retries.length >= retries.length) return;
+        if (prior) {
+          await history.update(id, { retries });
+        } else {
+          await plans.put({ id, plan });
+          await history.add({
+            id,
+            documentId,
+            versionId,
+            results,
+            completedAt,
+            durationMs,
+            retries,
+          });
+          const rows = await history
+            .where("documentId")
+            .equals(documentId)
+            .toArray();
+          await summaries.put(summarizeDocument(documentId, rows));
+        }
+        await progress.delete(id);
+      },
+    );
+  }
+
   async writePractice(change: PracticeWrite) {
+    if (change.kind === "complete") {
+      this.savedPlan = undefined;
+      return this.complete(change.report);
+    }
     const { plans, progress } = this.db;
     // Enqueue the snapshot directly, without a read round trip before a pause or page exit.
     if (change.kind === "save" && this.savedPlan === change.progress.id) {
@@ -70,18 +171,25 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
       return;
     }
     this.savedPlan = undefined;
-    await this.db.transaction("rw", plans, progress, async () => {
-      if (change.kind === "save") {
-        const { id } = change.progress;
-        await Promise.all([
-          plans.put({ id, plan: change.plan }),
-          progress.put(change.progress),
-        ]);
-      } else {
-        const id = sessionId(change);
-        await Promise.all([progress.delete(id), plans.delete(id)]);
-      }
-    });
+    await this.db.transaction(
+      "rw",
+      plans,
+      progress,
+      this.db.history,
+      async () => {
+        if (change.kind === "save") {
+          const { id } = change.progress;
+          await Promise.all([
+            plans.put({ id, plan: change.plan }),
+            progress.put(change.progress),
+          ]);
+        } else {
+          const id = sessionId(change);
+          await progress.delete(id);
+          if (!(await this.db.history.get(id))) await plans.delete(id);
+        }
+      },
+    );
     this.savedPlan = change.kind === "save" ? change.progress.id : undefined;
   }
 

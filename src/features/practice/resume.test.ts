@@ -1,3 +1,4 @@
+import { createHistory } from "./session";
 import { vi, afterEach } from "vitest";
 import { createPracticeWorkspace, type PracticeWrite } from "./persistence";
 import { expect, test } from "vitest";
@@ -127,6 +128,7 @@ function tracking() {
   const changes: PracticeWrite[] = [];
   const storage = {
     readPractice: async () => null,
+    readHistory: async () => createHistory().getState(),
     writePractice: async (change: PracticeWrite) => {
       changes.push(change);
     },

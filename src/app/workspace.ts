@@ -144,6 +144,7 @@ export function createWorkspace(
     savePreferences,
     save,
     edit,
+    readDocument: (id: string) => storage.open(id),
     open: (id: string) => run(() => storage.open(id)),
     rename: (id: string, name: string) =>
       run(async () => {

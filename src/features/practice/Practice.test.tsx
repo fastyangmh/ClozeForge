@@ -523,7 +523,7 @@ test("early finish reports Forgotten separately from Unanswered and excludes unf
   await user.keyboard("{Alt>}h{/Alt}");
   await user.click(screen.getByRole("button", { name: "Finish practice" }));
   await screen.findByRole("heading", { name: "Practice Report" });
-  expect(screen.getByText("50%")).toBeTruthy();
+  expect(await screen.findByText("50%")).toBeTruthy();
   expect(screen.getByText("Unanswered 1")).toBeTruthy();
   expect(screen.getByText("Redis")).toBeTruthy();
   expect(screen.getByText("Forgetting count 1")).toBeTruthy();
@@ -567,7 +567,7 @@ test("a corrected self-assessment and an unanswered item do not offer a Retry Ro
   await user.keyboard("{Alt>}r{/Alt}{Enter}");
   await user.click(screen.getByRole("button", { name: "Finish practice" }));
   await screen.findByRole("heading", { name: "Practice Report" });
-  expect(screen.getByText("First-pass forgotten 0")).toBeTruthy();
+  expect(await screen.findByText("First-pass forgotten 0")).toBeTruthy();
   expect(screen.queryByRole("button", { name: /Retry/ })).toBeNull();
 });
 
@@ -595,5 +595,30 @@ test("revisiting the report keeps the open Retry Round and discarding it returns
   await press("Discard");
   expect(confirm).toHaveBeenCalledWith(expect.stringContaining("retry round"));
   expect(await screen.findByText("Retry rounds 0")).toBeTruthy();
+  expect(screen.getByText("Forgetting count 1")).toBeTruthy();
+});
+
+test("Document history shows the selected Document's cumulative forgetting even after a recovery", async () => {
+  const user = userEvent.setup();
+  await startWithDraft(user);
+  await user.keyboard("{Alt>}r{/Alt}");
+  const press = async (name: string) =>
+    user.click(await screen.findByRole("button", { name }));
+  await press("Finish practice");
+  await press("Retry forgotten items");
+  await user.type(
+    await screen.findByRole("textbox", { name: "Answer" }),
+    "Redis",
+  );
+  await press("Finish round");
+  await user.click(
+    await screen.findByRole("link", { name: "Document history" }),
+  );
+  const history = await screen.findByRole("region", {
+    name: "Practice history",
+  });
+  expect(history.textContent).toContain("Retry rounds 1");
+  expect(history.textContent).toContain("Recovered 1");
+  expect(history.textContent).toContain("Independent recall 0%");
   expect(screen.getByText("Forgetting count 1")).toBeTruthy();
 });

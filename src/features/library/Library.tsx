@@ -250,7 +250,7 @@ export function Library({
             {note.trim() && !busy && (
               <a
                 className={buttonVariants({ variant: "ghost" })}
-                href="#/document"
+                href={current ? "#/document/" + current.id : "#/document"}
               >
                 {t.open}
               </a>

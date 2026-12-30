@@ -1,3 +1,7 @@
+import type {
+  HistoryEntry,
+  DocumentStatistics,
+} from "../../domain/learning/history";
 import { newId } from "../../infrastructure/random";
 import {
   itemResult,
@@ -40,8 +44,7 @@ type Piece = {
   item: SessionItem;
 };
 
-export type CompletedSession = PracticeRecord & {
-  id: string;
+export type CompletedSession = HistoryEntry & {
   plan: PracticeSession;
 };
 export type PracticeProgress = {
@@ -64,13 +67,15 @@ type Lifecycle =
   | { status: "completed"; report: CompletedSession }
   | { status: "discarded" };
 export type PracticeHistory = {
-  records: readonly PracticeRecord[];
+  records: readonly HistoryEntry[];
   latest: CompletedSession | null;
+  statistics: ReadonlyMap<string, DocumentStatistics>;
   forgetting: ReadonlyMap<string, number>;
 };
 export function createHistory() {
   return createStore<PracticeHistory>(() => ({
     records: [],
+    statistics: new Map(),
     latest: null,
     forgetting: new Map(),
   }));
@@ -309,7 +314,7 @@ function beginRound(
     const results = snapshots.map(({ item, state, timing }) =>
       itemResult(item, { ...state, ...timing }),
     );
-    const record: PracticeRecord = previous
+    const record: HistoryEntry = previous
       ? {
           ...previous,
           retries: [
@@ -317,8 +322,14 @@ function beginRound(
             { results, durationMs: duration, completedAt: at },
           ],
         }
-      : { ...settle(results, duration, at), retries: [] };
-    const report = { id, plan: original?.plan ?? plan, ...record };
+      : {
+          id,
+          documentId: plan.version.documentId,
+          versionId: plan.version.id,
+          ...settle(results, duration, at),
+          retries: [],
+        };
+    const report = { plan: original?.plan ?? plan, ...record };
     lifecycle.setState({ status: "completed", report }, true);
     for (const { item, state, timing } of snapshots) {
       if (state.draft || state.composing || state.focusedAt !== null)
@@ -388,7 +399,15 @@ export function restorePractice(
   history = createHistory(),
 ) {
   Object.freeze(plan.version);
-  const { primary, id } = progress;
+  const { id } = progress;
+  const primary = progress.primary
+    ? {
+        ...progress.primary,
+        id,
+        documentId: plan.version.documentId,
+        versionId: plan.version.id,
+      }
+    : null;
   const original = primary ? { ...primary, id, plan } : null;
   if (primary && original)
     history.setState({
