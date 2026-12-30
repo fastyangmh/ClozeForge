@@ -37,3 +37,53 @@ test("pruning keeps the latest, five other revisions and every completed or paus
   await library.writePractice({ kind: "discard", id: paused.id });
   expect(await revisions()).toEqual([1, 9, 10, 11, 12, 13, 14]);
 });
+
+test("replay can transfer the only reference to a pruned revision without leaving a dangling backup", async () => {
+  const library = new LocalLibrary(new Database());
+  const original = await library.create({ name: "Book", source: "Producer" });
+  const plan = startPractice(original, 12)!;
+  const session = beginPractice(plan);
+  await library.writePractice({ kind: "save", ...session.snapshot()! });
+  let doc = original;
+  for (let i = 0; i < 7; i++)
+    doc = await library.revise(doc.version, undefined, "Other " + i);
+  const replay = beginPractice(plan);
+  await Promise.all([
+    library.writePractice({ kind: "discard", id: session.id }),
+    library.writePractice({ kind: "save", ...replay.snapshot()! }),
+  ]);
+  const copy = new LocalLibrary(new Database("restored"));
+  await (await copy.previewBackup(await library.exportBackup())).replace();
+  expect((await copy.readPractice())?.plan.version).toEqual(original.version);
+});
+
+test("backup checks source spans across line endings and preserves legacy CRLF history in a new LF review", async () => {
+  const library = new LocalLibrary(new Database());
+  const source = "Producer\r\nsends.\n\nProducer\nsends.";
+  const doc = await library.create({ name: "Book", source });
+  const plan = startPractice(doc, 2, { clozeType: "sentence" })!;
+  const original = plan.items[0]!;
+  expect(original.occurrences).toHaveLength(2);
+  const session = beginPractice(plan);
+  session.reveal(session.items[0]!);
+  await library.writePractice({ kind: "complete", report: session.finish()! });
+  const raw = await library.exportBackup();
+  await library.previewBackup(raw);
+  const legacy = JSON.parse(raw);
+  const key = JSON.stringify([doc.id, "sentence", original.answer]);
+  legacy.plans[0].items[0].key = key;
+  legacy.history[0].results[0].key = key;
+  const copy = new LocalLibrary(new Database("copy"));
+  await (await copy.previewBackup(JSON.stringify(legacy))).replace();
+  const next = await copy.revise(doc.version, undefined, "Producer\nsends.");
+  const history = await copy.readHistory();
+  const review = startPractice(
+    next,
+    4,
+    { mode: "weakness", clozeType: "sentence", weakOnly: true },
+    { records: history.records },
+  )!;
+  expect(review.items[0]?.answer).toBe("Producer\nsends");
+  expect(history.forgetting.get(review.items[0]!.key)).toBe(1);
+  expect(history.latest?.plan.items[0]?.answer).toBe("Producer\r\nsends");
+});

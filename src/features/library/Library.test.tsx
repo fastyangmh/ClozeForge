@@ -498,3 +498,28 @@ test("preview reports distinct changes before committing, archives a studied Wor
     ).not.toContain("Archived"),
   );
 });
+
+test("a failed revision rule identifies the expression and can be disabled for a new preview", async () => {
+  const library = new LocalLibrary(new Database());
+  const doc = await library.create(
+    { name: "Study", source: "Producer" },
+    {
+      ...drawValues(usePreferences.getInitialState()),
+      rules: [{ kind: "include", pattern: "(", enabled: true, flags: "" }],
+    },
+  );
+  const workspace = createWorkspace(library);
+  await workspace.load();
+  history.replaceState(null, "", "/#/document/" + doc.id);
+  render(<App initialWorkspace={workspace} />);
+  const user = userEvent.setup();
+  const press = async (name: string) =>
+    user.click(await screen.findByRole("button", { name }));
+  await press("Edit Markdown");
+  await user.type(screen.getByLabelText("Document source"), " Kafka");
+  await press("Preview changes");
+  expect((await screen.findByRole("alert")).textContent).toContain("1");
+  await press("Disable rule 1");
+  await screen.findByRole("region", { name: "Revision preview" });
+  expect(await library.readDocument(doc.id)).toEqual(doc);
+});

@@ -97,15 +97,28 @@ function Source({
           />
           <div className="border-t border-line p-4 space-y-3">
             <p className="text-sm text-muted">{t.draftHelp}</p>
+            {source !== base.source &&
+              status !== "failed" &&
+              status !== "saveFailed" && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => download(source)}
+                >
+                  {t.exportDraft}
+                </Button>
+              )}
             <div className="flex flex-wrap items-center gap-2">
               <span role="status" className="mr-auto text-sm text-primary">
                 {status === "draft"
                   ? t.draftSaved
-                  : status === "pending" || saving
-                    ? t.saving
-                    : status === "saved"
-                      ? t.savedNote
-                      : null}
+                  : status === "pending"
+                    ? t.pendingDraft
+                    : saving
+                      ? t.savingDocument
+                      : status === "saved"
+                        ? t.savedNote
+                        : null}
               </span>
               {base.source === source ? (
                 <Button disabled={saving} onClick={() => save()}>

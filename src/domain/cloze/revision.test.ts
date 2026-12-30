@@ -79,3 +79,39 @@ test("a new sentence cannot inherit a matching word, another document or a rewri
     archivedKeys: [itemKey("one", "sentence", "Producer sends messages")],
   });
 });
+
+test("a disabled heading and a former regex extraction remain present when settings change", () => {
+  const knownKeys = [
+    itemKey("one", "word", "Queue"),
+    itemKey("one", "custom", "6379"),
+  ];
+  const document = createDocument("one", "# Queue\n\nPort 6379");
+  const changed = compareRevision({
+    document,
+    source: "Port **6379**\n\n# Queue",
+    settings: {},
+    knownKeys,
+  });
+  expect(changed).toMatchObject({ retained: 4, removed: 0, archivedKeys: [] });
+});
+
+test("the same Sentence has one identity across CRLF and LF copies while meaningful spaces stay distinct", () => {
+  const document = createDocument("one", "Producer\r\nsends.");
+  const settings = { clozeType: "sentence" } as const;
+  const source = "Producer\nsends.";
+  expect(compareRevision({ document, settings, source })).toMatchObject({
+    retained: 1,
+    removed: 0,
+    uncertain: 0,
+  });
+  const plan = startPractice(
+    createDocument("one", source + "\n\n" + document.version.source),
+    1,
+    settings,
+  )!;
+  expect(plan.items).toHaveLength(1);
+  expect(plan.items[0]?.occurrences).toHaveLength(2);
+  expect(
+    compareRevision({ document, settings, source: "Producer  sends." }),
+  ).toMatchObject({ retained: 0, removed: 1 });
+});

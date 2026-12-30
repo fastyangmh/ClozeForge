@@ -40,6 +40,9 @@ for (const locale of ["en", "zh-TW"])
       });
       await expect(preview).toContainText(t("Removed 1", "移除 1"));
       await expect(preview).toContainText(t("Added 1", "新增 1"));
+      await expect(
+        page.getByRole("radio", { name: t("Sentence", "句子") }),
+      ).toHaveCount(0);
       expect(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth,

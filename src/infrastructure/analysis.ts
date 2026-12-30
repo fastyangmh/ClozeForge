@@ -21,7 +21,7 @@ export class RuleFailure extends Error {
   constructor(
     readonly index: number,
     readonly results: RuleResult[],
-    readonly kind: "timeout" | "execution",
+    readonly kind: "timeout" | "execution" | "syntax",
   ) {
     super(kind === "timeout" ? "Regex timed out" : "Rule execution failed");
     this.name = kind === "timeout" ? "RuleTimeout" : "RuleFailure";
@@ -200,6 +200,8 @@ export async function analyzeRevision(
 ) {
   const result = await request({ kind: "revision", input }, signal);
   signal.throwIfAborted();
+  if (result.kind === "invalidRule")
+    throw new RuleFailure(result.index, [], "syntax");
   if (result.kind !== "revision") throw new Error("Revision analysis failed");
   return result.preview;
 }

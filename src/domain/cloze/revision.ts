@@ -1,8 +1,13 @@
-import type { Document } from "../document/document";
+import type { Document, RevisionPreview } from "../document/document";
 import { eligibleRuns } from "../document/eligibility";
-import { itemKey, parseItemKey } from "./identity";
+import {
+  canonicalKey,
+  canonicalContent,
+  itemKey,
+  parseItemKey,
+} from "./identity";
 import { collectCandidates, type PracticeSettings } from "./practice";
-import { manualMarks } from "./manual";
+import type { Eligibility } from "../document/eligibility";
 import { sentenceCandidates } from "./sentences";
 import { wordCandidates } from "./words";
 import type { RuleProgress } from "./rules";
@@ -17,29 +22,56 @@ export type RevisionInput = {
 
 // Newly discovered items follow the document's draw settings. Also check the
 // types the learner has studied, even when the current draw omits those types.
+const allText: Eligibility = {
+  paragraph: true,
+  heading: true,
+  list: true,
+  quote: true,
+  cell: true,
+  code: true,
+  plain: true,
+  emphasis: true,
+  inlineCode: true,
+  link: true,
+  deleted: true,
+};
+export class RevisionRuleError extends Error {
+  constructor(readonly index: number) {
+    super("Invalid revision rule");
+  }
+}
 function identities(
   document: Document,
   settings: PracticeSettings,
   tracked: Set<string>,
   progress?: RuleProgress,
 ) {
-  const { tree, candidates, eligibility, results } = collectCandidates(
+  const { tree, candidates, results } = collectCandidates(
     document,
     { ...settings, ignoredKeys: [], amount: { kind: "all" } },
     progress,
   );
-  if (results.some((result) => result.error))
-    throw new Error("Invalid document rules");
+  const invalid = results.findIndex((result) => result.error);
+  if (invalid >= 0) throw new RevisionRuleError(invalid);
   const keys = new Set(candidates.map((item) => item.key));
   if (!tracked.size) return keys;
-  const types = new Set(Array.from(tracked, (key) => parseItemKey(key).type));
+  const missing = Array.from(tracked)
+    .filter((key) => !keys.has(key))
+    .map((key) => parseItemKey(key));
+  if (!missing.length) return keys;
+  const types = new Set(missing.map((item) => item.type));
   function include(key: string) {
     if (tracked.has(key)) keys.add(key);
   }
-  if (types.has("custom"))
-    for (const mark of manualMarks(tree, eligibility))
-      include(itemKey(document.id, "custom", mark.answer));
-  for (const run of eligibleRuns(tree, eligibility)) {
+  // Eligibility limits draws, not whether previously studied text still exists.
+  const runs = eligibleRuns(tree, allText);
+  if (types.has("custom")) {
+    const text = runs.map((run) => canonicalContent(run.text)).join("\u0000");
+    for (const item of missing)
+      if (item.type === "custom" && text.includes(item.answer))
+        keys.add(item.key);
+  }
+  for (const run of runs) {
     if (types.has("word"))
       for (const word of wordCandidates(run.text, {
         english: false,
@@ -71,10 +103,13 @@ export function compareRevision(
     archivedKeys = [],
   }: RevisionInput,
   progress?: RuleProgress,
-) {
+): RevisionPreview {
   const belongs = (key: string) => parseItemKey(key).documentId === document.id;
-  const archived = new Set(archivedKeys.filter(belongs));
-  const tracked = new Set([...knownKeys.filter(belongs), ...archived]);
+  const archived = new Set(archivedKeys.filter(belongs).map(canonicalKey));
+  const tracked = new Set([
+    ...knownKeys.filter(belongs).map(canonicalKey),
+    ...archived,
+  ]);
   const before = identities(document, settings, tracked, progress);
   const after = identities(
     { ...document, version: { ...document.version, source } },
@@ -102,4 +137,3 @@ export function compareRevision(
     }
   return { retained, added, removed, uncertain, archivedKeys: [...archived] };
 }
-export type RevisionPreview = ReturnType<typeof compareRevision>;

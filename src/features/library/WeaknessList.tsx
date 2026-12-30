@@ -152,7 +152,7 @@ export function WeaknessList({ id, workspace, records, t }: Props) {
     void analysis.run(async () => {
       const current = settings ?? (await workspace.documentSettings(id));
       setSettings(current);
-      return workspace.prepareDraw(await workspace.readDocument(id), current);
+      return workspace.prepareDraw(id, current);
     });
   }
   const refreshMixed = useEffectEvent(() => {

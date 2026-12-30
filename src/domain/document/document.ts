@@ -1,4 +1,3 @@
-import type { RevisionPreview } from "../cloze/revision";
 export type DocumentVersion = Readonly<{
   id: string;
   documentId: string;
@@ -38,6 +37,7 @@ export function reviseDocument(
 
 // The first id is the latest revision. Referenced revisions never consume the
 // five places reserved for other recent edits.
+export const otherVersionLimit = 5;
 export function obsoleteVersions(
   newestFirst: readonly string[],
   referenced: ReadonlySet<string>,
@@ -45,8 +45,15 @@ export function obsoleteVersions(
   return newestFirst
     .slice(1)
     .filter((id) => !referenced.has(id))
-    .slice(5);
+    .slice(otherVersionLimit);
 }
+export type RevisionPreview = {
+  retained: number;
+  added: number;
+  removed: number;
+  uncertain: number;
+  archivedKeys: string[];
+};
 export type ProposedRevision = RevisionPreview & {
   versionId: string;
   documentId: string;
@@ -54,7 +61,7 @@ export type ProposedRevision = RevisionPreview & {
 };
 export function matchesRevision(
   preview: ProposedRevision | undefined,
-  base: Document["version"],
+  base: Pick<DocumentVersion, "documentId" | "id">,
   source: string,
 ) {
   return (

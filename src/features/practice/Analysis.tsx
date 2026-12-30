@@ -6,7 +6,7 @@ import { Shuffle } from "lucide-react";
 import { useAnalysis } from "../../app/useAnalysis";
 import type { Labels } from "../../app/preferences";
 import { Button } from "../../app/ui/Button";
-import type { Document } from "../../domain/document/document";
+
 import type {
   PracticeSession,
   DrawSettings,
@@ -97,7 +97,7 @@ export function useDrawAction(
   onStart: (plan: PracticeSession) => void,
   prepareDraw: Workspace["prepareDraw"],
   source: (signal: AbortSignal) => Promise<{
-    document: Document;
+    documentId: string;
     settings: DrawSettings & { weakOnly?: boolean };
   }>,
   pendingRef?: PendingDraw,
@@ -111,10 +111,10 @@ export function useDrawAction(
     }
     setRandomDraw(random);
     void analysis.run(async (signal) => {
-      const { document, settings } = await source(signal);
+      const { documentId, settings } = await source(signal);
       signal.throwIfAborted();
       return prepareDraw(
-        document,
+        documentId,
         random ? { ...settings, mode: "random", weakOnly: false } : settings,
       );
     });
@@ -149,7 +149,7 @@ export function FreshDraw({
     onStart,
     prepareDraw,
     async () => ({
-      document: { id: version.documentId, version },
+      documentId: version.documentId,
       settings: { ...plan, rules, weakOnly: plan.review?.only ?? false },
     }),
     pendingRef,

@@ -1,3 +1,4 @@
+import { canonicalKey } from "../cloze/identity";
 import { seededOrder } from "../seededOrder";
 import type { RecordedEvents } from "./history";
 import { summarize, rate, type ItemResult } from "./report";
@@ -74,6 +75,7 @@ export function rankWeakness(
 ) {
   const items = new Map<string, Evidence>();
   function get({ key, answer }: ItemIdentity) {
+    key = canonicalKey(key);
     let row = items.get(key);
     if (!row) {
       row = {

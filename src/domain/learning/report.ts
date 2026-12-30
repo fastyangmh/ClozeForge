@@ -1,3 +1,4 @@
+import { canonicalKey } from "../cloze/identity";
 import { hintStages, recallOutcome, type HintHistory } from "./hints";
 import type { ResponseState } from "./response";
 
@@ -91,8 +92,10 @@ export function updateForgettingCounts(
 ) {
   const counts = new Map(previous);
   for (const item of results) {
-    if (item.outcome === "forgotten")
-      counts.set(item.key, (counts.get(item.key) ?? 0) + 1);
+    if (item.outcome === "forgotten") {
+      const key = canonicalKey(item.key);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
   }
   return counts;
 }

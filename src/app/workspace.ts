@@ -233,12 +233,12 @@ export function createWorkspace(
   // A new draw uses current exclusions even when the other settings
   // come from a previous session. Replay and resume keep the saved plan.
   async function prepareDraw(
-    document: Document,
+    id: string,
     settings: DrawSettings & { weakOnly?: boolean },
   ) {
     const [latest, ignoredKeys] = await Promise.all([
-      storage.readDocument(document.id),
-      storage.readIgnored(document.id),
+      storage.readDocument(id),
+      storage.readIgnored(id),
     ]);
     const draw = drawValues(settings);
     return {
@@ -247,7 +247,7 @@ export function createWorkspace(
       ...(draw.mode === "weakness" && {
         records: practice.history
           .getState()
-          .records.filter((r) => r.documentId === document.id)
+          .records.filter((r) => r.documentId === id)
           .map(
             ({
               id,
@@ -268,10 +268,7 @@ export function createWorkspace(
           ),
       }),
       ...(draw.mode === "random" && {
-        recency: practiceRecency(
-          practice.history.getState().records,
-          document.id,
-        ),
+        recency: practiceRecency(practice.history.getState().records, id),
       }),
     };
   }
@@ -284,7 +281,7 @@ export function createWorkspace(
       };
     }
     const { current, note, entries } = state.getState();
-    if (current) return prepareDraw(current, usePreferences.getState());
+    if (current) return prepareDraw(current.id, usePreferences.getState());
     if (
       !entries.some(
         (entry) =>
@@ -295,9 +292,8 @@ export function createWorkspace(
     const match = await storage.match({ name: pastedName(note), source: note });
     signal.throwIfAborted();
     if (match.kind !== "exact") return newNote();
-    const doc = await storage.readDocument(match.id);
-    await pasteSettings(doc.id, signal);
-    return prepareDraw(doc, usePreferences.getState());
+    await pasteSettings(match.id, signal);
+    return prepareDraw(match.id, usePreferences.getState());
   }
   function inspectImport(file: DocumentCopy, signal: AbortSignal) {
     return run(async () => {
@@ -318,6 +314,7 @@ export function createWorkspace(
     id: string,
     source: string,
     signal: AbortSignal,
+    disabled: readonly number[] = [],
   ): Promise<ProposedRevision> {
     const [doc, settings] = await Promise.all([
       storage.readDocument(id),
@@ -337,7 +334,12 @@ export function createWorkspace(
     const preview = await analyzeRevision(
       {
         document: doc,
-        settings,
+        settings: {
+          ...settings,
+          rules: settings.rules.map((rule, index) =>
+            disabled.includes(index) ? { ...rule, enabled: false } : rule,
+          ),
+        },
         source,
         archivedKeys: entry.archivedKeys ?? [],
         knownKeys: [...known],
@@ -465,7 +467,6 @@ export function createWorkspace(
     cancelImport,
     save,
     edit,
-    readDocument: (id: string) => storage.readDocument(id),
     previewDraw,
     previewRevision,
     prepareDraw,
