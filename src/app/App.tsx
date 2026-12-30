@@ -1,3 +1,4 @@
+import { downloadMarkdown } from "../infrastructure/files";
 import { EditorFailures } from "../features/library/EditorFailures";
 import { Backup } from "../features/settings/Backup";
 import { DocumentView } from "../features/library/DocumentView";
@@ -18,6 +19,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Library } from "../features/library/Library";
 import type { PracticeSession } from "../domain/cloze/practice";
 import {
+  TakeOver,
   ProgressFailure,
   ResumePractice,
   usePracticeTime,
@@ -38,17 +40,27 @@ const icons = {
 
 export function App({ initialWorkspace }: { initialWorkspace?: Workspace }) {
   const [workspace] = useState(() => initialWorkspace ?? createWorkspace());
+  const invalidated = useStore(workspace.state, (s) => s.invalidated);
+  useEffect(
+    () => (invalidated ? undefined : workspace.watchDatabase()),
+    [workspace, invalidated],
+  );
   const restoring = useStore(workspace.state, (s) => s.restoring);
   const loading = useStore(workspace.state, (s) => s.loading);
   useEffect(
     () =>
-      loading ? undefined : usePreferences.subscribe(workspace.savePreferences),
-    [workspace, loading],
+      loading || invalidated
+        ? undefined
+        : usePreferences.subscribe(workspace.savePreferences),
+    [workspace, loading, invalidated],
   );
   const busy = useStore(workspace.state, (s) => s.busy);
   useEffect(
-    () => (loading || restoring || busy ? undefined : workspace.watchTrash()),
-    [loading, restoring, busy, workspace],
+    () =>
+      loading || restoring || busy || invalidated
+        ? undefined
+        : workspace.watchTrash(),
+    [loading, restoring, busy, workspace, invalidated],
   );
   const failed = useStore(workspace.state, (s) => s.failed);
   const preferences = useStore(workspace.state, (s) => s.preferences);
@@ -67,6 +79,17 @@ export function App({ initialWorkspace }: { initialWorkspace?: Workspace }) {
   const setOpen = compact ? setDrawerOpen : setDesktopOpen;
   const { practice } = workspace;
   const session = useStore(practice.current);
+  const locked = useStore(practice.locked);
+  const observed = locked?.id ?? session?.id;
+  useEffect(
+    () => (invalidated ? undefined : workspace.connectTab()),
+    [workspace, invalidated],
+  );
+  useEffect(
+    () =>
+      observed && !restoring ? workspace.watchWriter(observed) : undefined,
+    [workspace, observed, restoring],
+  );
   const records = useStore(practice.history);
   const settling = useStore(practice.settling);
   const incomplete = useStore(
@@ -102,6 +125,31 @@ export function App({ initialWorkspace }: { initialWorkspace?: Workspace }) {
     document.documentElement.style.colorScheme =
       theme === "system" ? "light dark" : theme;
   }, [theme]);
+  if (invalidated) {
+    const { note, current } = workspace.state.getState();
+    return (
+      <main className="mx-auto max-w-xl space-y-4 px-5 py-10">
+        <h1 className="text-2xl font-semibold">ClozeForge</h1>
+        <p role="alert">{t.invalidated[invalidated]}</p>
+        <EditorFailures workspace={workspace} t={t} />
+        <ProgressFailure practice={practice} t={t} suspended />
+        {note && !current && (
+          <Button
+            variant="outline"
+            onClick={() => {
+              if (window.confirm(t.markdownWarning))
+                downloadMarkdown(note, "note");
+            }}
+          >
+            {t.exportDraft}
+          </Button>
+        )}
+        <div>
+          <Button onClick={() => location.reload()}>{t.reload}</Button>
+        </div>
+      </main>
+    );
+  }
   return (
     <>
       <header
@@ -174,6 +222,9 @@ export function App({ initialWorkspace }: { initialWorkspace?: Workspace }) {
           </h2>
           <EditorFailures workspace={workspace} t={t} />
           <ProgressFailure practice={practice} t={t} />
+          {locked && (route === "library" || route === "practice") && (
+            <TakeOver workspace={workspace} t={t} />
+          )}
           {route === "library" && session && (
             <ResumePractice session={session} t={t} name={name} />
           )}
@@ -209,6 +260,7 @@ export function App({ initialWorkspace }: { initialWorkspace?: Workspace }) {
             />
           )}
           {route === "practice" &&
+            !locked &&
             (session ? (
               <Practice
                 prepareDraw={workspace.prepareDraw}

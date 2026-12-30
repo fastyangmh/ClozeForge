@@ -214,7 +214,10 @@ function beginRound(
             },
           };
         }),
-        primary: original ? (history.getState().records.at(-1) ?? null) : null,
+        primary: original
+          ? (history.getState().records.find((record) => record.id === id) ??
+            null)
+          : null,
       },
     };
   }
@@ -321,7 +324,7 @@ function beginRound(
     const current = lifecycle.getState();
     if (current.status !== "inProgress") return null;
     const { latest, records, forgetting } = history.getState();
-    const previous = original && records.at(-1);
+    const previous = original && records.find((record) => record.id === id);
     if (original && (original !== latest || !previous)) return null;
     const at = now();
     const duration = elapsed(current, at);
@@ -355,7 +358,7 @@ function beginRound(
     }
     history.setState({
       records: original
-        ? [...records.slice(0, -1), record]
+        ? records.map((row) => (row.id === id ? record : row))
         : [...records, record],
       latest: report,
       forgetting: original

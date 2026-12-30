@@ -12,8 +12,10 @@ export function EditorFailures({
   t: Labels;
 }) {
   const failures = useStore(workspace.editors.failures);
+  const suspended = useStore(workspace.state, (s) => s.invalidated);
   const entries = useStore(workspace.state, (s) => s.entries);
   return Array.from(failures, ([id, editor]) => {
+    const stale = editor.state.getState().status === "stale";
     const name = entries.find((entry) => entry.id === id)?.name ?? "note";
     return (
       <div
@@ -27,18 +29,25 @@ export function EditorFailures({
         >
           {name}
         </a>
-        <p>{t.editFailed}</p>
+        <p>{stale ? t.revisionConflict : t.editFailed}</p>
         <div className="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            onClick={() =>
-              editor.state.getState().status === "failed"
-                ? editor.flush()
-                : editor.retry()
-            }
-          >
-            {t.retryStorage}
-          </Button>
+          {!suspended &&
+            (stale ? (
+              <Button variant="outline" onClick={() => location.reload()}>
+                {t.reload}
+              </Button>
+            ) : (
+              <Button
+                variant="outline"
+                onClick={() =>
+                  editor.state.getState().status === "failed"
+                    ? editor.flush()
+                    : editor.retry()
+                }
+              >
+                {t.retryStorage}
+              </Button>
+            ))}
           <Button
             variant="outline"
             onClick={() => {

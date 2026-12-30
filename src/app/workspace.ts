@@ -25,7 +25,11 @@ import type {
   LibraryStorage,
 } from "../domain/document/library";
 import type { BackupPreview } from "../infrastructure/backup";
-import { Database, LocalLibrary } from "../infrastructure/database";
+import {
+  Database,
+  LocalLibrary,
+  type Invalidation,
+} from "../infrastructure/database";
 import {
   drawValues,
   preferenceValues,
@@ -37,6 +41,10 @@ type Storage = LibraryStorage &
   PracticeStorage &
   Pick<
     LocalLibrary,
+    | "watchRevision"
+    | "watchDatabase"
+    | "connectTab"
+    | "watchWriter"
     | "watchTrash"
     | "listTrash"
     | "previewRemoval"
@@ -62,6 +70,7 @@ export type ImportProposal = {
   sameContent: string[];
 };
 type State = {
+  invalidated: Invalidation | null;
   proposal: ImportProposal | null;
   note: string;
   drawRevision: number;
@@ -80,6 +89,7 @@ export function createWorkspace(
 ) {
   const practice = createPracticeWorkspace(storage);
   const state = createStore<State>(() => ({
+    invalidated: null,
     proposal: null,
     note: "",
     drawRevision: 0,
@@ -535,6 +545,35 @@ export function createWorkspace(
     state,
     editors,
     refreshEntries,
+    watchRevision: storage.watchRevision.bind(storage),
+    watchDatabase: () =>
+      storage.watchDatabase((reason) => {
+        if (reason === "replaced" && state.getState().restoring) return;
+        practice.suspend();
+        state.setState({ invalidated: reason });
+      }),
+    connectTab: () =>
+      storage.connectTab(async (id) => {
+        if (practice.current.getState()?.id !== id) return false;
+        practice.flushDraft();
+        await practice.saved();
+        return true;
+      }),
+    watchWriter: (id: string) => {
+      const failed = () => state.setState({ failed: true });
+      return storage.watchWriter(
+        id,
+        (expired) => {
+          void practice
+            .synchronize(
+              id,
+              expired ? { kind: "recover", owner: expired } : { kind: "open" },
+            )
+            .catch(failed);
+        },
+        failed,
+      );
+    },
     watchTrash: () => {
       const error = () => state.setState({ failed: true });
       return storage.watchTrash((ids) => {
@@ -553,13 +592,19 @@ export function createWorkspace(
         const report = practice.history.getState().latest;
         if (!report) return;
         const previous = practice.current.getState();
-        const saved = await storage.readPractice(report.id);
+        const fresh = practice.prepareRetry();
+        if (!fresh) return;
+        const saved = await storage.openRetry(fresh);
         if (
           practice.history.getState().latest?.id !== report.id ||
           previous !== practice.current.getState()
         )
           return;
-        if (practice.startRetry(saved)) return true as const;
+        if (
+          practice.startRetry(saved) ||
+          practice.locked.getState()?.id === report.id
+        )
+          return true as const;
       }),
     remove,
     restoreDocument: (id: string) =>

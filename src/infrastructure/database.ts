@@ -1,3 +1,4 @@
+import { SessionWriters, type Writer } from "./ownership";
 import { previewRemoval, type Removal } from "./trash";
 import { canonicalKey, parseItemKey } from "../domain/cloze/identity";
 import { mergeSettings, type DrawChange } from "../domain/cloze/preferences";
@@ -12,6 +13,7 @@ import {
 } from "../domain/learning/history";
 
 import type {
+  SavedPractice,
   PracticeProgress,
   PracticeHistory,
   CompletedSession,
@@ -21,6 +23,7 @@ import type { DrawSettings, PracticeSession } from "../domain/cloze/practice";
 import {
   sessionId,
   type PracticeStorage,
+  type Claim,
   type PracticeWrite,
 } from "../features/practice/persistence";
 import type { SavedPreferences } from "../app/preferences";
@@ -44,11 +47,13 @@ import type {
 } from "../domain/document/library";
 import { newId } from "./random";
 
+export type Invalidation = "upgrade" | "deleted" | "replaced";
 export class Database extends Dexie {
   declare editorDrafts: Table<
     { documentId: string; versionId: string; token: string; source?: string },
     [string, string, string]
   >;
+  declare writers: Table<Writer, [string, string]>;
   declare trash: Table<TrashedDocument, string>;
   declare replacements: Table<number | "purge", number>;
   declare restoredDraft: Table<string, string>;
@@ -111,6 +116,7 @@ export class Database extends Dexie {
       closedRounds: "[id+round],id",
       plans: "id,plan.version.id,plan.version.documentId",
     });
+    this.version(8).stores({ writers: "[id+token],&id,documentId" });
   }
 
   async prune(documentId: string) {
@@ -142,7 +148,10 @@ export class Database extends Dexie {
 }
 
 export class LocalLibrary implements LibraryStorage, PracticeStorage {
-  constructor(private readonly db: Database) {}
+  private readonly writers: SessionWriters;
+  constructor(private readonly db: Database) {
+    this.writers = new SessionWriters(db, newId());
+  }
   private savedPlan: string | undefined;
   private generation: number | undefined;
   private readonly opened = new WeakMap<DocumentVersion, number>();
@@ -171,6 +180,45 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
       this.db.trash.toCollection().primaryKeys(),
     ).subscribe({ next, error });
     return () => changes.unsubscribe();
+  }
+  watchRevision(
+    id: string,
+    next: (version: string | undefined) => void,
+    error: () => void,
+  ) {
+    const watcher = liveQuery(
+      async () => (await this.db.documents.get(id))?.versionId,
+    ).subscribe({ next, error });
+    return () => watcher.unsubscribe();
+  }
+  watchDatabase(invalidate: (reason: Invalidation) => void) {
+    const versionChange = (event: IDBVersionChangeEvent) => {
+      invalidate(event.newVersion === null ? "deleted" : "upgrade");
+      // Disable automatic reopening on the old schema, including after deletion.
+      this.db.close();
+      return false;
+    };
+    this.db.on("versionchange", versionChange);
+    const watcher = liveQuery(async () =>
+      this.db.replacements
+        .orderBy(":id")
+        .reverse()
+        .filter((change) => typeof change === "number")
+        .first(),
+    ).subscribe({
+      next: (replaced) => {
+        if (
+          typeof replaced === "number" &&
+          this.generation !== undefined &&
+          replaced >= this.generation
+        )
+          invalidate("replaced");
+      },
+    });
+    return () => {
+      this.db.on.versionchange.unsubscribe(versionChange);
+      watcher.unsubscribe();
+    };
   }
   listTrash() {
     return this.db.trash.orderBy("trashedAt").reverse().toArray();
@@ -228,6 +276,60 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
     );
   }
 
+  connectTab(flush: (id: string) => Promise<boolean>) {
+    return this.writers.connect(flush);
+  }
+  watchWriter(
+    id: string,
+    changed: (expired?: string) => void,
+    error: () => void,
+  ) {
+    return this.writers.watch(id, changed, error);
+  }
+  async openRetry(fresh: SavedPractice) {
+    const { id, primary } = fresh.progress;
+    const { plans, progress, writers, replacements, trash, history } = this.db;
+    return this.db.transaction(
+      "rw",
+      [plans, progress, writers, replacements, trash, history],
+      async () => {
+        const prior = await history.get({ id });
+        if (
+          !prior ||
+          prior.retries.length !== primary?.retries.length ||
+          prior.versionId !== fresh.plan.version.id ||
+          (await trash.get(prior.documentId))
+        )
+          throw new Error("Practice Report changed");
+        const access = await this.openPractice(id);
+        if (access) return access;
+        // Discarded retries can start again, but acquiring the slot must
+        // commit with the first resumable snapshot.
+        await this.writers.restart(id, prior.documentId);
+        await progress.add(fresh.progress);
+        return { saved: fresh, writable: true };
+      },
+    );
+  }
+  async openPractice(id?: string, claim: Claim = { kind: "open" }) {
+    if (claim.kind === "takeover" && id) await this.writers.requestFlush(id);
+    const { plans, progress, writers, replacements, trash } = this.db;
+    return this.db.transaction(
+      "rw",
+      [plans, progress, writers, replacements, trash],
+      async () => {
+        const saved = await this.readPractice(id);
+        if (!saved) return null;
+        const writable = await this.writers.claim(
+          saved.progress.id,
+          saved.plan.version.documentId,
+          claim,
+        );
+        if (writable) this.savedPlan = saved.progress.id;
+        return { saved, writable };
+      },
+    );
+  }
   readPractice(id?: string) {
     const { plans, progress } = this.db;
     return this.db.transaction(
@@ -257,7 +359,6 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
         if (!saved || unavailable.has(saved.id)) return null;
         const selection = await plans.get(saved.id);
         if (!selection) throw new Error("Missing Practice Session plan");
-        this.savedPlan = saved.id;
         return { plan: selection.plan, progress: saved };
       },
     );
@@ -390,12 +491,14 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
         this.db.versions,
         this.db.documents,
         this.db.closedRounds,
+        this.db.writers,
         this.db.replacements,
       ],
       async () => {
         await this.checkGeneration();
         const prior = await history.get({ id });
         if (!canSettleRound(prior, report)) return;
+        await this.writers.finish(id, documentId);
         await this.retainReference(plan.version);
         await this.db.closedRounds.add({ id, round: retries.length });
         if (prior) {
@@ -463,6 +566,7 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
             .transaction(
               [
                 progress.name,
+                this.db.writers.name,
                 closedRounds.name,
                 replacements.name,
                 this.db.trash.name,
@@ -472,6 +576,7 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
           tx.oncomplete = () => resolve();
           tx.onabort = () => reject(tx.error);
           this.guardWrite(tx, change.plan.version.documentId, generation);
+          this.writers.guard(tx, id, change.plan.version.documentId);
           const guard = tx.objectStore(closedRounds.name);
           guard.add({ id, round: key[1] });
           guard.delete(key);
@@ -491,6 +596,7 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
       [
         plans,
         progress,
+        this.db.writers,
         this.db.history,
         this.db.replacements,
         this.db.versions,
@@ -501,6 +607,7 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
         const prior = await this.db.history.get({ id });
         if (change.kind === "save") {
           if (!canSaveRound(prior, change.progress.primary)) return;
+          await this.writers.require(id, change.plan.version.documentId);
           await this.retainReference(change.plan.version);
           const writes = [
             progress.put(change.progress),
@@ -516,6 +623,12 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
             !(await this.db.documents.get(removed.plan.version.documentId))
           )
             throw new Error("Document unavailable");
+          if (removed)
+            await this.writers.finish(
+              id,
+              removed.plan.version.documentId,
+              true,
+            );
           await progress.delete(id);
           if (!prior) {
             await plans.delete(id);

@@ -1,3 +1,4 @@
+import { missTabNotifications } from "./notifications";
 import { expect, test, type Page } from "@playwright/test";
 import { answerFields } from "./answers";
 import { watchForErrors } from "./errors";
@@ -105,6 +106,9 @@ test("a stale tab cannot revive an exercise after Replace, and a restored paste 
   context,
 }) => {
   const errors = watchForErrors(page);
+  // Model an old tab that missed the replacement broadcast. Normal tabs
+  // invalidate immediately (tabs.spec). This one must still reject a write.
+  await missTabNotifications(page);
   await page.goto("/");
   const markdown = page.getByRole("textbox", { name: "Markdown note" });
   await markdown.fill("Unsaved note");
