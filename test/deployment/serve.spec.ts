@@ -1,3 +1,4 @@
+import { composePort, staticOrigin } from "./origins";
 import { transferLibrary } from "./transfer";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -22,7 +23,7 @@ function deployment() {
         encoding: "utf8",
         env: {
           ...process.env,
-          CLOZEFORGE_PORT: "4186",
+          CLOZEFORGE_PORT: String(composePort),
           COMPOSE_DISABLE_ENV_FILE: "1",
         },
         timeout: 120_000,
@@ -69,6 +70,16 @@ test("preview, static hosting and Compose serve the same production files", asyn
   expect(readFileSync("dist/licenses/dependencies.md", "utf8")).toContain(
     "react",
   );
+  const workerNotices = readFileSync("dist/licenses/analysis.txt", "utf8");
+  for (const dependency of [
+    "unified",
+    "remark-parse",
+    "remark-gfm",
+    "remark-math",
+    "format",
+    "zod",
+  ])
+    expect(workerNotices).toContain(dependency + "@");
   const compose = deployment();
   compose("config", "--quiet");
   try {
@@ -80,27 +91,23 @@ test("preview, static hosting and Compose serve the same production files", asyn
     compose("build", "--builder", local);
     compose("up", "--no-build", "--detach", "--wait");
     const address = compose("port", "web", "8080");
-    expect(address).toBe("127.0.0.1:4186");
-    for (const origin of [
-      baseURL!,
-      "http://127.0.0.1:4185",
-      "http://" + address,
-    ])
+    expect(address).toBe("127.0.0.1:" + composePort);
+    const origins = {
+      preview: baseURL!,
+      staticOrigin,
+      container: "http://" + address,
+    };
+    for (const origin of Object.values(origins))
       await sameBuild(request, origin);
-    const missing = await request.get(
-      "http://" + address + "/assets/missing.js",
-    );
+    const missing = await request.get(origins.container + "/assets/missing.js");
     expect(missing.status()).toBe(404);
-    await transferLibrary(
-      page,
-      baseURL!,
-      "http://127.0.0.1:4185",
-      "http://" + address,
-      () => {
-        compose("restart", "web");
-        expect(compose("port", "web", "8080")).toBe(address);
-      },
+    expect(compose("logs", "--no-color", "web")).not.toContain(
+      '"level":"error"',
     );
+    await transferLibrary(page, origins, () => {
+      compose("restart", "web");
+      expect(compose("port", "web", "8080")).toBe(address);
+    });
   } finally {
     compose("down", "--rmi", "local");
   }

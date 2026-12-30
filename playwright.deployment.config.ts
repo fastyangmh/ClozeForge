@@ -1,3 +1,4 @@
+import { staticOrigin, staticPort } from "./test/deployment/origins";
 import { defineConfig, devices } from "@playwright/test";
 import browsers from "./playwright.config";
 export default defineConfig({
@@ -7,8 +8,11 @@ export default defineConfig({
   webServer: [
     ...[browsers.webServer!].flat(),
     {
-      command: "python3 -m http.server 4185 --bind 127.0.0.1 --directory dist",
-      url: "http://127.0.0.1:4185",
+      command:
+        "python3 -m http.server " +
+        staticPort +
+        " --bind 127.0.0.1 --directory dist",
+      url: staticOrigin,
       reuseExistingServer: false,
     },
   ],

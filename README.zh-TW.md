@@ -90,7 +90,8 @@ docker compose ps
 ```
 
 開啟[本機 ClozeForge](http://127.0.0.1:8080/)。Dockerfile 會把建置檔和 Caddy 設定放入固定版本的 Caddy 映像。
-容器以非特權使用者和唯讀檔案系統提供 HTTP 服務。若需從其他裝置存取，請在主機設定有受信任憑證的 HTTPS 反向代理。
+容器以非特權使用者和唯讀根檔案系統提供 HTTP 服務。掛載在 `/data` 的 1 MiB 記憶體空間僅供 Caddy 暫存內部狀態。
+若需從其他裝置存取，請在主機設定有受信任憑證的 HTTPS 反向代理。
 應用程式未內建身分驗證，請限制可存取站台的對象。
 
 執行 `docker compose restart web` 重新啟動，或執行 `docker compose down` 停止服務。
@@ -195,4 +196,4 @@ Vitest 執行單元與整合測試，行、陳述式、函式及分支覆蓋率�
 
 ## 授權
 
-[MIT](LICENSE) © 2026 fastyangmh。建置輸出的 `dist/licenses/` 包含專案授權、相依套件聲明與 [Inter](public/licenses/inter.txt)、[shadcn/ui](public/licenses/shadcn.txt) 授權。專案內附的 [Matt Pocock 技能](.agents/skills/LICENSE.mattpocock-skills)與 [Frontend Slides](.agents/skills/frontend-slides/LICENSE) 各自保留原授權聲明。
+[MIT](LICENSE) © 2026 fastyangmh。建置輸出的 `dist/licenses/` 包含專案授權、主程式和背景工作程式的相依套件聲明與 [Inter](public/licenses/inter.txt)、[shadcn/ui](public/licenses/shadcn.txt) 授權。專案內附的 [Matt Pocock 技能](.agents/skills/LICENSE.mattpocock-skills)與 [Frontend Slides](.agents/skills/frontend-slides/LICENSE) 各自保留原授權聲明。

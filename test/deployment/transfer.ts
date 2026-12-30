@@ -1,3 +1,4 @@
+import type { Origins } from "./origins";
 import { expect, type Page } from "@playwright/test";
 import { watchForErrors } from "../../e2e/errors";
 import { answerFields } from "../../e2e/answers";
@@ -6,10 +7,13 @@ function press(page: Page, name: string) {
   return page.getByRole("button", { name, exact: true }).press("Enter");
 }
 
-async function saveBackup(page: Page, origin: string, draft: string) {
+async function pauseWithDraft(page: Page, draft: string) {
   await answerFields(page).fill(draft);
   await press(page, "Pause");
   await expect(page.getByText("Practice paused")).toBeVisible();
+}
+async function saveBackup(page: Page, origin: string, draft: string) {
+  await pauseWithDraft(page, draft);
   await page.goto(origin + "/#/settings");
   const file = page.waitForEvent("download");
   page.once("dialog", (d) => d.accept());
@@ -37,10 +41,9 @@ async function restore(
   await page.getByLabel("JSON backup").setInputFiles(file);
   await worker;
   const preview = page.getByRole("region", { name: "Restore preview" });
-  await expect(preview.getByRole("row").last().getByRole("cell")).toHaveText([
-    "0",
-    "1",
-  ]);
+  await expect(
+    preview.getByRole("row", { name: /Unfinished/ }).getByRole("cell"),
+  ).toHaveText(["0", "1"]);
   page.once("dialog", (d) => d.accept());
   await press(page, "Replace library");
   await expect(page.getByRole("status")).toContainText("Backup restored.");
@@ -51,9 +54,7 @@ async function restore(
 
 export async function transferLibrary(
   page: Page,
-  preview: string,
-  files: string,
-  container: string,
+  { preview, staticOrigin, container }: Origins,
   restart: () => void,
 ) {
   const errors = watchForErrors(page);
@@ -65,12 +66,10 @@ export async function transferLibrary(
   await press(page, "Start practice");
   await worker;
   const first = await saveBackup(page, preview, "R");
-  await restore(page, files, first, "R");
-  const second = await saveBackup(page, files, "Re");
+  await restore(page, staticOrigin, first, "R");
+  const second = await saveBackup(page, staticOrigin, "Re");
   await restore(page, container, second, "Re");
-  await answerFields(page).fill("Red");
-  await press(page, "Pause");
-  await expect(page.getByText("Practice paused")).toBeVisible();
+  await pauseWithDraft(page, "Red");
   await page.reload();
   await expect(
     page.getByRole("button", { name: "Resume", exact: true }),
@@ -97,12 +96,9 @@ export async function transferLibrary(
   await again.keyboard.type("is");
   await expect(again.getByRole("article").locator("mark")).toHaveText("Redis");
   await press(again, "Finish practice");
-  await expect(
-    again.getByRole("button", { name: "Fresh draw", exact: true }),
-  ).toBeVisible();
+  const fresh = again.getByRole("button", { name: "Fresh draw", exact: true });
+  await expect(fresh).toBeVisible();
   await again.reload();
-  await expect(
-    again.getByRole("button", { name: "Fresh draw", exact: true }),
-  ).toBeVisible();
+  await expect(fresh).toBeVisible();
   expect([...errors, ...after]).toEqual([]);
 }

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
-import { readFile, writeFile } from "node:fs/promises";
+import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { transformWithOxc, type Plugin } from "vite";
+import { normalizePath, transformWithOxc, type Plugin } from "vite";
 import { defaultClientConditions } from "vite";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
@@ -9,6 +9,7 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   base: "./",
+  worker: { plugins: () => [workerNotices()] },
   // Use the DOM-free character decoder in both the dev and bundled Markdown worker.
   resolve: { conditions: ["worker", ...defaultClientConditions] },
   // Preserve light-dark() so the runtime theme can override the OS preference.
@@ -60,7 +61,7 @@ function staticBuild(): Plugin {
         path,
       );
       const files = new Set([
-        ...Object.keys(bundle),
+        ...Object.keys(bundle).filter((file) => !file.startsWith("licenses/")),
         "index.html",
         "books.svg",
         "manifest.webmanifest",
@@ -86,4 +87,61 @@ function staticBuild(): Plugin {
       );
     },
   };
+}
+
+// Vite's license list covers the main bundle. The inline analysis worker
+// has its own module graph, including the Markdown and backup parsers.
+function workerNotices(): Plugin {
+  return {
+    name: "clozeforge-worker-notices",
+    async generateBundle(_, bundle) {
+      const packages = new Set<string>();
+      for (const chunk of Object.values(bundle)) {
+        if (chunk.type !== "chunk") continue;
+        for (const id of chunk.moduleIds) {
+          if (id.startsWith("\0")) continue;
+          const root = normalizePath(id).match(
+            /^.*\/node_modules\/(?:@[^/]+\/)?[^/]+/,
+          )?.[0];
+          if (root) packages.add(root);
+        }
+      }
+      const entries = await Promise.all([...packages].map(packageNotice));
+      this.emitFile({
+        type: "asset",
+        fileName: "licenses/analysis.txt",
+        source: entries.sort().join("\n\n"),
+      });
+    },
+  };
+}
+
+async function packageNotice(dir: string) {
+  const { name, version } = JSON.parse(
+    await readFile(join(dir, "package.json"), "utf8"),
+  );
+  const contents = await readdir(dir);
+  const files = contents
+    .filter((file) => /^(?:licen[cs]e|notice)(?:\.(txt|md))?$/i.test(file))
+    .sort();
+  const texts = await Promise.all(
+    files.map((file) => readFile(join(dir, file), "utf8")),
+  );
+  // format and remark-math ship the MIT attribution in the README only.
+  if (!texts.length) {
+    const readme = contents.find((file) => /^readme\.md$/i.test(file));
+    const notice =
+      readme &&
+      (await readFile(join(dir, readme), "utf8"))
+        .split(/^(?:## )?License\r?\n(?:=+\r?\n)?/im)[1]
+        ?.split("<!--")[0]
+        ?.trim();
+    if (!notice || !notice.includes("MIT"))
+      throw new Error("Missing worker license for " + name);
+    const terms = (await readFile("LICENSE", "utf8"))
+      .split(/\r?\n\r?\n/)
+      .slice(2);
+    texts.push(notice, ...terms);
+  }
+  return name + "@" + version + "\n" + texts.join("\n\n");
 }

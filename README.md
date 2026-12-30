@@ -101,8 +101,8 @@ docker compose ps
 
 Open [ClozeForge on loopback](http://127.0.0.1:8080/). The Dockerfile copies
 the build and Caddy configuration into a pinned Caddy image. The container
-serves HTTP as an unprivileged user with a read-only filesystem. Use a
-trusted HTTPS reverse proxy on the host for access beyond loopback. There is
+serves HTTP as an unprivileged user with a read-only root filesystem. A 1 MiB
+in-memory mount at `/data` holds temporary Caddy state. Use a trusted HTTPS reverse proxy on the host for access beyond loopback. There is
 no built-in authentication. Only serve the app to its intended audience.
 
 Use `docker compose restart web` to restart and `docker compose down` to stop.
@@ -230,4 +230,4 @@ For contributions, read the [shared terminology](GLOSSARY.md) and [relevant deci
 
 ## License
 
-[MIT](LICENSE) © 2026 fastyangmh. The build includes the project license, dependency notices and the licenses for [Inter](public/licenses/inter.txt) and [shadcn/ui](public/licenses/shadcn.txt) in `dist/licenses/`. Bundled skills retain separate license notices for [Matt Pocock’s skills](.agents/skills/LICENSE.mattpocock-skills) and [Frontend Slides](.agents/skills/frontend-slides/LICENSE).
+[MIT](LICENSE) © 2026 fastyangmh. The build includes the project license, main and worker dependency notices and the licenses for [Inter](public/licenses/inter.txt) and [shadcn/ui](public/licenses/shadcn.txt) in `dist/licenses/`. Bundled skills retain separate license notices for [Matt Pocock’s skills](.agents/skills/LICENSE.mattpocock-skills) and [Frontend Slides](.agents/skills/frontend-slides/LICENSE).
