@@ -166,14 +166,21 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
     this.savedPlan = undefined;
   }
 
+  watchTrash(next: (ids: string[]) => void, error: () => void) {
+    const changes = liveQuery(() =>
+      this.db.trash.toCollection().primaryKeys(),
+    ).subscribe({ next, error });
+    return () => changes.unsubscribe();
+  }
   listTrash() {
     return this.db.trash.orderBy("trashedAt").reverse().toArray();
   }
-  async previewRemoval(operation: Removal, id?: string) {
-    const preview = await previewRemoval(this.db, operation, id, () =>
+  async previewRemoval(operation: Removal) {
+    const preview = await previewRemoval(this.db, operation, () =>
       this.checkGeneration(),
     );
     return {
+      ids: preview.ids,
       counts: preview.counts,
       label: preview.label,
       confirm: async () => {
@@ -221,7 +228,7 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
     );
   }
 
-  readPractice() {
+  readPractice(id?: string) {
     const { plans, progress } = this.db;
     return this.db.transaction(
       "r",
@@ -240,12 +247,14 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
                 .primaryKeys()
             : [],
         );
-        const saved = await progress
-          .orderBy("updatedAt")
-          .reverse()
-          .filter((p) => !unavailable.has(p.id))
-          .first();
-        if (!saved) return null;
+        const saved = id
+          ? await progress.get(id)
+          : await progress
+              .orderBy("updatedAt")
+              .reverse()
+              .filter((p) => !unavailable.has(p.id))
+              .first();
+        if (!saved || unavailable.has(saved.id)) return null;
         const selection = await plans.get(saved.id);
         if (!selection) throw new Error("Missing Practice Session plan");
         this.savedPlan = saved.id;
@@ -292,21 +301,32 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
     return (await history.toArray()).map(fromEvents);
   }
 
+  private readonly snapshots = new WeakMap<PracticeHistory, number>();
   async readHistory(previous?: PracticeHistory): Promise<PracticeHistory> {
     const { history, plans, summaries, closedRounds } = this.db;
     return this.db.transaction(
       "r",
-      history,
-      plans,
-      summaries,
-      closedRounds,
-      this.db.trash,
+      [
+        history,
+        plans,
+        summaries,
+        closedRounds,
+        this.db.trash,
+        this.db.replacements,
+      ],
       async () => {
+        const generation = await this.db.replacements.count();
         const hidden = new Set(
           await this.db.trash.toCollection().primaryKeys(),
         );
         const records = (
-          await this.readEvents(hidden.size ? undefined : previous)
+          await this.readEvents(
+            previous &&
+              !hidden.size &&
+              this.snapshots.get(previous) === generation
+              ? previous
+              : undefined,
+          )
         ).filter((r) => !hidden.has(r.documentId));
         const last = records.at(-1);
         const saved = last && (await plans.get(last.id));
@@ -322,7 +342,7 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
           )
             ? stats
             : rebuildStatistics(records);
-        return {
+        const snapshot = {
           records,
           latest: last && saved ? { ...last, plan: saved.plan } : null,
           statistics: new Map(totals.map((doc) => [doc.documentId, doc])),
@@ -332,6 +352,8 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
             ),
           ),
         };
+        if (!hidden.size) this.snapshots.set(snapshot, generation);
+        return snapshot;
       },
     );
   }
@@ -402,7 +424,10 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
 
   // Queue a uniqueness check before native writes. Read callbacks can arrive
   // too late once the browser starts unloading the page.
-  private guardTrash(tx: IDBTransaction, id: string) {
+  private guardWrite(tx: IDBTransaction, id: string, generation: number) {
+    const generations = tx.objectStore(this.db.replacements.name);
+    generations.add(generation, generation);
+    generations.delete(generation);
     const unavailable = tx.objectStore(this.db.trash.name);
     unavailable.add({ id });
     unavailable.delete(id);
@@ -446,10 +471,7 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
             );
           tx.oncomplete = () => resolve();
           tx.onabort = () => reject(tx.error);
-          this.guardTrash(tx, change.plan.version.documentId);
-          const generations = tx.objectStore(replacements.name);
-          generations.add(generation, generation);
-          generations.delete(generation);
+          this.guardWrite(tx, change.plan.version.documentId, generation);
           const guard = tx.objectStore(closedRounds.name);
           guard.add({ id, round: key[1] });
           guard.delete(key);
@@ -721,10 +743,7 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
         );
       tx.oncomplete = () => resolve();
       tx.onabort = () => reject(tx.error);
-      this.guardTrash(tx, documentId);
-      const guard = tx.objectStore(replacements.name);
-      guard.add(generation, generation);
-      guard.delete(generation);
+      this.guardWrite(tx, documentId, generation);
       const drafts = tx.objectStore(editorDrafts.name);
       drafts.delete([documentId, base.id, previousToken ?? ""]);
       drafts.add({

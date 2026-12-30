@@ -4,7 +4,7 @@ import { watchForErrors } from "./errors";
 
 for (const locale of ["en", "zh-TW"]) {
   test(
-    "confirm the impact, restore, cancel permanent deletion and clear trash in " +
+    "confirm the impact, restore, cancel and then confirm permanent deletion in " +
       locale,
     async ({ page }) => {
       const t = (en: string, zh: string) => (locale === "en" ? en : zh);
@@ -73,3 +73,36 @@ for (const locale of ["en", "zh-TW"]) {
     },
   );
 }
+
+test("a second tab loses stale Resume and the saved note when another tab trashes it", async ({
+  page,
+  context,
+}) => {
+  const errors = watchForErrors(page);
+  await page.goto("/");
+  await page.getByRole("textbox").fill("# Queue\n\nProducer");
+  await page.getByRole("button", { name: "Start practice" }).click();
+  await answerFields(page).fill("Pro");
+  await page.getByRole("button", { name: "Pause", exact: true }).click();
+  await page.goto("/#/library");
+  const owner = await context.newPage();
+  try {
+    const otherErrors = watchForErrors(owner);
+    await owner.goto("/");
+    const resume = page.getByRole("button", { name: "Resume", exact: true });
+    await expect(resume).toBeVisible();
+    owner.once("dialog", (dialog) => dialog.accept());
+    await owner.getByRole("button", { name: "Move to trash Queue" }).click();
+    await expect(page.getByText("Trash (1)")).toBeVisible();
+    await expect(resume).toHaveCount(0);
+    await expect(page.getByRole("textbox")).toHaveValue("");
+    await owner.getByText("Trash (1)").click();
+    await owner.getByRole("button", { name: "Restore Queue" }).click();
+    await expect(
+      page.getByRole("button", { name: "Open Queue" }),
+    ).toBeVisible();
+    expect(errors.concat(otherErrors)).toEqual([]);
+  } finally {
+    await owner.close();
+  }
+});

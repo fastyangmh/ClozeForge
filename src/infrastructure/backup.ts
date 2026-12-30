@@ -11,6 +11,10 @@ import {
 } from "../app/preferences";
 import type { Database } from "./database";
 
+async function allDocuments(db: Database) {
+  return [...(await db.documents.toArray()), ...(await db.trash.toArray())];
+}
+
 export async function exportBackup(
   db: Database,
   draft?: string,
@@ -24,10 +28,7 @@ export async function exportBackup(
     preferences:
       (await db.preferences.get("defaults")) ??
       preferenceValues(usePreferences.getInitialState()),
-    documents: [
-      ...(await db.documents.toArray()),
-      ...(await db.trash.toArray()),
-    ],
+    documents: await allDocuments(db),
     versions: await db.versions.toArray(),
     editorDrafts: (await db.editorDrafts.toArray()).flatMap(
       ({ documentId, versionId, source }) =>
@@ -98,10 +99,7 @@ export async function exportBackup(
 // draft can otherwise be lost even though the number of rows hasn't changed.
 async function inspectCurrent(db: Database) {
   return db.transaction("r", db.tables, async () => {
-    const documents = [
-      ...(await db.documents.toArray()),
-      ...(await db.trash.toArray()),
-    ];
+    const documents = await allDocuments(db);
     const progress = await db.progress.toArray();
     const counts = {
       documents: documents.length,

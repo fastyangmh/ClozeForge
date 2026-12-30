@@ -102,7 +102,7 @@ function Row({
         variant="ghost"
         aria-label={t.moveToTrash + " " + label}
         disabled={busy}
-        onClick={() => workspace.remove("trash", t, entry)}
+        onClick={() => workspace.remove({ kind: "trash", id: entry.id }, t)}
       >
         <Trash2 aria-hidden />
       </Button>

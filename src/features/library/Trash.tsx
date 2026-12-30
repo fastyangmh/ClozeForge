@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { Trash2 } from "lucide-react";
 import { useStore } from "zustand";
 import { Button } from "../../app/ui/Button";
@@ -5,7 +6,7 @@ import type { Workspace } from "../../app/workspace";
 import type { Labels } from "../../app/preferences";
 import { describeDocument } from "../../domain/document/library";
 
-export function Trash({
+export const Trash = memo(function Trash({
   workspace,
   t,
   busy,
@@ -49,7 +50,9 @@ export function Trash({
                   variant="ghost"
                   disabled={busy}
                   aria-label={t.deleteForever + " " + label}
-                  onClick={() => workspace.remove("purge", t, entry)}
+                  onClick={() =>
+                    workspace.remove({ kind: "purge", id: entry.id }, t)
+                  }
                 >
                   {t.deleteForever}
                 </Button>
@@ -62,11 +65,11 @@ export function Trash({
         <Button
           variant="outline"
           disabled={busy}
-          onClick={() => workspace.remove("purge", t)}
+          onClick={() => workspace.remove({ kind: "empty" }, t)}
         >
           {t.emptyTrash}
         </Button>
       </div>
     </details>
   );
-}
+});

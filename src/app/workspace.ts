@@ -37,6 +37,7 @@ type Storage = LibraryStorage &
   PracticeStorage &
   Pick<
     LocalLibrary,
+    | "watchTrash"
     | "listTrash"
     | "previewRemoval"
     | "restoreDocument"
@@ -454,10 +455,21 @@ export function createWorkspace(
       await refreshEntries();
     });
   }
-  function remove(operation: Removal, t: Labels, entry?: DocumentSummary) {
+  function remove(operation: Removal, t: Labels) {
+    const displayed = new Set(state.getState().trash.map((entry) => entry.id));
     return changeAvailability(async () => {
-      await editors.ready(entry?.id);
-      const preview = await storage.previewRemoval(operation, entry?.id);
+      await editors.ready(
+        operation.kind === "empty" ? undefined : operation.id,
+      );
+      const preview = await storage.previewRemoval(operation);
+      // Another tab may have changed the selection before we got the preview.
+      // Refresh the list and require a new action instead of confirming unseen data.
+      if (
+        operation.kind === "empty" &&
+        (displayed.size !== preview.ids.length ||
+          preview.ids.some((id) => !displayed.has(id)))
+      )
+        return true;
       const { counts } = preview;
       const lines = Object.entries({
         ...t.backupCounts,
@@ -465,17 +477,16 @@ export function createWorkspace(
       }).map(
         ([key, label]) => label + " " + counts[key as keyof typeof counts],
       );
-      const title =
-        operation === "trash"
-          ? t.moveToTrash
-          : entry
-            ? t.deleteForever
-            : t.emptyTrash;
+      const title = {
+        trash: t.moveToTrash,
+        purge: t.deleteForever,
+        empty: t.emptyTrash,
+      }[operation.kind];
       const message = [
         title,
-        preview.label,
         ...lines,
-        operation === "trash" ? t.trashHelp : t.purgeWarning,
+        operation.kind === "trash" ? t.trashHelp : t.purgeWarning,
+        preview.label,
       ]
         .filter(Boolean)
         .join("\n");
@@ -524,6 +535,32 @@ export function createWorkspace(
     state,
     editors,
     refreshEntries,
+    watchTrash: () => {
+      const error = () => state.setState({ failed: true });
+      return storage.watchTrash((ids) => {
+        const { trash, busy, restoring, loading } = state.getState();
+        if (busy || restoring || loading) return;
+        const hidden = new Set(ids);
+        if (
+          hidden.size !== trash.length ||
+          trash.some((entry) => !hidden.has(entry.id))
+        )
+          void refreshEntries().catch(error);
+      }, error);
+    },
+    retryLatest: () =>
+      run(async () => {
+        const report = practice.history.getState().latest;
+        if (!report) return;
+        const previous = practice.current.getState();
+        const saved = await storage.readPractice(report.id);
+        if (
+          practice.history.getState().latest?.id !== report.id ||
+          previous !== practice.current.getState()
+        )
+          return;
+        if (practice.startRetry(saved)) return true as const;
+      }),
     remove,
     restoreDocument: (id: string) =>
       changeAvailability(async () => {

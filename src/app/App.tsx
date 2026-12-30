@@ -45,6 +45,11 @@ export function App({ initialWorkspace }: { initialWorkspace?: Workspace }) {
       loading ? undefined : usePreferences.subscribe(workspace.savePreferences),
     [workspace, loading],
   );
+  const busy = useStore(workspace.state, (s) => s.busy);
+  useEffect(
+    () => (loading || restoring || busy ? undefined : workspace.watchTrash()),
+    [loading, restoring, busy, workspace],
+  );
   const failed = useStore(workspace.state, (s) => s.failed);
   const preferences = useStore(workspace.state, (s) => s.preferences);
   const currentId = useStore(workspace.state, (s) => s.current?.id);
@@ -81,11 +86,13 @@ export function App({ initialWorkspace }: { initialWorkspace?: Workspace }) {
   }
   const status = session?.lifecycle.getState().status;
   const retryOpen =
-    session?.retry != null && (status === "paused" || status === "inProgress");
-  function retry() {
+    session?.retry != null &&
+    session.id === records.latest?.id &&
+    (status === "paused" || status === "inProgress");
+  async function retry() {
     if (!retryOpen) {
       if (session && !confirmDiscard(session, t)) return;
-      if (!practice.startRetry()) return;
+      if (!(await workspace.retryLatest())) return;
     }
     location.assign("#/practice");
   }

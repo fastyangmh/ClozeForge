@@ -34,7 +34,7 @@ test("Trash hides a Document from all active paths and restores its exact identi
   paused.pause();
   await library.writePractice({ kind: "save", ...paused.snapshot()! });
   await library.writeDraft(next.version, undefined, "new draft");
-  const preview = await library.previewRemoval("trash", doc.id);
+  const preview = await library.previewRemoval({ kind: "trash", id: doc.id });
   expect(preview.counts).toEqual({
     documents: 1,
     versions: 2,
@@ -86,7 +86,7 @@ test("permanent deletion clears every dependent table, guards stale writers and 
   const change = { kind: "save" as const, ...paused.snapshot()! };
   await stale.writePractice(change);
   const token = await stale.writeDraft(doc.version, undefined, "draft");
-  await (await library.previewRemoval("trash", doc.id)).confirm();
+  await (await library.previewRemoval({ kind: "trash", id: doc.id })).confirm();
   await expect(stale.writePractice(change)).rejects.toThrow();
   await expect(
     stale.writeDraft(doc.version, token, "changed"),
@@ -94,7 +94,7 @@ test("permanent deletion clears every dependent table, guards stale writers and 
   await expect(
     stale.writePractice({ kind: "complete", report: paused.finish()! }),
   ).rejects.toThrow();
-  const purge = await library.previewRemoval("purge", doc.id);
+  const purge = await library.previewRemoval({ kind: "purge", id: doc.id });
   expect(purge.counts).toMatchObject({
     documents: 1,
     sessions: 1,
@@ -113,7 +113,14 @@ test("permanent deletion clears every dependent table, guards stale writers and 
   expect((await library.readHistory()).latest?.id).toBe(other.session.id);
   await library.favorite(other.doc.id, true);
   expect((await library.list())[0]?.favorite).toBe(true);
-  await library.previewBackup(await library.exportBackup());
+  const recovered = new LocalLibrary(new Database("after-purge"));
+  await (await recovered.previewBackup(await library.exportBackup())).replace();
+  expect(await recovered.listTrash()).toHaveLength(0);
+  const history = await recovered.readHistory();
+  expect(history.latest?.id).toBe(other.session.id);
+  expect(history.forgetting.get(other.session.items[0]!.key)).toBe(1);
+  expect(history.forgetting.has(session.items[0]!.key)).toBe(false);
+  expect(await recovered.readPractice()).toBeNull();
 });
 
 test("empty trash rejects a stale confirmation and rolls back the entire batch on a dependent write failure", async () => {
@@ -121,11 +128,15 @@ test("empty trash rejects a stale confirmation and rolls back the entire batch o
   const library = new LocalLibrary(db);
   const { doc: first } = await studied(library, "One");
   const { doc: second } = await studied(library, "Two");
-  await (await library.previewRemoval("trash", first.id)).confirm();
-  const stale = await library.previewRemoval("purge");
-  await (await library.previewRemoval("trash", second.id)).confirm();
+  await (
+    await library.previewRemoval({ kind: "trash", id: first.id })
+  ).confirm();
+  const stale = await library.previewRemoval({ kind: "empty" });
+  await (
+    await library.previewRemoval({ kind: "trash", id: second.id })
+  ).confirm();
   await expect(stale.confirm()).rejects.toThrow();
-  const all = await library.previewRemoval("purge");
+  const all = await library.previewRemoval({ kind: "empty" });
   expect(all.counts.documents).toBe(2);
   const fail = () => {
     throw new Error("interrupted");
@@ -147,8 +158,8 @@ test("a late draft cannot recreate private data after permanent deletion, even f
     name: "Draft",
     source: "Data",
   });
-  await (await library.previewRemoval("trash", id)).confirm();
-  await (await library.previewRemoval("purge", id)).confirm();
+  await (await library.previewRemoval({ kind: "trash", id: id })).confirm();
+  await (await library.previewRemoval({ kind: "purge", id: id })).confirm();
   await expect(
     library.writeDraft(version, undefined, "private"),
   ).rejects.toThrow();
@@ -164,8 +175,8 @@ test("purging another Document does not disable an unrelated tab's pending saves
   const session = beginPractice(startPractice(doc, 8)!);
   await tab.writePractice({ kind: "save", ...session.snapshot()! });
   const token = await tab.writeDraft(doc.version, undefined, "edit");
-  await (await library.previewRemoval("trash", id)).confirm();
-  await (await library.previewRemoval("purge", id)).confirm();
+  await (await library.previewRemoval({ kind: "trash", id: id })).confirm();
+  await (await library.previewRemoval({ kind: "purge", id: id })).confirm();
   session.pause();
   await Promise.all([
     tab.writePractice({ kind: "save", ...session.snapshot()! }),
@@ -173,4 +184,18 @@ test("purging another Document does not disable an unrelated tab's pending saves
   ]);
   expect(await tab.readDraft(doc.id)).toBe("another edit");
   expect((await tab.readPractice())?.progress.id).toBe(session.id);
+});
+
+test("incremental history cannot substitute a purged session for another tab's settlement", async () => {
+  const db = new Database(),
+    tab = new LocalLibrary(db),
+    owner = new LocalLibrary(db);
+  const { doc } = await studied(tab, "A");
+  const before = await tab.readHistory();
+  await (await owner.previewRemoval({ kind: "trash", id: doc.id })).confirm();
+  await (await owner.previewRemoval({ kind: "purge", id: doc.id })).confirm();
+  const { doc: b } = await studied(owner, "B");
+  const { doc: c } = await studied(tab, "C");
+  const after = await tab.readHistory(before);
+  expect(after.records.map((row) => row.documentId)).toEqual([b.id, c.id]);
 });

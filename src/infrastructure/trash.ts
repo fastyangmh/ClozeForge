@@ -1,14 +1,16 @@
 import { describeDocument } from "../domain/document/library";
 import type { Database } from "./database";
 
-export type Removal = "trash" | "purge";
-async function inspect(db: Database, operation: Removal, id?: string) {
-  const source = operation === "trash" ? db.documents : db.trash;
-  if (!id && operation === "trash") throw new Error("Choose one Document");
-  const entries = id ? [await source.get(id)] : await source.toArray();
-  if (!entries.length || entries.some((entry) => !entry))
-    throw new Error("Document unavailable");
-  const ids = entries.map((entry) => entry!.id);
+export type Removal =
+  { kind: "trash" | "purge"; id: string } | { kind: "empty" };
+async function inspect(db: Database, operation: Removal) {
+  const source = operation.kind === "trash" ? db.documents : db.trash;
+  const entries =
+    operation.kind === "empty"
+      ? await db.trash.toArray()
+      : await source.where(":id").equals(operation.id).toArray();
+  const ids = entries.map((entry) => entry.id);
+  if (!entries.length) throw new Error("Document unavailable");
   const plans = await db.plans
     .where("plan.version.documentId")
     .anyOf(ids)
@@ -25,7 +27,7 @@ async function inspect(db: Database, operation: Removal, id?: string) {
     ids,
     plans,
     counts,
-    label: id ? describeDocument(entries[0]!) : "",
+    label: entries.map(describeDocument).join("\n"),
     stamp: JSON.stringify([entries, plans, counts, drafts.map((d) => d.token)]),
   };
 }
@@ -33,23 +35,23 @@ async function inspect(db: Database, operation: Removal, id?: string) {
 export async function previewRemoval(
   db: Database,
   operation: Removal,
-  id: string | undefined,
   check: () => Promise<void>,
 ) {
   const preview = await db.transaction("r", db.tables, async () => {
     await check();
-    return inspect(db, operation, id);
+    return inspect(db, operation);
   });
   return {
+    ids: preview.ids,
     counts: preview.counts,
     label: preview.label,
     confirm: () =>
       db.transaction("rw", db.tables, async () => {
         await check();
-        const current = await inspect(db, operation, id);
+        const current = await inspect(db, operation);
         if (current.stamp !== preview.stamp)
           throw new Error("Data changed since preview");
-        if (operation === "purge") {
+        if (operation.kind !== "trash") {
           const { ids, plans } = current;
           await db.progress.bulkDelete(plans);
           await db.plans.bulkDelete(plans);
