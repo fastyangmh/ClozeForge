@@ -2,25 +2,45 @@ import { createStore, type StoreApi } from "zustand";
 import type { PracticeSession } from "../../domain/cloze/practice";
 import { grade } from "../../domain/learning/grade";
 
-type Progress = { draft: string; result: "correct" | "retry" | null };
+type Progress = {
+  errors: number;
+  draft: string;
+  result: "correct" | "retry" | null;
+};
 type SessionItem = {
   number: number;
   answer: string;
   progress: StoreApi<Progress>;
 };
-type Piece = { start: number; end: number; first: boolean; item: SessionItem };
+type Piece = {
+  start: number;
+  end: number;
+  first: boolean;
+  primary: boolean;
+  item: SessionItem;
+};
 
 export function beginPractice(plan: PracticeSession) {
   const pieces = new Map<number, Piece[]>();
   let positions = 0;
   const items = plan.items.map(({ answer, occurrences }, index) => {
-    const progress = createStore<Progress>(() => ({ draft: "", result: null }));
+    const progress = createStore<Progress>(() => ({
+      draft: "",
+      result: null,
+      errors: 0,
+    }));
     const item = { number: index + 1, answer, progress };
     positions += occurrences.length;
-    for (const { spans } of occurrences) {
+    for (const [index, { spans }] of occurrences.entries()) {
       spans.forEach(({ nodeOffset, start, end }, part) => {
         const list = pieces.get(nodeOffset) ?? [];
-        list.push({ start, end, first: part === 0, item });
+        list.push({
+          start,
+          end,
+          first: part === 0,
+          primary: index === 0,
+          item,
+        });
         pieces.set(nodeOffset, list);
       });
     }
@@ -31,17 +51,26 @@ export function beginPractice(plan: PracticeSession) {
   if (!first) throw new Error("Practice requires at least one item");
   const active = createStore<SessionItem>(() => first);
 
-  function submit() {
-    const { answer, progress } = active.getState();
-    const { draft, result } = progress.getState();
-    if (result === "correct" || !draft.trim()) return;
-    const correct = grade(answer, draft);
-    progress.setState({
-      result: correct ? "correct" : "retry",
-      draft: correct ? "" : draft,
-    });
+  const completed = createStore<number>(() => 0);
+  function check(item: SessionItem, draft: string, explicit = false) {
+    const { progress, answer } = item;
+    const { result, errors } = progress.getState();
+    if (result === "correct") return false;
+    if (grade(answer, draft)) {
+      progress.setState({ result: "correct", draft: "" });
+      completed.setState((n) => n + 1);
+      return true;
+    }
+    if (explicit && draft.trim())
+      progress.setState({ result: "retry", errors: errors + 1 });
+    else progress.setState({ draft, result: null });
+    return false;
   }
-  return { plan, items, positions, pieces, active, submit };
+  function submit() {
+    const item = active.getState();
+    return check(item, item.progress.getState().draft, true);
+  }
+  return { plan, items, positions, pieces, active, completed, check, submit };
 }
 
 export type ActivePractice = ReturnType<typeof beginPractice>;
