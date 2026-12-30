@@ -1,3 +1,4 @@
+import { indexDestinations, type DocumentTree } from "./destinations";
 import type { Nodes } from "mdast";
 import { unified } from "unified";
 import remarkParse from "remark-parse";
@@ -13,8 +14,9 @@ const markdown = unified()
   .use(remarkMath);
 
 export function parseDocument(version: DocumentVersion) {
-  const tree = markdown.parse(version.source);
+  const tree: DocumentTree = markdown.parse(version.source);
   normalizeTables(tree);
+  tree.destinations = indexDestinations(tree);
   return tree;
 }
 

@@ -466,6 +466,7 @@ test("leaving Practice while typing stops the item timer and retains the draft",
   function Screen() {
     return (
       <Practice
+        references={workspace.references}
         prepareDraw={workspace.prepareDraw}
         session={session}
         t={useLanguage()}
@@ -755,4 +756,73 @@ test("invalid amounts cannot start a Practice Session", async () => {
   await user.type(value, "1");
   await user.click(screen.getByRole("button", { name: "Start practice" }));
   expect(await screen.findByRole("article")).toBeTruthy();
+});
+
+test("safe destinations keep context and wait for a learner decision per reference", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(screen.getByRole("textbox"));
+  await user.paste(
+    [
+      "Redis",
+      "![Diagram][figure] ![Copy][figure]",
+      "[**Guide**][read]",
+      "[Unsafe](javascript:void) ![Unsupported](data:,text)",
+      "[Relative](/local) ![Private](file:///local.jpg)",
+      "",
+      "[figure]: https://images.example.invalid/cache.png",
+      "[read]: https://docs.example.invalid/guide",
+    ].join("\n"),
+  );
+  await user.click(screen.getByRole("button", { name: "Start practice" }));
+  const article = await screen.findByRole("article");
+  expect(article.querySelector("a,img,script,iframe,object")).toBeNull();
+  expect(article.textContent).toMatch(/Unsafe.*Unsupported/);
+  expect(screen.getAllByRole("button", { name: /Load image/ })).toHaveLength(2);
+  const image = screen.getByRole("button", {
+    name: /Load image · images\.example\.invalid.*Diagram/,
+  });
+  const open = vi.spyOn(window, "open").mockReturnValue(null);
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  const fetchImage = vi.spyOn(globalThis, "fetch");
+  await user.click(image);
+  expect(confirm.mock.calls[0]?.[0]).toContain(
+    "https://images.example.invalid/cache.png",
+  );
+  expect(fetchImage).not.toHaveBeenCalled();
+  const external = screen.getByRole("button", {
+    name: /Open link.*docs\.example\.invalid/,
+  });
+  expect(screen.getAllByRole("button", { name: /Open link/ })).toHaveLength(1);
+  await user.click(external);
+  expect(open).not.toHaveBeenCalled();
+  confirm.mockReturnValue(true);
+  await user.click(external);
+  expect(confirm.mock.calls.at(-1)?.[0]).toContain(
+    "https://docs.example.invalid/guide",
+  );
+  expect(open).toHaveBeenCalledExactlyOnceWith(
+    "https://docs.example.invalid/guide",
+    "_blank",
+    "noopener,noreferrer",
+  );
+});
+
+test("private paste and editing fields turn off automatic spellchecking and form completion", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  const paste = screen.getByRole("textbox");
+  await user.type(paste, "Redis");
+  await user.click(screen.getByRole("button", { name: "Save note" }));
+  await user.click(await screen.findByRole("link", { name: "Open document" }));
+  await user.click(
+    await screen.findByRole("button", { name: "Edit Markdown" }),
+  );
+  for (const field of [
+    paste,
+    await screen.findByRole("textbox", { name: "Document source" }),
+  ]) {
+    expect(field.getAttribute("spellcheck")).toBe("false");
+    expect(field.getAttribute("autocomplete")).toBe("off");
+  }
 });

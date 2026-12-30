@@ -1,3 +1,4 @@
+import { privateInput } from "../../app/ui/privateInput";
 import {
   Eye,
   BadgeCheck,
@@ -151,8 +152,7 @@ export function InlineAnswer({
                 .join(" ") || undefined
             }
             value={draft}
-            autoComplete="off"
-            spellCheck={false}
+            {...privateInput}
             autoCapitalize="off"
             className="resize-none [&:is(textarea)]:[field-sizing:content] scroll-mb-52 w-full min-w-0 rounded-md border border-primary bg-background pr-8 pl-2 py-1 font-normal aria-invalid:border-red-500"
             onFocus={() => session.focus(item, piece.occurrenceIndex)}

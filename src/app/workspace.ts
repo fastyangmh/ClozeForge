@@ -1,3 +1,4 @@
+import { references } from "../infrastructure/references";
 import { browserStorage } from "../infrastructure/browser-storage";
 import { newSchedule, type BackupSchedule } from "../domain/document/backup";
 import type { Removal } from "../infrastructure/trash";
@@ -580,6 +581,7 @@ export function createWorkspace(
   return {
     state,
     browser: browserStorage,
+    references,
     async readyForUpdate() {
       const paste = await readyForBackup();
       const { proposal, invalidated, restoring } = state.getState();

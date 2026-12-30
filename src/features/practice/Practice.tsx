@@ -137,12 +137,14 @@ export function confirmDiscard(session: ActivePractice, t: Labels) {
 }
 
 export function Practice({
+  references,
   session,
   t,
   onStart,
   prepareDraw,
 }: Props & {
   prepareDraw: Workspace["prepareDraw"];
+  references: Workspace["references"];
   onStart: (plan: PracticeSession) => void;
 }) {
   const { plan } = session;
@@ -235,7 +237,10 @@ export function Practice({
         </p>
       )}
       {plan.items.some(isMultiline) && <AnswerKeys session={session} t={t} />}
-      <article className="space-y-5 p-6 leading-8 wrap-anywhere sm:p-10">
+      <article
+        key={session.id}
+        className="space-y-5 p-6 leading-8 wrap-anywhere sm:p-10"
+      >
         {renderMarkdown(
           session.plan.tree,
           (node) => {
@@ -267,7 +272,8 @@ export function Practice({
               </>
             );
           },
-          t.task,
+          t,
+          references,
         )}
       </article>
       <Feedback session={session} t={t} />

@@ -1,3 +1,4 @@
+import { privateInput } from "../../app/ui/privateInput";
 import { RevisionAction } from "./RevisionAction";
 import type { ProposedRevision } from "../../domain/document/document";
 import { useEffect, useState, useMemo } from "react";
@@ -96,6 +97,8 @@ function Source({
       {editing ? (
         <>
           <textarea
+            {...privateInput}
+            autoCapitalize="off"
             autoFocus
             aria-label={t.documentSource}
             className="block min-h-72 resize-y w-full p-5 font-mono text-base leading-7 focus-visible:-outline-offset-3"

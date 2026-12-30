@@ -428,6 +428,20 @@ const messages = {
     inlineCode: "Inline code",
     link: "Link labels",
     deleted: "Strikethrough",
+    reference: {
+      image: "Image",
+      blocked: "Unavailable image",
+      loading: "Loading image…",
+      failed:
+        "Could not load image. Check your connection or the site’s sharing permissions, then try again.",
+      offline: "You are offline. Reconnect to load this image.",
+      load: "Load image",
+      open: "Open link",
+      contact:
+        "Request this image from the site below? The site will see your request, including the image address and your IP address.",
+      visit:
+        "Open this address in a new tab? The destination will receive the URL and see your IP address.",
+    },
     task: "Task status",
     reveal: "Reveal answer",
     revealKey: "Reveal answer (Alt+R)",
@@ -870,6 +884,18 @@ const messages = {
     inlineCode: "行內程式碼",
     link: "連結文字",
     deleted: "刪除線文字",
+    reference: {
+      image: "圖片",
+      blocked: "無法開啟圖片",
+      loading: "正在載入圖片…",
+      failed: "無法載入圖片。請檢查網路連線或網站的分享權限後重試。",
+      offline: "目前離線。請重新連線後再載入此圖片。",
+      load: "載入圖片",
+      open: "開啟連結",
+      contact:
+        "要向下方網站要求這張圖片嗎？對方會收到圖片網址並得知你的 IP 位址。",
+      visit: "要在新分頁開啟這個網址嗎？對方會收到該網址並得知你的 IP 位址。",
+    },
     task: "工作項目狀態",
     reveal: "公布答案",
     revealKey: "公布答案（Alt+R）",

@@ -30,6 +30,21 @@ The planned app runs entirely in the browser. It will copy imported notes into I
 
 **Back up before changing browsers, profiles, devices or deployment origins.** Changing the scheme, host or port can open a different library. Clearing site data can remove it. The MVP will export a complete, readable JSON backup and one original Markdown file at a time. Keep backups private. Restoring a backup replaces the destination library after confirmation. Automatic synchronization and encrypted export are later work.
 
+### Links and images in private notes
+
+ClozeForge treats raw HTML as text. During practice, web references show the
+destination host. Check the entire address before confirming. An address can
+itself contain sensitive information. Opening a link in a separate tab or
+requesting a single image reveals that address and your IP to the site.
+Opening a link uses your browser’s normal site permissions and cookies.
+
+Image permission applies to one occurrence in the current view. Requests omit
+credentials and referrers, and refuse redirects. If a site denies cross-origin
+access, a file is unsupported or you’re offline, the alternative text remains
+available. The application cache excludes note images. Only absolute HTTP and
+HTTPS addresses without embedded credentials can be opened. Relative paths
+remain text. Check browser extensions and keyboard settings separately.
+
 ## Practice offline
 
 Serve the complete production build over HTTPS or on localhost. For a local

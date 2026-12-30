@@ -1,3 +1,4 @@
+import { privateInput } from "../../app/ui/privateInput";
 import {
   type ComponentProps,
   type Ref,
@@ -50,9 +51,8 @@ function RuleInput({
       {...props}
       type="text"
       className={fieldStyle + " font-mono"}
-      autoComplete="off"
+      {...privateInput}
       autoCapitalize="off"
-      spellCheck={false}
       value={draft ?? value}
       onChange={(event) => {
         onEdit();
