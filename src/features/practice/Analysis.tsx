@@ -1,12 +1,16 @@
 import type { Workspace } from "../../app/workspace";
-import { useState } from "react";
+import { useState, type RefObject } from "react";
 import { RuleEditor } from "./RuleEditor";
 import type { RegexRule } from "../../domain/cloze/rules";
 import { Shuffle } from "lucide-react";
 import { useAnalysis } from "../../app/useAnalysis";
 import type { Labels } from "../../app/preferences";
 import { Button } from "../../app/ui/Button";
-import type { PracticeSession } from "../../domain/cloze/practice";
+import type { Document } from "../../domain/document/document";
+import type {
+  PracticeSession,
+  DrawSettings,
+} from "../../domain/cloze/practice";
 export function AnalysisStatus({
   analysis,
   clozeType,
@@ -85,45 +89,80 @@ export function AnalysisProgress({
   );
 }
 
+export type PendingDraw = RefObject<(() => void) | null>;
+
+// Both actions on a report share a single pending draw. Rule edits and
+// retries stay local to the action that started the analysis.
+export function useDrawAction(
+  onStart: (plan: PracticeSession) => void,
+  prepareDraw: Workspace["prepareDraw"],
+  source: (
+    signal: AbortSignal,
+  ) => Promise<{
+    document: Document;
+    settings: DrawSettings & { weakOnly?: boolean };
+  }>,
+  pendingRef?: PendingDraw,
+) {
+  const analysis = useAnalysis(onStart);
+  const [randomDraw, setRandomDraw] = useState(false);
+  function run(random: boolean) {
+    if (pendingRef) {
+      pendingRef.current?.();
+      pendingRef.current = analysis.cancel;
+    }
+    setRandomDraw(random);
+    void analysis.run(async (signal) => {
+      const { document, settings } = await source(signal);
+      signal.throwIfAborted();
+      return prepareDraw(
+        document,
+        random ? { ...settings, mode: "random", weakOnly: false } : settings,
+      );
+    });
+  }
+  return {
+    analysis,
+    start: () => run(false),
+    retry: () => run(randomDraw),
+    onRandom: () => run(true),
+  };
+}
+
 export function FreshDraw({
+  pendingRef,
   prepareDraw,
   plan,
   t,
   compact = false,
   onStart,
 }: {
+  pendingRef?: PendingDraw;
   prepareDraw: Workspace["prepareDraw"];
   plan: PracticeSession;
   t: Labels;
   compact?: boolean;
   onStart: (plan: PracticeSession) => void;
 }) {
-  const analysis = useAnalysis(onStart);
   const { version } = plan;
   const [override, setOverride] = useState<readonly RegexRule[]>();
   const rules = override ?? plan.rules ?? [];
-  const [randomDraw, setRandomDraw] = useState(false);
-  function start(random = false) {
-    setRandomDraw(random);
-    void analysis.run(() =>
-      prepareDraw(
-        { id: version.documentId, version },
-        {
-          ...plan,
-          rules,
-          mode: random ? "random" : plan.mode,
-          weakOnly: !random && !!plan.review?.only,
-        },
-      ),
-    );
-  }
+  const { analysis, start, retry, onRandom } = useDrawAction(
+    onStart,
+    prepareDraw,
+    async () => ({
+      document: { id: version.documentId, version },
+      settings: { ...plan, rules, weakOnly: plan.review?.only ?? false },
+    }),
+    pendingRef,
+  );
   return (
     <>
       <Button
         variant={compact ? "ghost" : "outline"}
         size={compact ? "sm" : "default"}
         disabled={analysis.status === "analyzing"}
-        onClick={() => start()}
+        onClick={start}
       >
         <Shuffle aria-hidden />
         {t.redraw}
@@ -138,15 +177,15 @@ export function FreshDraw({
             setOverride(next);
           }}
           analysis={analysis}
-          retry={() => start(randomDraw)}
+          retry={retry}
         />
       )}
       <AnalysisStatus
         clozeType={plan.clozeType ?? "word"}
         analysis={analysis}
         t={t}
-        retry={() => start(randomDraw)}
-        onRandom={() => start(true)}
+        retry={retry}
+        onRandom={onRandom}
       />
     </>
   );

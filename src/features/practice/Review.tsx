@@ -1,43 +1,53 @@
+import { useStore } from "zustand";
 import { RuleEditor } from "./RuleEditor";
 import type { DrawSettings } from "../../domain/cloze/practice";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Workspace } from "../../app/workspace";
 import type { Labels } from "../../app/preferences";
 import { Button } from "../../app/ui/Button";
-import { useAnalysis } from "../../app/useAnalysis";
 import type { PracticeSession } from "../../domain/cloze/practice";
-import { AnalysisStatus } from "./Analysis";
+import { AnalysisStatus, useDrawAction, type PendingDraw } from "./Analysis";
 
 export function Review({
   id,
   workspace,
+  pendingRef,
   onStart,
   t,
 }: {
   id: string;
   workspace: Workspace;
+  pendingRef?: PendingDraw;
   onStart: (plan: PracticeSession) => void;
   t: Labels;
 }) {
   const [only, setOnly] = useState(false);
-  const analysis = useAnalysis(onStart);
   const [settings, setSettings] = useState<DrawSettings>();
   const [editing, setEditing] = useState(false);
-  const [randomDraw, setRandomDraw] = useState(false);
-  function start(random = false) {
-    setRandomDraw(random);
-    void analysis.run(async (signal) => {
+  const { analysis, start, retry, onRandom } = useDrawAction(
+    onStart,
+    workspace.prepareDraw,
+    async (signal) => {
       const current =
         editing && settings ? settings : await workspace.documentSettings(id);
       signal.throwIfAborted();
       setSettings(current);
-      return workspace.prepareDraw(await workspace.readDocument(id), {
-        ...current,
-        mode: random ? "random" : "weakness",
-        weakOnly: !random && only,
-      });
-    });
-  }
+      return {
+        document: await workspace.readDocument(id),
+        settings: { ...current, mode: "weakness", weakOnly: only },
+      };
+    },
+    pendingRef,
+  );
+  const busy = useStore(workspace.state, (state) => state.busy);
+  const { cancel } = analysis;
+  useEffect(
+    () =>
+      workspace.state.subscribe((state, previous) => {
+        if (state.busy && !previous.busy) cancel();
+      }),
+    [workspace, cancel],
+  );
   return (
     <section
       aria-label={t.reviewTitle}
@@ -59,9 +69,11 @@ export function Review({
       </label>
       <Button
         disabled={
-          analysis.status === "analyzing" || analysis.status === "saving"
+          busy ||
+          analysis.status === "analyzing" ||
+          analysis.status === "saving"
         }
-        onClick={() => start()}
+        onClick={start}
       >
         {t.startReview}
       </Button>
@@ -76,15 +88,15 @@ export function Review({
             setEditing(true);
             setSettings({ ...settings, rules });
           }}
-          retry={() => start(randomDraw)}
+          retry={retry}
         />
       )}
       <AnalysisStatus
         t={t}
         clozeType={settings?.clozeType ?? "word"}
         analysis={analysis}
-        retry={() => start(randomDraw)}
-        onRandom={() => start(true)}
+        retry={retry}
+        onRandom={onRandom}
       />
     </section>
   );

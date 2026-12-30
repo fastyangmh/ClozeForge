@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { Review } from "./Review";
 import type { Workspace } from "../../app/workspace";
 import { RotateCcw } from "lucide-react";
@@ -25,6 +26,7 @@ export function Report({
   workspace: Workspace;
   onStart: (plan: PracticeSession) => void;
 }) {
+  const pendingRef = useRef<(() => void) | null>(null);
   const report = history.latest;
   if (!report) return <p>{t.emptyReport}</p>;
   const { plan, results } = report;
@@ -103,6 +105,7 @@ export function Report({
         </div>
       </section>
       <Review
+        pendingRef={pendingRef}
         key={report.id}
         id={report.documentId}
         onStart={onStart}
@@ -140,6 +143,7 @@ export function Report({
       </section>
       <div className="flex flex-wrap gap-2">
         <FreshDraw
+          pendingRef={pendingRef}
           prepareDraw={workspace.prepareDraw}
           key={report.id}
           plan={plan}

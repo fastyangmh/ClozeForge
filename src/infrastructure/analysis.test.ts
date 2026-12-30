@@ -228,26 +228,36 @@ test("an unexpected worker failure while executing a rule identifies it without 
   });
 });
 
-test("a worker cannot silently switch the requested weak-only strategy or attach review counts to Random", async () => {
-  const plan = startPractice(document, 0, input.settings)!;
-  vi.stubGlobal(
-    "Worker",
-    class {
-      onmessage?: (event: { data: unknown }) => void;
-      postMessage() {
-        this.onmessage?.({
-          data: {
-            kind: "practice",
-            plan: { ...plan, review: { only: true, count: plan.items.length } },
-            results: [],
-            stages: null,
-          },
-        });
-      }
-      terminate() {}
-    },
-  );
-  await expect(
-    analyzeDocument(input, new AbortController().signal),
-  ).rejects.toThrow();
-});
+test.each(["random", "weakness"] as const)(
+  "a worker cannot change the requested review selection for %s",
+  async (mode) => {
+    const plan = startPractice(document, 0, input.settings)!;
+    vi.stubGlobal(
+      "Worker",
+      class {
+        onmessage?: (event: { data: unknown }) => void;
+        postMessage() {
+          this.onmessage?.({
+            data: {
+              kind: "practice",
+              plan: {
+                ...plan,
+                mode,
+                review: { only: true, count: plan.items.length },
+              },
+              results: [],
+              stages: null,
+            },
+          });
+        }
+        terminate() {}
+      },
+    );
+    await expect(
+      analyzeDocument(
+        { ...input, settings: { ...input.settings, mode, weakOnly: false } },
+        new AbortController().signal,
+      ),
+    ).rejects.toThrow();
+  },
+);
