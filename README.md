@@ -55,6 +55,9 @@ browser and OS libraries with `pnpm exec playwright install --with-deps chromium
 after installing packages. On a system with the libraries, use
 `pnpm exec playwright install chromium`.
 
+On WSL, keep the checkout on the Linux filesystem to avoid test worker startup
+timeouts when loading dependencies from a mounted Windows drive.
+
 From a clean checkout with these prerequisites in place, run
 
 ```sh

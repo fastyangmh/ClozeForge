@@ -54,6 +54,8 @@ MVP 後續規劃包含可重複使用的練習設定檔、跨文件複習與間�
 `pnpm exec playwright install --with-deps chromium`，安裝對應的 Chromium 與系統函式庫。
 若已有系統函式庫，只需執行 `pnpm exec playwright install chromium`。
 
+使用 WSL 時，建議將專案放在 Linux 檔案系統，避免從掛載的 Windows 磁碟載入套件時發生測試程序啟動逾時。
+
 備妥上述環境後，在乾淨的工作目錄執行以下指令。
 
 ```sh
