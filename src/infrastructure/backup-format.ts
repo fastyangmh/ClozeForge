@@ -245,6 +245,7 @@ const file = z.discriminatedUnion("formatVersion", [
   z.strictObject({
     ...common,
     formatVersion: z.literal(backupVersion),
+    reminders: z.optional(flag),
     schemaVersion: z.int().check(z.positive()),
     clozeEngineVersion: z.literal(clozeEngineVersion),
     reviewAlgorithmVersion: z.literal(reviewAlgorithmVersion),

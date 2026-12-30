@@ -1,3 +1,4 @@
+import { newSchedule, type BackupSchedule } from "../domain/document/backup";
 import type { Removal } from "../infrastructure/trash";
 import { analyzeRevision } from "../infrastructure/analysis";
 import {
@@ -41,6 +42,9 @@ type Storage = LibraryStorage &
   PracticeStorage &
   Pick<
     LocalLibrary,
+    | "watchSchedule"
+    | "changeBackupSchedule"
+    | "previewErase"
     | "watchRevision"
     | "watchDatabase"
     | "connectTab"
@@ -70,6 +74,7 @@ export type ImportProposal = {
   sameContent: string[];
 };
 type State = {
+  schedule: BackupSchedule;
   invalidated: Invalidation | null;
   proposal: ImportProposal | null;
   note: string;
@@ -89,6 +94,7 @@ export function createWorkspace(
 ) {
   const practice = createPracticeWorkspace(storage);
   const state = createStore<State>(() => ({
+    schedule: newSchedule(),
     invalidated: null,
     proposal: null,
     note: "",
@@ -549,6 +555,12 @@ export function createWorkspace(
     state,
     editors,
     refreshEntries,
+    watchSchedule: () =>
+      storage.watchSchedule(
+        (schedule) => state.setState({ schedule }),
+        () => state.setState({ failed: true }),
+      ),
+    changeBackupSchedule: storage.changeBackupSchedule.bind(storage),
     watchRevision: storage.watchRevision.bind(storage),
     watchDatabase: () =>
       storage.watchDatabase((reason) => {
@@ -616,6 +628,52 @@ export function createWorkspace(
         await storage.restoreDocument(id);
         return true;
       }),
+    rescue: () => {
+      const { proposal, note } = state.getState();
+      return JSON.stringify({
+        format: "ClozeForge unsaved changes",
+        version: 1,
+        draft: note,
+        ...(proposal && { file: proposal.file }),
+        settings: preferenceValues(usePreferences.getState()),
+        documentSettings: Array.from(pending, ([id, { next }]) => ({
+          id,
+          draw: next,
+        })),
+      });
+    },
+    erase: async (t: Labels) => {
+      if (state.getState().restoring) throw new Error("Local changes pending");
+      state.setState({ restoring: true });
+      try {
+        await readyForBackup();
+        const preview = await storage.previewErase();
+        const { counts } = preview;
+        const message = [
+          t.localData.confirm,
+          location.origin,
+          t.localData.caution,
+          t.backupCounts.documents + " " + counts.documents,
+          t.backupDetails.trashed + " " + counts.trashed,
+          t.backupCounts.sessions + " " + counts.sessions,
+          t.backupCounts.unfinished + " " + counts.unfinished,
+        ].join("\n");
+        if (!window.confirm(message)) return;
+        await preview.erase();
+        practice.resetAfterReplace();
+        state.setState({
+          note: "",
+          current: null,
+          entries: [],
+          trash: [],
+          proposal: null,
+          invalidated: "deleted",
+        });
+        location.reload();
+      } finally {
+        state.setState({ restoring: false });
+      }
+    },
     exportBackup: async () =>
       storage.exportBackup(await readyForBackup(), active),
     previewBackup: async (text: string | ArrayBuffer, signal?: AbortSignal) => {

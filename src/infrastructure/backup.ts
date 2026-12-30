@@ -1,3 +1,4 @@
+import { newSchedule } from "../domain/document/backup";
 import type { DocumentSummary } from "../domain/document/library";
 import { backupVersion, schemaVersion } from "./versions";
 import { clozeEngineVersion } from "../domain/cloze/selection";
@@ -28,6 +29,8 @@ export async function exportBackup(
     format: "ClozeForge",
     formatVersion: backupVersion,
     schemaVersion,
+    reminders:
+      (await db.backups.get("schedule"))?.enabled === false ? false : undefined,
     clozeEngineVersion,
     reviewAlgorithmVersion,
     appVersion,
@@ -145,6 +148,7 @@ async function inspectCurrent(db: Database) {
       counts,
       documents,
       progress,
+      (await db.backups.get("schedule"))?.enabled ?? true,
       await db.preferences.get("defaults"),
       await db.preferences.get("draft"),
       await db.closedRounds.count(),
@@ -154,6 +158,32 @@ async function inspectCurrent(db: Database) {
     ]);
     return { counts, stamp };
   });
+}
+
+// Retain only anonymous generation markers. They prevent a sleeping tab
+// from restoring data through a late progress write or editor autosave.
+async function clearLibrary(db: Database) {
+  const generation = await db.replacements.count();
+  await db.replacements.add(generation, generation);
+  for (const table of db.tables)
+    if (table.name !== db.replacements.name) await table.clear();
+}
+
+export async function previewErase(db: Database, check: () => Promise<void>) {
+  const { counts, stamp } = await db.transaction("r", db.tables, async () => {
+    await check();
+    return inspectCurrent(db);
+  });
+  return {
+    counts,
+    erase: () =>
+      db.transaction("rw", db.tables, async () => {
+        await check();
+        if ((await inspectCurrent(db)).stamp !== stamp)
+          throw new Error("Library changed before erasure");
+        await clearLibrary(db);
+      }),
+  };
 }
 
 export async function previewBackup(
@@ -184,26 +214,15 @@ async function replace(
   stamp: string,
 ) {
   const summaries = rebuildStatistics(data.history);
-  const stores = [
-    db.writers,
-    db.documents,
-    db.trash,
-    db.versions,
-    db.preferences,
-    db.plans,
-    db.progress,
-    db.history,
-    db.closedRounds,
-    db.summaries,
-    db.restoredDraft,
-    db.editorDrafts,
-  ];
-  await db.transaction("rw", [...stores, db.replacements], async () => {
+  await db.transaction("rw", db.tables, async () => {
     if ((await inspectCurrent(db)).stamp !== stamp)
       throw new Error("Library changed since preview");
-    const generation = await db.replacements.count();
-    await db.replacements.add(generation, generation);
-    await Promise.all(stores.map((table) => table.clear()));
+    const previous = await db.backups.get("schedule");
+    await clearLibrary(db);
+    const schedule = newSchedule(data.documents);
+    schedule.lastExport = previous?.lastExport ?? null;
+    schedule.enabled = data.formatVersion === 1 || data.reminders !== false;
+    await db.backups.put(schedule, "schedule");
     if (data.draft) await db.restoredDraft.add(data.draft, "current");
     await db.editorDrafts.bulkAdd(
       data.editorDrafts.map((draft) => ({ ...draft, token: newId() })),

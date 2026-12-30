@@ -1,3 +1,4 @@
+import { useStore } from "zustand";
 import { RuleFailure } from "../../infrastructure/analysis";
 import { AnalysisProgress } from "../practice/Analysis";
 import { useRef, useState, useLayoutEffect } from "react";
@@ -8,9 +9,17 @@ import type { Workspace } from "../../app/workspace";
 import type { BackupPreview } from "../../infrastructure/backup";
 import { downloadJson, readJsonFile } from "../../infrastructure/files";
 
-type Message = "invalidBackup" | "restoreFailed" | "exportFailed" | "restored";
+type Message =
+  | "invalidBackup"
+  | "restoreFailed"
+  | "exportFailed"
+  | "restored"
+  | "scheduleFailed";
 
 export function Backup({ workspace, t }: { workspace: Workspace; t: Labels }) {
+  const labels = t.localData;
+  const schedule = useStore(workspace.state, (s) => s.schedule);
+  const [pending, setPending] = useState<number>();
   const file = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<BackupPreview>();
   const [message, setMessage] = useState<Message>();
@@ -35,11 +44,15 @@ export function Backup({ workspace, t }: { workspace: Workspace; t: Labels }) {
   function download() {
     if (!window.confirm(t.confirmExport)) return;
     void run(async () => {
+      setPending(undefined);
+      const at = Date.now();
       const data = await workspace.exportBackup();
       downloadJson(
         data,
         "clozeforge-" + new Date().toISOString().slice(0, 10) + ".json",
       );
+      // A download link cannot tell whether the user finished saving the file.
+      setPending(at);
     }, "exportFailed");
   }
   function choose(selected: File) {
@@ -65,6 +78,7 @@ export function Backup({ workspace, t }: { workspace: Workspace; t: Labels }) {
     if (!preview || !window.confirm(t.confirmReplace)) return;
     void run(async () => {
       setPreview(undefined);
+      setPending(undefined);
       await workspace.replaceBackup(preview);
       setMessage("restored");
     }, "restoreFailed");
@@ -93,6 +107,39 @@ export function Backup({ workspace, t }: { workspace: Workspace; t: Labels }) {
         {t.backup}
       </h3>
       <p className="text-sm leading-relaxed text-muted">{t.plaintext}</p>
+      <div className="space-y-2 text-sm">
+        <p className="text-muted">{labels.upgrade}</p>
+        <p aria-live="polite">
+          {labels.last} ·{" "}
+          <strong>
+            {schedule.lastExport === null ? (
+              labels.never
+            ) : (
+              <time dateTime={new Date(schedule.lastExport).toISOString()}>
+                {new Date(schedule.lastExport).toLocaleString(
+                  document.documentElement.lang,
+                )}
+              </time>
+            )}
+          </strong>
+        </p>
+        <label className="flex min-h-10 cursor-pointer items-center gap-2 font-medium">
+          <input
+            type="checkbox"
+            className="size-4 accent-primary"
+            checked={schedule.enabled}
+            disabled={busy}
+            onChange={(event) => {
+              const enabled = event.target.checked;
+              void run(
+                () => workspace.changeBackupSchedule({ enabled }),
+                "scheduleFailed",
+              );
+            }}
+          />
+          {labels.schedule}
+        </label>
+      </div>
       <input
         ref={file}
         hidden
@@ -117,6 +164,34 @@ export function Backup({ workspace, t }: { workspace: Workspace; t: Labels }) {
           {t.chooseBackup}
         </Button>
       </div>
+      {pending !== undefined && (
+        <div
+          className="space-y-3 rounded-xl bg-accent p-4 text-sm"
+          aria-live="polite"
+        >
+          <p>{labels.verify}</p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              disabled={busy}
+              onClick={() =>
+                void run(async () => {
+                  await workspace.changeBackupSchedule({ lastExport: pending });
+                  setPending(undefined);
+                }, "scheduleFailed")
+              }
+            >
+              {labels.saved}
+            </Button>
+            <Button
+              disabled={busy}
+              variant="ghost"
+              onClick={() => setPending(undefined)}
+            >
+              {labels.dismiss}
+            </Button>
+          </div>
+        </div>
+      )}
       {checking && (
         <AnalysisProgress t={t} cancel={() => active.current?.abort()} />
       )}
@@ -125,7 +200,8 @@ export function Backup({ workspace, t }: { workspace: Workspace; t: Labels }) {
           role={message === "restored" ? "status" : "alert"}
           className="rounded-lg bg-accent p-3 text-sm"
         >
-          {t[message]} {invalidRule !== undefined && t.badRule(invalidRule)}
+          {message === "scheduleFailed" ? labels.failed : t[message]}
+          {invalidRule !== undefined && " " + t.badRule(invalidRule)}
         </p>
       )}
       {preview && (

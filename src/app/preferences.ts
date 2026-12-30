@@ -103,6 +103,46 @@ const messages = {
     practice: "Practice",
     report: "Practice Report",
     settings: "Settings",
+    localData: {
+      title: "Local storage",
+      origin: "Notes and progress stay in this browser profile at",
+      separate:
+        ". Changing the address, port, browser or profile opens a separate library. Clearing site data removes your records.",
+      usage: "Estimated site usage",
+      low: "Space is low. Download a backup before freeing storage.",
+      persistence: "Storage protection",
+      protected: "Persistent",
+      temporary: "Best effort",
+      denied:
+        "Persistence was not granted. You can keep practicing. Keep a backup outside this browser.",
+      unavailable: "Unavailable",
+      request: "Request persistent storage",
+      description:
+        "Persistent storage helps prevent automatic removal when the device runs low on space.",
+      last: "Last confirmed backup",
+      never: "Never",
+      dismiss: "File not saved",
+      saved: "I saved the file",
+      verify:
+        "Check your downloads. Confirm only after the JSON file has been saved.",
+      schedule: "Remind me every 30 days",
+      due: "Time to back up your library",
+      beforeUpdate: "Back up before updating",
+      upgrade:
+        "Save a copy before a major upgrade or a move to another address.",
+      failed: "Could not save the reminder or backup date. Try again.",
+      rescue: "Export unsaved changes",
+      rescueWarning:
+        "Download a plaintext rescue file with the current note and settings? Keep it private. It contains unsaved changes only and cannot replace a full backup.",
+      notSaved: "Changes may be unsaved.",
+      erase: "Erase all local data",
+      caution:
+        "Erasing this library permanently removes every note, version, draft, setting and practice record, including trash. Download a backup first.",
+      confirm:
+        "Erase all local data in this browser profile at this address? This cannot be undone.",
+      error:
+        "Data was not erased. Check for unsaved changes or activity in another tab and try again.",
+    },
     backup: "Backup and restore",
     plaintext:
       "Your JSON backup contains notes, settings, drafts and practice history in plaintext. Keep the file private.",
@@ -525,6 +565,41 @@ const messages = {
     practice: "練習",
     report: "練習報告",
     settings: "設定",
+    localData: {
+      title: "本機儲存空間",
+      origin: "筆記與練習進度保存在這個瀏覽器設定檔，對應的網址為",
+      separate:
+        "。更換網址、連接埠、瀏覽器或設定檔會開啟另一個文件庫。清除網站資料也會刪除本機紀錄。",
+      usage: "網站用量估計",
+      low: "儲存空間即將用盡。建議先下載備份，再釋出空間。",
+      persistence: "儲存保護",
+      protected: "已啟用持久儲存",
+      temporary: "一般儲存",
+      denied: "瀏覽器未核准持久儲存。仍可繼續練習，請在瀏覽器外保留備份。",
+      unavailable: "無法取得",
+      request: "要求持久儲存",
+      description: "持久儲存可降低裝置空間不足時，瀏覽器自動移除資料的風險。",
+      last: "上次確認的備份",
+      never: "尚無",
+      dismiss: "未儲存檔案",
+      saved: "已儲存備份",
+      verify: "請檢查下載位置，確認 JSON 檔案已儲存後再按下確認。",
+      schedule: "每 30 天提醒我備份",
+      due: "該備份文件庫了",
+      beforeUpdate: "更新前先備份",
+      upgrade: "進行重大升級或移至其他網址前，請先下載備份。",
+      failed: "無法儲存提醒設定或備份日期，請再試一次。",
+      rescue: "匯出未儲存的變更",
+      rescueWarning:
+        "確定下載含有目前筆記與設定的明文救援檔嗎？請妥善保管。這份檔案只包含待救援的內容，無法用於還原整個文件庫。",
+      notSaved: "變更可能尚未儲存。",
+      erase: "清除全部本機資料",
+      caution:
+        "清除文件庫會永久刪除所有筆記、版本、草稿、設定及練習紀錄，包含垃圾桶內的資料。請先下載備份。",
+      confirm:
+        "確定清除此瀏覽器設定檔在這個網址的全部本機資料嗎？此操作無法復原。",
+      error: "尚未清除資料。請檢查未儲存的變更或其他分頁的操作後，再試一次。",
+    },
     backup: "備份與還原",
     plaintext:
       "JSON 備份以明文保存筆記、設定、草稿及練習歷程。請妥善保管檔案。",

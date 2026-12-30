@@ -1,3 +1,5 @@
+import { Storage, Rescue } from "../features/settings/Storage";
+import { Reminder } from "../features/settings/Reminder";
 import { downloadMarkdown } from "../infrastructure/files";
 import { EditorFailures } from "../features/library/EditorFailures";
 import { Backup } from "../features/settings/Backup";
@@ -61,6 +63,10 @@ export function App({ initialWorkspace }: { initialWorkspace?: Workspace }) {
         ? undefined
         : workspace.watchTrash(),
     [loading, restoring, busy, workspace, invalidated],
+  );
+  useEffect(
+    () => (invalidated || loading ? undefined : workspace.watchSchedule()),
+    [workspace, invalidated, loading],
   );
   const failed = useStore(workspace.state, (s) => s.failed);
   const preferences = useStore(workspace.state, (s) => s.preferences);
@@ -225,6 +231,9 @@ export function App({ initialWorkspace }: { initialWorkspace?: Workspace }) {
           {locked && (route === "library" || route === "practice") && (
             <TakeOver workspace={workspace} t={t} />
           )}
+          {route === "library" && !loading && (
+            <Reminder t={t} workspace={workspace} />
+          )}
           {route === "library" && session && (
             <ResumePractice session={session} t={t} name={name} />
           )}
@@ -233,7 +242,7 @@ export function App({ initialWorkspace }: { initialWorkspace?: Workspace }) {
               role="alert"
               className="my-4 rounded-lg border border-line bg-panel p-4"
             >
-              {t.storageError}{" "}
+              {t.storageError} <Rescue workspace={workspace} t={t} />{" "}
               <Button
                 variant="outline"
                 onClick={() => {
@@ -286,6 +295,7 @@ export function App({ initialWorkspace }: { initialWorkspace?: Workspace }) {
             <>
               <Appearance t={t} detailed />
               <Backup workspace={workspace} t={t} />
+              <Storage workspace={workspace} t={t} />
             </>
           )}
         </main>
