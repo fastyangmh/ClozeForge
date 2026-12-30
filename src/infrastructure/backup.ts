@@ -1,0 +1,124 @@
+import { parseBackup } from "./backup-format";
+import { rebuildStatistics } from "../domain/learning/history";
+import { restoreRecords } from "./backup-records";
+import { version as appVersion } from "../../package.json";
+import { preferenceValues, usePreferences } from "../app/preferences";
+import type { Database } from "./database";
+
+export async function exportBackup(db: Database, draft: string) {
+  const snapshot = await db.transaction("r", db.tables, async () => ({
+    format: "ClozeForge",
+    formatVersion: 1,
+    appVersion,
+    exportedAt: new Date().toISOString(),
+    preferences:
+      (await db.preferences.get("defaults")) ??
+      preferenceValues(usePreferences.getInitialState()),
+    documents: await db.documents.toArray(),
+    versions: await db.versions.toArray(),
+    draft,
+    plans: (await db.plans.toArray()).map(({ id, plan }) => {
+      const {
+        version,
+        items,
+        seed,
+        percentage,
+        grading,
+        eligibility,
+        engineVersion,
+        stopWords,
+      } = plan;
+      return {
+        id,
+        versionId: version.id,
+        seed,
+        items,
+        percentage,
+        grading,
+        eligibility,
+        engineVersion,
+        stopWords,
+      };
+    }),
+    history: await db.history.toArray(),
+    progress: (await db.progress.toArray()).map(({ primary, ...snapshot }) => ({
+      ...snapshot,
+      retry: primary !== null,
+    })),
+  }));
+  return JSON.stringify(snapshot);
+}
+
+// Compare the mutable records as well as counts. A rename or a different
+// draft can otherwise be lost even though the number of rows hasn't changed.
+async function inspectCurrent(db: Database) {
+  return db.transaction("r", db.tables, async () => {
+    const documents = await db.documents.toArray();
+    const progress = await db.progress.toArray();
+    const counts = {
+      documents: documents.length,
+      versions: await db.versions.count(),
+      sessions: await db.history.count(),
+      unfinished: progress.length,
+    };
+    const stamp = JSON.stringify([
+      counts,
+      documents,
+      progress,
+      await db.preferences.get("defaults"),
+      await db.closedRounds.count(),
+    ]);
+    return { counts, stamp };
+  });
+}
+
+export async function previewBackup(db: Database, text: string) {
+  const data = restoreRecords(parseBackup(text));
+  const { counts: current, stamp } = await inspectCurrent(db);
+  const incoming = {
+    documents: data.documents.length,
+    versions: data.versions.length,
+    sessions: data.history.length,
+    unfinished: data.progress.length,
+  };
+  return {
+    current,
+    incoming,
+    exportedAt: data.exportedAt,
+    replace: () => replace(db, data, stamp),
+  };
+}
+
+async function replace(
+  db: Database,
+  data: ReturnType<typeof restoreRecords>,
+  stamp: string,
+) {
+  const summaries = rebuildStatistics(data.history);
+  const stores = [
+    db.documents,
+    db.versions,
+    db.preferences,
+    db.plans,
+    db.progress,
+    db.history,
+    db.closedRounds,
+    db.summaries,
+  ];
+  await db.transaction("rw", stores, async () => {
+    if ((await inspectCurrent(db)).stamp !== stamp)
+      throw new Error("Library changed since preview");
+    await Promise.all(stores.map((table) => table.clear()));
+    await db.documents.bulkAdd(data.documents);
+    await db.versions.bulkAdd(data.versions);
+    await db.preferences.add(data.preferences, "defaults");
+    await db.plans.bulkAdd(data.plans);
+    await db.progress.bulkAdd(data.progress);
+    await db.history.bulkAdd(data.history);
+    await db.indexClosedRounds(data.history);
+    await db.summaries.bulkAdd(summaries);
+  });
+  return data.draft;
+}
+
+export type BackupPreview = Awaited<ReturnType<typeof previewBackup>>;

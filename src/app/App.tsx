@@ -1,3 +1,4 @@
+import { Backup } from "../features/settings/Backup";
 import { DocumentView } from "../features/library/DocumentView";
 import { Report } from "../features/practice/Report";
 import { createWorkspace, type Workspace } from "./workspace";
@@ -36,6 +37,7 @@ const icons = {
 
 export function App({ initialWorkspace }: { initialWorkspace?: Workspace }) {
   const [workspace] = useState(() => initialWorkspace ?? createWorkspace());
+  const restoring = useStore(workspace.state, (s) => s.restoring);
   const loading = useStore(workspace.state, (s) => s.loading);
   useEffect(
     () =>
@@ -93,7 +95,10 @@ export function App({ initialWorkspace }: { initialWorkspace?: Workspace }) {
   }, [theme]);
   return (
     <>
-      <header className="flex h-16 items-center gap-2 border-b border-line bg-panel px-3 md:gap-4 md:px-6">
+      <header
+        inert={restoring}
+        className="flex h-16 items-center gap-2 border-b border-line bg-panel px-3 md:gap-4 md:px-6"
+      >
         <Button
           variant="ghost"
           size="icon"
@@ -114,7 +119,7 @@ export function App({ initialWorkspace }: { initialWorkspace?: Workspace }) {
           <Appearance t={t} detailed={false} />
         )}
       </header>
-      <div className="md:flex">
+      <div inert={restoring} className="md:flex">
         <nav
           className="border-b border-line bg-panel p-3 md:min-h-[calc(100dvh-4rem)] md:w-56 md:shrink-0 md:border-r md:border-b-0 md:pt-7 lg:w-60"
           id="navigation"
@@ -204,7 +209,12 @@ export function App({ initialWorkspace }: { initialWorkspace?: Workspace }) {
               retryOpen={retryOpen}
             />
           )}
-          {!loading && route === "settings" && <Appearance t={t} detailed />}
+          {!loading && route === "settings" && (
+            <>
+              <Appearance t={t} detailed />
+              <Backup workspace={workspace} t={t} />
+            </>
+          )}
         </main>
       </div>
     </>

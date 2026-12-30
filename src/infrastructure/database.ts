@@ -295,6 +295,24 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
     this.savedPlan = stored;
   }
 
+  async exportBackup(draft = "") {
+    const { exportBackup } = await import("./backup");
+    return exportBackup(this.db, draft);
+  }
+
+  async previewBackup(text: string) {
+    const { previewBackup } = await import("./backup");
+    const preview = await previewBackup(this.db, text);
+    return {
+      ...preview,
+      replace: async () => {
+        const draft = await preview.replace();
+        this.savedPlan = undefined;
+        return draft;
+      },
+    };
+  }
+
   loadPreferences() {
     return this.db.preferences.get("defaults");
   }

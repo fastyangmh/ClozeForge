@@ -1,3 +1,4 @@
+import { downloadJson } from "../../infrastructure/files";
 import { useEffect } from "react";
 import { useStore } from "zustand";
 import { Button } from "../../app/ui/Button";
@@ -102,14 +103,7 @@ export function ProgressFailure({
       version: 1,
       change,
     });
-    const link = document.createElement("a");
-    link.download = "clozeforge-recovery.json";
-    const url = URL.createObjectURL(
-      new Blob([data], { type: "application/json" }),
-    );
-    link.href = url;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadJson(data, "clozeforge-recovery.json");
   }
   return (
     <div

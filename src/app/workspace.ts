@@ -9,6 +9,7 @@ import type {
   DocumentSummary,
   LibraryStorage,
 } from "../domain/document/library";
+import type { BackupPreview } from "../infrastructure/backup";
 import { Database, LocalLibrary } from "../infrastructure/database";
 import {
   preferenceValues,
@@ -18,7 +19,8 @@ import {
 } from "./preferences";
 
 type Storage = LibraryStorage &
-  PracticeStorage & {
+  PracticeStorage &
+  Pick<LocalLibrary, "exportBackup" | "previewBackup"> & {
     loadPreferences(): Promise<SavedPreferences | undefined>;
     savePreferences(
       values: SavedPreferences,
@@ -32,6 +34,7 @@ type State = {
   entries: DocumentSummary[];
   busy: boolean;
   loading: boolean;
+  restoring: boolean;
   failed: boolean;
   preferences: "idle" | "saving" | "saved" | "failed";
 };
@@ -55,6 +58,7 @@ export function createWorkspace(
     entries: [],
     busy: false,
     loading: false,
+    restoring: false,
     failed: false,
     preferences: "idle",
   }));
@@ -62,6 +66,7 @@ export function createWorkspace(
   let previous = preferenceValues(usePreferences.getState());
   let writes = Promise.resolve();
   function savePreferences() {
+    if (state.getState().restoring) return writes;
     const next = preferenceValues(usePreferences.getState());
     state.setState({ preferences: "saving" });
     const write = writes.then(async () => {
@@ -78,7 +83,7 @@ export function createWorkspace(
   }
 
   async function load() {
-    state.setState({ loading: true });
+    if (!state.getState().restoring) state.setState({ loading: true });
     try {
       const [entries, defaults] = await Promise.all([
         storage.list(),
@@ -136,8 +141,47 @@ export function createWorkspace(
     retryAction = undefined;
     state.setState({ note, current: null });
   }
+  async function readyForBackup() {
+    practice.flushDraft();
+    await Promise.all([writes, practice.saved()]);
+    const current = state.getState();
+    if (
+      current.busy ||
+      current.loading ||
+      current.failed ||
+      current.preferences === "failed" ||
+      practice.failure.getState()
+    )
+      throw new Error("Local changes are not saved");
+    return current.current ? "" : current.note;
+  }
+  async function replaceBackup(preview: BackupPreview) {
+    if (state.getState().restoring) throw new Error("Already replacing");
+    state.setState({ restoring: true });
+    try {
+      await readyForBackup();
+      const draft = await preview.replace();
+      practice.resetAfterReplace();
+      retryAction = undefined;
+      state.setState({
+        note: draft,
+        current: null,
+        entries: [],
+        preferences: "idle",
+      });
+      await load();
+    } finally {
+      state.setState({ restoring: false });
+    }
+  }
   return {
     state,
+    exportBackup: async () => storage.exportBackup(await readyForBackup()),
+    previewBackup: async (text: string) => {
+      await readyForBackup();
+      return storage.previewBackup(text);
+    },
+    replaceBackup,
     practice,
     load,
     retry: () => (retryAction ? run(retryAction) : load()),
