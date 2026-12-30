@@ -1,3 +1,6 @@
+import { mergeSettings, type DrawChange } from "../domain/cloze/preferences";
+import { createDocument } from "../domain/document/document";
+import type { DrawSettings } from "../domain/cloze/practice";
 import { pastedName } from "../domain/document/library";
 import {
   createPracticeWorkspace,
@@ -13,9 +16,9 @@ import type {
 import type { BackupPreview } from "../infrastructure/backup";
 import { Database, LocalLibrary } from "../infrastructure/database";
 import {
+  drawValues,
   preferenceValues,
   usePreferences,
-  type SavedPreferences,
   type Labels,
 } from "./preferences";
 
@@ -23,20 +26,19 @@ type Storage = LibraryStorage &
   PracticeStorage &
   Pick<
     LocalLibrary,
+    | "readDraw"
     | "exportBackup"
     | "previewBackup"
     | "clearRestoredDraft"
     | "readRestoredDraft"
   > & {
-    loadPreferences(): Promise<SavedPreferences | undefined>;
-    savePreferences(
-      values: SavedPreferences,
-      previous: SavedPreferences,
-    ): Promise<void>;
+    loadPreferences: LocalLibrary["loadPreferences"];
+    savePreferences: LocalLibrary["savePreferences"];
   };
 
 type State = {
   note: string;
+  drawRevision: number;
   current: Document | null;
   entries: DocumentSummary[];
   busy: boolean;
@@ -52,6 +54,7 @@ export function createWorkspace(
   const practice = createPracticeWorkspace(storage);
   const state = createStore<State>(() => ({
     note: "",
+    drawRevision: 0,
     current: null,
     entries: [],
     busy: false,
@@ -62,14 +65,54 @@ export function createWorkspace(
   }));
 
   let previous = preferenceValues(usePreferences.getState());
+  let defaults = drawValues(previous);
+  let active = defaults;
+  let applying = false;
+  function applyDraw(draw: DrawSettings) {
+    applying = true;
+    active = draw;
+    try {
+      usePreferences.setState(draw);
+      state.setState((s) => ({ drawRevision: s.drawRevision + 1 }));
+    } finally {
+      applying = false;
+    }
+  }
+  const pending = new Map<string, DrawChange>();
+  let draftBase = defaults;
   let writes = Promise.resolve();
   function savePreferences() {
-    if (state.getState().restoring) return writes;
-    const next = preferenceValues(usePreferences.getState());
+    const { current, restoring, note } = state.getState();
+    if (restoring || applying) return writes;
+    const live = preferenceValues(usePreferences.getState());
+    const draw = drawValues(live);
+    if (!current && !note.trim()) draftBase = defaults = draw;
+    // Grading remains the preferred default for future notes. Existing
+    // documents retain the matching settings used in their last draw.
+    if (draw.grading !== active.grading)
+      defaults = { ...defaults, grading: draw.grading };
+    if (
+      current &&
+      (Object.keys(draw) as (keyof DrawSettings)[]).some(
+        (key) => active[key] !== draw[key],
+      )
+    ) {
+      const before = pending.get(current.id)?.before ?? active;
+      pending.set(current.id, { before, next: draw });
+    }
+    active = draw;
+    const next = { ...live, ...defaults };
     state.setState({ preferences: "saving" });
     const write = writes.then(async () => {
+      // Capture pending edits only when the previous transaction has settled.
+      const changes = new Map(pending);
       try {
-        await storage.savePreferences(next, previous);
+        await storage.savePreferences(next, previous, changes);
+        for (const [id, change] of changes) {
+          const latest = pending.get(id);
+          if (latest === change) pending.delete(id);
+          else if (latest) latest.before = change.next;
+        }
         previous = next;
         if (writes === write) state.setState({ preferences: "saved" });
       } catch {
@@ -90,15 +133,20 @@ export function createWorkspace(
   async function load() {
     if (!state.getState().restoring) state.setState({ loading: true });
     try {
-      const [entries, defaults, draft] = await Promise.all([
+      const [entries, savedDefaults, draft, draftSettings] = await Promise.all([
         storage.list(),
         storage.loadPreferences(),
         storage.readRestoredDraft(),
+        storage.loadPreferences("draft"),
         practice.load(),
       ]);
-      if (defaults) usePreferences.setState(defaults);
+      if (savedDefaults) usePreferences.setState(savedDefaults);
       previous = preferenceValues(usePreferences.getState());
+      defaults = drawValues(previous);
+      active = defaults;
+      draftBase = defaults;
       restoredDraft = draft;
+      if (draft && draftSettings) applyDraw(drawValues(draftSettings));
       if (draft && !state.getState().note) state.setState({ note: draft });
       state.setState({ entries, failed: false });
     } catch {
@@ -108,42 +156,84 @@ export function createWorkspace(
     }
   }
 
-  type Action = () => Promise<Document | void | true>;
+  type Action = () => Promise<Document | void | true | undefined>;
   let retryAction: Action | undefined;
   async function run<T extends Document | void | true>(
     action: () => Promise<T>,
+    loadDraw = false,
   ) {
     if (state.getState().busy) return;
     retryAction = undefined;
     state.setState({ busy: true, failed: false });
     try {
+      await writes;
       const current = await action();
       const entries = await storage.list();
       if (current && current !== true) {
         await clearRestoredDraft();
+        if (loadDraw)
+          applyDraw(
+            pending.get(current.id)?.next ??
+              entries.find((e) => e.id === current.id)?.draw ??
+              defaults,
+          );
         state.setState({ entries, current, note: current.version.source });
       } else state.setState({ entries });
       return current;
     } catch {
-      retryAction = action;
+      retryAction = () => run(action, loadDraw);
       state.setState({ failed: true });
     } finally {
       state.setState({ busy: false });
     }
   }
 
+  async function pasteSettings(id: string, signal?: AbortSignal) {
+    const before =
+      pending.get(id)?.next ?? (await storage.readDraw(id)) ?? defaults;
+    signal?.throwIfAborted();
+    const next = mergeSettings(before, draftBase, active);
+    applyDraw(next);
+    return { before, next };
+  }
+
+  async function previewDocument(signal: AbortSignal) {
+    const { current, note, entries } = state.getState();
+    if (current) return current;
+    if (
+      !entries.some(
+        (entry) =>
+          entry.sourceLength === note.length && entry.name === pastedName(note),
+      )
+    )
+      return createDocument("preview", note);
+    const match = await storage.match({ name: pastedName(note), source: note });
+    signal.throwIfAborted();
+    if (match.kind !== "exact") return createDocument("preview", note);
+    const doc = await storage.readDocument(match.id);
+    await pasteSettings(doc.id, signal);
+    return doc;
+  }
   function save(t: Labels, file?: DocumentCopy) {
     return run(async () => {
       const { current, note } = state.getState();
       if (!file && current) return storage.open(current.id);
       const copy = file ?? { name: pastedName(note), source: note };
       const match = await storage.match(copy);
-      if (match.kind === "exact") return storage.open(match.id);
+      if (match.kind === "exact") {
+        const doc = await storage.open(match.id);
+        if (!file) {
+          const change = await pasteSettings(doc.id);
+          pending.set(doc.id, change);
+          await savePreferences();
+        }
+        return doc;
+      }
       if (match.kind === "both" && !window.confirm(t.bothMatches)) return;
       if (match.kind === "name" && !window.confirm(t.sameName)) return;
       if (match.kind === "source" && !window.confirm(t.sameSource)) return;
-      return storage.create(copy);
-    });
+      return storage.create(copy, file ? defaults : active);
+    }, !!file);
   }
   function edit(note: string) {
     if (retryAction) state.setState({ failed: false });
@@ -152,6 +242,10 @@ export function createWorkspace(
       writes = writes.then(clearRestoredDraft).catch(() => {
         state.setState({ failed: true });
       });
+    }
+    if (!note.trim() && state.getState().note.trim()) {
+      draftBase = defaults;
+      applyDraw(defaults);
     }
     state.setState({ note, current: null });
   }
@@ -190,7 +284,8 @@ export function createWorkspace(
   }
   return {
     state,
-    exportBackup: async () => storage.exportBackup(await readyForBackup()),
+    exportBackup: async () =>
+      storage.exportBackup(await readyForBackup(), active),
     previewBackup: async (text: string | ArrayBuffer, signal?: AbortSignal) => {
       await readyForBackup();
       return storage.previewBackup(text, signal);
@@ -198,12 +293,18 @@ export function createWorkspace(
     replaceBackup,
     practice,
     load,
-    retry: () => (retryAction ? run(retryAction) : load()),
+    retry: () => (retryAction ? retryAction() : load()),
     savePreferences,
     save,
     edit,
     readDocument: (id: string) => storage.readDocument(id),
-    open: (id: string) => run(() => storage.open(id)),
+    previewDocument,
+    applyingDraw: () => applying,
+    applyDefaults: () => {
+      state.setState((s) => ({ drawRevision: s.drawRevision + 1 }));
+      usePreferences.setState(defaults);
+    },
+    open: (id: string) => run(() => storage.open(id), true),
     rename: (id: string, name: string) =>
       run(async () => {
         await storage.rename(id, name);

@@ -1,8 +1,13 @@
+import type { HistoryEntry } from "../../domain/learning/history";
 import { useState } from "react";
 import { RuleEditor } from "./RuleEditor";
 import type { RegexRule } from "../../domain/cloze/rules";
 import { Shuffle } from "lucide-react";
-import { useAnalysis, practiceSettings } from "../../app/useAnalysis";
+import {
+  analysisInput,
+  useAnalysis,
+  practiceSettings,
+} from "../../app/useAnalysis";
 import type { Labels } from "../../app/preferences";
 import { Button } from "../../app/ui/Button";
 import type { PracticeSession } from "../../domain/cloze/practice";
@@ -63,11 +68,13 @@ export function AnalysisProgress({
 }
 
 export function FreshDraw({
+  records,
   plan,
   t,
   compact = false,
   onStart,
 }: {
+  records: readonly HistoryEntry[];
   plan: PracticeSession;
   t: Labels;
   compact?: boolean;
@@ -79,10 +86,13 @@ export function FreshDraw({
   const [override, setOverride] = useState<readonly RegexRule[]>();
   const rules = override ?? settings.rules;
   function start() {
-    void analysis.run(() => ({
-      document: { id: version.documentId, version },
-      settings: { ...settings, rules },
-    }));
+    void analysis.run(() =>
+      analysisInput(
+        { id: version.documentId, version },
+        { ...settings, rules },
+        records,
+      ),
+    );
   }
   return (
     <>

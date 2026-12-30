@@ -1,3 +1,4 @@
+import type { DrawSettings } from "../cloze/practice";
 import type { Document } from "./document";
 
 export type DocumentSummary = {
@@ -9,6 +10,7 @@ export type DocumentSummary = {
   openedAt: number;
   sourceLength: number;
   excerpt: string;
+  draw?: DrawSettings | undefined;
 };
 
 export type DocumentCopy = { name: string; source: string };
@@ -31,7 +33,7 @@ export function importMatch({
 
 export interface LibraryStorage {
   match(copy: DocumentCopy): Promise<ImportMatch>;
-  create(copy: DocumentCopy): Promise<Document>;
+  create(copy: DocumentCopy, draw?: DrawSettings): Promise<Document>;
   readDocument(id: string): Promise<Document>;
   open(id: string): Promise<Document>;
   list(): Promise<DocumentSummary[]>;

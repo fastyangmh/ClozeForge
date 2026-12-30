@@ -11,6 +11,7 @@ export type PracticeInput = {
   document: Document;
   seed: number;
   settings: PracticeSettings;
+  recency?: ReadonlyMap<string, number>;
 };
 export type AnalysisRequest =
   | { kind: "practice"; input: PracticeInput }
@@ -32,7 +33,7 @@ export function compute(job: AnalysisRequest, progress?: RuleProgress) {
   const { document, seed, settings } = input;
   return {
     kind: "practice" as const,
-    ...analyzePractice(document, seed, settings, progress),
+    ...analyzePractice(document, seed, settings, progress, input.recency),
   };
 }
 export type AnalysisReply =

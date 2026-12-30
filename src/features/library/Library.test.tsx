@@ -4,7 +4,7 @@ import { createWorkspace } from "../../app/workspace";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
-import { usePreferences } from "../../app/preferences";
+import { drawValues, usePreferences } from "../../app/preferences";
 import { App } from "../../app/App";
 
 afterEach(() => {
@@ -172,4 +172,161 @@ test("same-name copies with equal lengths offer distinct names for opening, rena
         }),
       ).toBeTruthy();
   }
+});
+
+test("Document draw preferences override global defaults after reopening and survive a complete backup", async () => {
+  const storage = new LocalLibrary(new Database());
+  const first = await storage.create({
+    name: "One",
+    source: "One cache. One root.",
+  });
+  const second = await storage.create({
+    name: "Two",
+    source: "Two cache. Two root.",
+  });
+  const workspace = createWorkspace(storage);
+  await workspace.load();
+  const user = userEvent.setup();
+  const app = render(<App initialWorkspace={workspace} />);
+  const button = (name: string) => screen.getByRole("button", { name });
+  const amount = () =>
+    screen.getByRole("combobox", { name: "Question amount" });
+  const mode = () => screen.getByRole("combobox", { name: "Practice mode" });
+  await user.selectOptions(amount(), "count");
+  await user.click(button("Open One"));
+  await screen.findByDisplayValue(first.version.source);
+  expect(amount()).toHaveProperty("value", "count");
+  await user.selectOptions(amount(), "all");
+  await user.click(button("Open Two"));
+  await screen.findByDisplayValue(second.version.source);
+  expect(amount()).toHaveProperty("value", "count");
+  await user.selectOptions(mode(), "custom");
+  await user.click(screen.getByRole("radio", { name: "Sentence" }));
+  await user.selectOptions(amount(), "percent");
+  const backup = await workspace.exportBackup();
+  app.unmount();
+  const copy = new LocalLibrary(new Database("restored"));
+  await (await copy.previewBackup(backup)).replace();
+  const reopened = createWorkspace(copy);
+  await reopened.load();
+  render(<App initialWorkspace={reopened} />);
+  expect(amount()).toHaveProperty("value", "count");
+  await user.click(button("Open Two"));
+  await screen.findByDisplayValue(second.version.source);
+  expect(mode()).toHaveProperty("value", "custom");
+  expect(screen.getByRole("radio", { name: "Sentence" })).toHaveProperty(
+    "checked",
+    true,
+  );
+  expect(amount()).toHaveProperty("value", "percent");
+  await user.click(button("Open One"));
+  await screen.findByDisplayValue(first.version.source);
+  expect(mode()).toHaveProperty("value", "random");
+  expect(amount()).toHaveProperty("value", "all");
+  expect(screen.getByRole("radio", { name: "Word" })).toHaveProperty(
+    "checked",
+    true,
+  );
+});
+
+test("an invalid amount stays with its editor and does not block a different document", async () => {
+  const storage = new LocalLibrary(new Database());
+  const workspace = createWorkspace(storage);
+  await storage.create({ name: "Other", source: "Other" });
+  await workspace.load();
+  const user = userEvent.setup();
+  render(<App initialWorkspace={workspace} />);
+  await user.clear(screen.getByLabelText("Percentage"));
+  await user.click(screen.getByRole("button", { name: "Open Other" }));
+  await screen.findByDisplayValue("Other");
+  expect(screen.getByRole("button", { name: "Start practice" })).toHaveProperty(
+    "disabled",
+    false,
+  );
+  expect(screen.getByLabelText("Percentage")).toHaveProperty("value", "20");
+});
+
+test("a quick reversal while a Document preference write is pending persists the latest mode", async () => {
+  const storage = new LocalLibrary(new Database());
+  const item = await storage.create({ name: "Test", source: "Redis" });
+  const workspace = createWorkspace(storage);
+  await workspace.load();
+  await workspace.open(item.id);
+  let signal!: () => void;
+  const entered = new Promise<void>((resolve) => {
+    signal = resolve;
+  });
+  let allow!: () => void;
+  const resume = new Promise<void>((resolve) => {
+    allow = resolve;
+  });
+  const save = storage.savePreferences.bind(storage);
+  vi.spyOn(storage, "savePreferences").mockImplementationOnce(
+    async (...args) => {
+      signal();
+      await resume;
+      return save(...args);
+    },
+  );
+  usePreferences.getState().setMode("custom");
+  const first = workspace.savePreferences();
+  await entered;
+  usePreferences.getState().setMode("random");
+  const second = workspace.savePreferences();
+  allow();
+  await Promise.all([first, second]);
+  await workspace.open(item.id);
+  expect(usePreferences.getState().mode).toBe("random");
+});
+
+test("pasting an exact copy previews its stored settings, then persists current edits over them", async () => {
+  const storage = new LocalLibrary(new Database());
+  const workspace = createWorkspace(storage);
+  const source = "# Copy\n\nRedis Kafka";
+  await storage.create(
+    { name: "Copy", source },
+    {
+      ...drawValues(usePreferences.getInitialState()),
+      mode: "custom",
+      amount: { kind: "all" },
+    },
+  );
+  await workspace.load();
+  const user = userEvent.setup();
+  render(<App initialWorkspace={workspace} />);
+  await user.click(screen.getByRole("textbox"));
+  await user.paste(source);
+  const button = (name: string) => screen.getByRole("button", { name });
+  await user.click(button("Preview count"));
+  expect(
+    (await screen.findByRole("region", { name: "Draw preview" })).textContent,
+  ).toContain("2 selected");
+  expect(
+    screen.getByRole("combobox", { name: "Practice mode" }),
+  ).toHaveProperty("value", "custom");
+  await user.selectOptions(
+    screen.getByRole("combobox", { name: "Question amount" }),
+    "count",
+  );
+  await user.click(button("Save note"));
+  await screen.findByText("Saved");
+  await workspace.exportBackup();
+  const entries = await storage.list();
+  expect(entries).toHaveLength(1);
+  expect(entries[0]?.draw).toMatchObject({
+    mode: "custom",
+    amount: { kind: "count", value: 10 },
+  });
+  await user.clear(screen.getByRole("textbox"));
+  await user.click(button("Open Copy"));
+  await screen.findByText("Saved");
+  await user.click(screen.getByRole("textbox"));
+  await user.keyboard("{Control>}a{/Control}");
+  await user.paste(" ");
+  await user.selectOptions(
+    screen.getByRole("combobox", { name: "Theme" }),
+    "dark",
+  );
+  await workspace.exportBackup();
+  expect((await storage.loadPreferences())?.mode).toBe("random");
 });

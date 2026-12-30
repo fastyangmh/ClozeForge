@@ -8,7 +8,12 @@ export type RegexRule = {
   enabled: boolean;
 };
 export type RuleResult = { count: number | null; error?: "syntax" };
-export type RuleStages = { before: number; included: number; retained: number };
+export type RuleStages = {
+  overlapping?: number;
+  before: number;
+  included: number;
+  retained: number;
+};
 export type RuleProgress = (index: number | null, result?: RuleResult) => void;
 
 type Target = { answer: string };

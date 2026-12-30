@@ -1,11 +1,20 @@
+import type { DrawSettings } from "../domain/cloze/practice";
 import { analyzeBackup } from "./analysis";
 import { rebuildStatistics } from "../domain/learning/history";
 import type { restoreRecords } from "./backup-records";
 import { version as appVersion } from "../../package.json";
-import { preferenceValues, usePreferences } from "../app/preferences";
+import {
+  drawValues,
+  preferenceValues,
+  usePreferences,
+} from "../app/preferences";
 import type { Database } from "./database";
 
-export async function exportBackup(db: Database, draft?: string) {
+export async function exportBackup(
+  db: Database,
+  draft?: string,
+  draftDraw?: DrawSettings,
+) {
   const snapshot = await db.transaction("r", db.tables, async () => ({
     format: "ClozeForge",
     formatVersion: 1,
@@ -17,10 +26,19 @@ export async function exportBackup(db: Database, draft?: string) {
     documents: await db.documents.toArray(),
     versions: await db.versions.toArray(),
     draft: draft ?? (await db.restoredDraft.get("current")) ?? "",
+    draftDraw:
+      draft === undefined
+        ? await db.preferences
+            .get("draft")
+            .then((v) => (v ? drawValues(v) : undefined))
+        : draft
+          ? draftDraw
+          : undefined,
     plans: (await db.plans.toArray()).map(({ id, plan }) => {
       const {
         version,
         items,
+        mode,
         clozeType,
         parseMarks,
         mixedTypes,
@@ -41,6 +59,7 @@ export async function exportBackup(db: Database, draft?: string) {
         versionId: version.id,
         seed,
         items,
+        mode,
         clozeType,
         parseMarks,
         mixedTypes,
@@ -82,6 +101,7 @@ async function inspectCurrent(db: Database) {
       documents,
       progress,
       await db.preferences.get("defaults"),
+      await db.preferences.get("draft"),
       await db.closedRounds.count(),
       await db.replacements.count(),
       await db.restoredDraft.get("current"),
@@ -138,6 +158,11 @@ async function replace(
     await db.documents.bulkAdd(data.documents);
     await db.versions.bulkAdd(data.versions);
     await db.preferences.add(data.preferences, "defaults");
+    if (data.draft && data.draftDraw)
+      await db.preferences.add(
+        { ...data.preferences, ...data.draftDraw },
+        "draft",
+      );
     await db.plans.bulkAdd(data.plans);
     await db.progress.bulkAdd(data.progress);
     await db.history.bulkAdd(data.history);

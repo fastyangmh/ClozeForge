@@ -204,3 +204,75 @@ test("pattern edits stay local until committed, and the next analysis reads the 
     unsubscribe();
   }
 });
+
+test("preview counts distinct candidates, selected items and all hidden positions without saving or revealing answers", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  const editor = screen.getByRole("textbox");
+  await user.click(editor);
+  await user.paste("Redis Kafka. Redis Kafka. Redis Kafka.");
+  const button = (name: string) => screen.getByRole("button", { name });
+  await user.click(button("Preview count"));
+  const summary = await screen.findByRole("region", { name: "Draw preview" });
+  expect(summary.textContent).toContain("2 candidates");
+  expect(summary.textContent).toContain("1 selected");
+  expect(summary.textContent).toContain("3 positions");
+  expect(summary.textContent).not.toMatch(/Redis|Kafka/);
+  expect(button("Save note")).toBeTruthy();
+  expect(screen.queryByRole("article")).toBeNull();
+  await user.selectOptions(screen.getByLabelText("Question amount"), "all");
+  expect(screen.queryByRole("region", { name: "Draw preview" })).toBeNull();
+  await user.click(button("Preview count"));
+  expect(
+    (await screen.findByRole("region", { name: "Draw preview" })).textContent,
+  ).toContain("6 positions");
+  await user.click(button("Start practice"));
+  await screen.findByRole("article");
+  expect(screen.getAllByRole("textbox")).toHaveLength(6);
+});
+
+test("empty Include identifies the stage and offers editing, return or a reset without starting practice", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  const editor = screen.getByRole("textbox");
+  await user.type(editor, "Redis Kafka");
+  const button = (name: string) => screen.getByRole("button", { name });
+  await user.click(screen.getByText("Regex rules"));
+  await user.click(button("Add rule"));
+  const pattern = screen.getByRole("textbox", { name: "Pattern 1" });
+  await user.type(pattern, "^Missing$");
+  await user.click(button("Start practice"));
+  await screen.findByRole("alert");
+  expect(
+    screen.getByText("Include rules removed every candidate."),
+  ).toBeTruthy();
+  expect(screen.queryByRole("article")).toBeNull();
+  await user.click(button("Edit settings"));
+  expect(document.activeElement).toBe(pattern);
+  await user.click(button("Return to note"));
+  expect(document.activeElement).toBe(editor);
+  expect(screen.queryByRole("alert")).toBeNull();
+  await user.click(button("Preview count"));
+  await user.click(await screen.findByRole("button", { name: "Reset draw" }));
+  expect(screen.getByLabelText("Enable rule 1")).toHaveProperty(
+    "checked",
+    false,
+  );
+  expect(pattern).toHaveProperty("value", "^Missing$");
+  expect(editor).toHaveProperty("value", "Redis Kafka");
+  expect(screen.queryByRole("article")).toBeNull();
+  await user.click(button("Start practice"));
+  await screen.findByRole("article");
+});
+test("All explains a reduced count when a manual mark claims a Word", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(screen.getByRole("textbox"));
+  await user.paste("{{Redis}}");
+  await user.click(screen.getByRole("radio", { name: "Mixed" }));
+  await user.selectOptions(screen.getByLabelText("Question amount"), "all");
+  await user.click(screen.getByRole("button", { name: "Preview count" }));
+  expect(
+    (await screen.findByRole("region", { name: "Draw preview" })).textContent,
+  ).toContain("Overlapping blanks were removed.");
+});

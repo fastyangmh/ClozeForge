@@ -128,7 +128,13 @@ export function Report({
         )}
       </section>
       <div className="flex flex-wrap gap-2">
-        <FreshDraw key={report.id} plan={plan} onStart={onStart} t={t} />
+        <FreshDraw
+          records={history.records}
+          key={report.id}
+          plan={plan}
+          onStart={onStart}
+          t={t}
+        />
         <Button variant="outline" onClick={() => onStart(plan)}>
           <RotateCcw aria-hidden />
           {t.replay}

@@ -1,9 +1,11 @@
+import type { DrawSettings } from "../domain/cloze/practice";
 import { defaultAmount, type Amount } from "../domain/cloze/amount";
 import type { RegexRule } from "../domain/cloze/rules";
 import {
   selectionSettings,
   type ClozeSelection,
   type MixedTypes,
+  type PracticeMode,
 } from "../domain/cloze/selection";
 import { defaultGrading, type Grading } from "../domain/learning/grade";
 import { defaultStopWords, type StopWords } from "../domain/cloze/words";
@@ -19,6 +21,8 @@ type Language = "system" | "en" | "zh-TW";
 type Theme = "system" | "dark" | "light";
 
 export const usePreferences = create<{
+  mode: PracticeMode;
+  setMode: (mode: PracticeMode) => void;
   amount: Amount;
   setAmount: (amount: Amount) => void;
   rules: readonly RegexRule[];
@@ -40,6 +44,7 @@ export const usePreferences = create<{
   setTheme: (theme: Theme) => void;
   setLanguage: (language: Language) => void;
 }>((set) => ({
+  setMode: (mode) => set({ mode }),
   amount: defaultAmount,
   setAmount: (amount) => set({ amount }),
   rules: [],
@@ -60,7 +65,8 @@ export const usePreferences = create<{
   setLanguage: (language) => set({ language }),
 }));
 
-export function preferenceValues({
+export function drawValues({
+  mode,
   clozeType,
   amount,
   rules,
@@ -69,10 +75,9 @@ export function preferenceValues({
   grading,
   stopWords,
   eligibility,
-  language,
-  theme,
-}: ReturnType<typeof usePreferences.getState>) {
+}: DrawSettings) {
   return {
+    mode,
     clozeType,
     amount,
     rules,
@@ -81,9 +86,12 @@ export function preferenceValues({
     grading,
     stopWords,
     eligibility,
-    language,
-    theme,
   };
+}
+export function preferenceValues(
+  state: ReturnType<typeof usePreferences.getState>,
+) {
+  return { ...drawValues(state), language: state.language, theme: state.theme };
 }
 export type SavedPreferences = ReturnType<typeof preferenceValues>;
 
@@ -168,6 +176,34 @@ const messages = {
     privacy: "Your notes stay on this device.",
     empty: "Open a note in the Library first.",
     start: "Start practice",
+    practiceMode: "Practice mode",
+    randomMode: "Random",
+    customMode: "Custom",
+    randomHelp:
+      "Favor unseen and less recently selected items. Enabled rules still apply.",
+    customHelp:
+      "Use your rules and cloze types without prioritizing practice history.",
+    globalDraw: "Defaults for new notes",
+    localDraw: "Settings for this note",
+    applyDefaults: "Use defaults",
+    previewCount: "Preview count",
+    drawPreview: "Draw preview",
+    zeroInclude: "Include rules removed every candidate.",
+    zeroExclude: "Exclude rules removed every candidate.",
+    zeroBase:
+      "No candidates were found before filtering. Check the cloze type, Markdown selection and word filters.",
+    editSettings: "Edit settings",
+    resetDraw: "Reset draw",
+    resetHelp:
+      "Reset restores Word at 20% and disables rules. Your patterns are kept.",
+    returnNote: "Return to note",
+    candidates: (n: number) => (n === 1 ? "1 candidate" : n + " candidates"),
+    selectedCount: (n: number) => n + " selected",
+    aboveTarget: "All eligible marks are kept even above the target.",
+    withinBudget: (target: number) =>
+      "The configured amount targets " +
+      target +
+      (target === 1 ? " item." : " items."),
     editCopy: "Edit a copy",
     newNote: "New note",
     analyzing: "Analyzing document…",
@@ -437,6 +473,27 @@ const messages = {
     privacy: "你的筆記只會保留在這台裝置。",
     empty: "請先在文件庫開啟筆記。",
     start: "開始練習",
+    practiceMode: "練習模式",
+    randomMode: "隨機",
+    customMode: "自訂",
+    randomHelp: "優先抽取未練習或較久未抽到的項目。仍套用已啟用的規則。",
+    customHelp: "依規則與挖空類型選題，不依練習紀錄調整順序。",
+    globalDraw: "新筆記的預設設定",
+    localDraw: "這份筆記的設定",
+    applyDefaults: "套用預設值",
+    previewCount: "預覽題數",
+    drawPreview: "出題預覽",
+    zeroInclude: "包含規則篩選後沒有候選項目。",
+    zeroExclude: "排除規則移除了所有候選項目。",
+    zeroBase: "篩選前就沒有候選項目。請檢查挖空類型、Markdown 範圍與單詞篩選。",
+    editSettings: "編輯設定",
+    resetDraw: "重設出題",
+    resetHelp: "重設會改回單詞 20% 並停用規則，保留已輸入的表示式。",
+    returnNote: "返回筆記",
+    candidates: (n: number) => n + " 個候選項目",
+    selectedCount: (n: number) => "選出 " + n + " 題",
+    aboveTarget: "已保留所有符合條件的手動標記，因此題數超過目標。",
+    withinBudget: (target: number) => "依目前設定，目標為 " + target + " 題。",
     editCopy: "編輯副本",
     newNote: "新增筆記",
     analyzing: "正在分析文件…",

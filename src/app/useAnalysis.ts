@@ -1,3 +1,5 @@
+import { practiceRecency, type HistoryEntry } from "../domain/learning/history";
+import type { Document } from "../domain/document/document";
 import { defaultAmount } from "../domain/cloze/amount";
 import type { RuleResult, RuleStages } from "../domain/cloze/rules";
 import { selectionSettings } from "../domain/cloze/selection";
@@ -35,6 +37,20 @@ export function practiceSettings(
   };
 }
 
+export function analysisInput(
+  document: Document,
+  settings: ReturnType<typeof practiceSettings>,
+  records: readonly HistoryEntry[],
+) {
+  return {
+    document,
+    settings,
+    ...(settings.mode === "random" && {
+      recency: practiceRecency(records, document.id),
+    }),
+  };
+}
+
 type RuleIssue = { kind: "syntax" | "timeout" | "execution"; index: number };
 type Status = "idle" | "saving" | "analyzing" | "empty" | "failed";
 export function useAnalysis(onStart: (plan: PracticeSession) => void) {
@@ -42,12 +58,20 @@ export function useAnalysis(onStart: (plan: PracticeSession) => void) {
   const [stages, setStages] = useState<RuleStages | null>(null);
   const [issue, setIssue] = useState<RuleIssue | null>(null);
   const [results, setResults] = useState<RuleResult[]>([]);
+  const [summary, setSummary] = useState<{
+    seed: number;
+    selected: number;
+    positions: number;
+    target: number;
+    shortfall: PracticeSession["shortfall"];
+  } | null>(null);
   const [preview, setPreview] = useState(false);
   const active = useRef<AbortController | null>(null);
   const cancel = useCallback(() => {
     active.current?.abort();
     active.current = null;
     setIssue(null);
+    setSummary(null);
     setResults([]);
     setStages(null);
     setStatus("idle");
@@ -61,7 +85,9 @@ export function useAnalysis(onStart: (plan: PracticeSession) => void) {
   }, [cancel]);
   type Selection = Omit<PracticeInput, "seed">;
   async function run(
-    prepare: () => Promise<Selection | undefined> | Selection,
+    prepare: (
+      signal: AbortSignal,
+    ) => Promise<Selection | undefined> | Selection,
     testOnly = false,
   ) {
     cancel();
@@ -72,8 +98,9 @@ export function useAnalysis(onStart: (plan: PracticeSession) => void) {
     active.current = controller;
     setStatus("saving");
     let plan: PracticeSession | null;
+    const seed = !testOnly && summary ? summary.seed : practiceSeed();
     try {
-      const input = await prepare();
+      const input = await prepare(signal);
       if (signal.aborted) return;
       if (!input) {
         setStatus("idle");
@@ -82,7 +109,7 @@ export function useAnalysis(onStart: (plan: PracticeSession) => void) {
       setStatus("analyzing");
       let counts: RuleResult[] = [];
       plan = await analyzeDocument(
-        { ...input, seed: practiceSeed() },
+        { ...input, seed },
         signal,
         (values, summary) => {
           setStages(summary);
@@ -109,8 +136,20 @@ export function useAnalysis(onStart: (plan: PracticeSession) => void) {
       if (active.current === controller) active.current = null;
     }
     if (signal.aborted || location.hash !== route) return;
+    if (testOnly || !plan)
+      setSummary({
+        seed,
+        selected: plan?.items.length ?? 0,
+        positions:
+          plan?.items.reduce(
+            (count, item) => count + item.occurrences.length,
+            0,
+          ) ?? 0,
+        target: plan?.target ?? 0,
+        shortfall: plan?.shortfall ?? null,
+      });
     setStatus(plan ? "idle" : "empty");
     if (plan && !testOnly) onStart(plan);
   }
-  return { status, cancel, run, results, stages, issue, preview };
+  return { status, cancel, run, results, stages, issue, preview, summary };
 }

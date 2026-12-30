@@ -1,12 +1,17 @@
+import { DrawPreview } from "./DrawPreview";
 import { AmountOptions } from "./AmountOptions";
-import { RuleEditor } from "../practice/RuleEditor";
-import { createDocument } from "../../domain/document/document";
+import { RuleEditor, type RuleEditorHandle } from "../practice/RuleEditor";
+import type { Document as Note } from "../../domain/document/document";
 import { ClozeOptions } from "./ClozeOptions";
 import {
   hasExtraction,
   selectsTypeWithoutExtraction,
 } from "../../domain/cloze/selection";
-import { useAnalysis, practiceSettings } from "../../app/useAnalysis";
+import {
+  analysisInput,
+  useAnalysis,
+  practiceSettings,
+} from "../../app/useAnalysis";
 import { FilterOptions } from "./FilterOptions";
 import type { Workspace } from "../../app/workspace";
 import { Documents } from "./Documents";
@@ -62,6 +67,7 @@ export function Library({
   } = defaults;
   const {
     note,
+    drawRevision,
     current,
     entries,
     busy: writing,
@@ -71,17 +77,21 @@ export function Library({
     () => !!current && manyLines(note),
     [current, note],
   );
+  const ruleEditor = useRef<RuleEditorHandle>(null);
   const fileName = useRef("");
   const editor = useRef<HTMLTextAreaElement>(null);
   const [reader] = useState(() => new FileReader());
   const fileInput = useRef<HTMLInputElement>(null);
-  const [validAmount, setValidAmount] = useState(true);
+  const [invalidRevision, setInvalidRevision] = useState<number | null>(null);
+  const validAmount = invalidRevision !== drawRevision;
   const analysis = useAnalysis(onStart);
   const { cancel } = analysis;
   useEffect(
     () =>
       usePreferences.subscribe((next, previous) => {
+        if (workspace.applyingDraw()) return;
         if (
+          next.mode !== previous.mode ||
           next.clozeType !== previous.clozeType ||
           next.amount !== previous.amount ||
           next.rules !== previous.rules ||
@@ -93,7 +103,7 @@ export function Library({
         )
           cancel();
       }),
-    [cancel],
+    [cancel, workspace],
   );
   const [failed, setFailed] = useState(false);
   const [reading, setReading] = useState(false);
@@ -138,24 +148,24 @@ export function Library({
     workspace.edit(source);
     requestAnimationFrame(() => editor.current?.focus());
   }
-  function testRules() {
+  function drawInput(document: Note) {
+    return analysisInput(
+      document,
+      practiceSettings(usePreferences.getState()),
+      workspace.practice.history.getState().records,
+    );
+  }
+  function preview() {
     void analysis.run(
-      () => ({
-        document: createDocument("preview", note),
-        settings: practiceSettings(defaults),
-      }),
+      async (signal) => drawInput(await workspace.previewDocument(signal)),
       true,
     );
   }
-  const retry = analysis.preview ? testRules : start;
+  const retry = analysis.preview ? preview : start;
   function start() {
     void analysis.run(async () => {
       const document = await workspace.save(t);
-      if (document)
-        return {
-          document,
-          settings: practiceSettings(defaults),
-        };
+      if (document) return drawInput(document);
     });
   }
 
@@ -265,25 +275,45 @@ export function Library({
             }}
           />
         )}
+        <div className="flex flex-wrap gap-2 justify-between items-center px-5 py-2 border-t border-line bg-background text-sm font-semibold">
+          {note.trim() ? t.localDraw : t.globalDraw}
+          {note.trim() && (
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={busy}
+              onClick={() => {
+                cancel();
+                workspace.applyDefaults();
+              }}
+            >
+              {t.applyDefaults}
+            </Button>
+          )}
+        </div>
         <ClozeOptions t={t} />
         <AmountOptions
+          key={"amount-" + drawRevision}
           t={t}
           onValidity={(valid) => {
             if (
               analysis.status !== "idle" ||
               analysis.issue ||
+              analysis.summary ||
               analysis.results.length
             )
               cancel();
-            setValidAmount(valid);
+            setInvalidRevision(valid ? null : drawRevision);
           }}
         />
         <RuleEditor
+          ref={ruleEditor}
+          key={"rules-" + drawRevision}
           t={t}
           rules={rules}
           onChange={setRules}
           analysis={analysis}
-          onTest={testRules}
+          onTest={preview}
           disabled={busy || !note.trim() || !validAmount}
           retry={retry}
         />
@@ -363,6 +393,18 @@ export function Library({
               </a>
             )}
             <Button
+              variant="outline"
+              onClick={preview}
+              disabled={
+                busy ||
+                !note.trim() ||
+                !validAmount ||
+                analysis.status === "analyzing"
+              }
+            >
+              {t.previewCount}
+            </Button>
+            <Button
               disabled={
                 !validAmount ||
                 !note.trim() ||
@@ -380,6 +422,11 @@ export function Library({
         {!current && note.trim() && (
           <p className="px-6 pb-4 text-sm text-muted">{t.unsaved}</p>
         )}
+        <DrawPreview
+          focusRule={(kind) => ruleEditor.current?.focusRule(kind)}
+          t={t}
+          analysis={analysis}
+        />
         <AnalysisStatus
           clozeType={clozeType}
           analysis={analysis}
@@ -389,7 +436,9 @@ export function Library({
       </section>
       {/* Keep the action buttons still while a rule field commits on blur. */}
       <p className="mt-4 min-h-5 text-center text-sm text-primary">
-        {preferences === "saved" ? t.savedPreferences : null}
+        {preferences === "saved" && (current || !note.trim())
+          ? t.savedPreferences
+          : null}
       </p>
       <p className="mt-5 flex items-center justify-center gap-2 text-sm text-muted">
         <LockKeyhole size={15} aria-hidden />

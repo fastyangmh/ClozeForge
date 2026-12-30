@@ -3,6 +3,8 @@ import { usePreferences, type Labels } from "../../app/preferences";
 
 export function ClozeOptions({ t }: { t: Labels }) {
   const {
+    mode,
+    setMode,
     clozeType,
     rules,
     setClozeType,
@@ -13,6 +15,25 @@ export function ClozeOptions({ t }: { t: Labels }) {
   } = usePreferences();
   return (
     <div className="border-t border-line px-5 py-3 text-sm">
+      <label className="flex flex-wrap items-center gap-3 font-medium">
+        {t.practiceMode}
+        <select
+          className="rounded-md border border-line bg-background p-2"
+          id="practice-mode"
+          value={mode}
+          onChange={(event) =>
+            setMode(
+              event.currentTarget.value === "custom" ? "custom" : "random",
+            )
+          }
+        >
+          <option value="random">{t.randomMode}</option>
+          <option value="custom">{t.customMode}</option>
+        </select>
+      </label>
+      <p className="mt-2 mb-4 text-muted">
+        {mode === "custom" ? t.customHelp : t.randomHelp}
+      </p>
       <fieldset>
         <legend className="mb-1 font-medium">{t.clozeType}</legend>
         <div className="flex flex-wrap gap-x-5">
