@@ -66,7 +66,7 @@ test("New needs no prior evidence and only answered first passes can change a We
   });
 });
 
-test("three older failures stay High after two successes, roll down to Medium then Low, preserving lifetime counts", () => {
+test("three Forgotten outcomes stay High after two Recalled outcomes, roll down to Medium then Low, preserving lifetime counts", () => {
   const data: RecordedEvents[] = [];
   const assess = () => rankWeakness("d", data, 5)[0];
   const add = (outcome: ItemResult["outcome"]) =>
@@ -152,4 +152,38 @@ test("equal priorities use a reproducible seeded order", () => {
     rankWeakness("d", data, seed).map((r) => r.answer);
   expect(order(1)).toEqual(order(1));
   expect(order(0)).not.toEqual(order(1));
+});
+
+test("skipped items cannot reorder a seeded tie between practiced items", () => {
+  const data = [event("recalled", 8, "A"), event("recalled", 8, "B")];
+  const known = () =>
+    rankWeakness("d", data, 3)
+      .filter((item) => item.level !== "new")
+      .map((item) => item.answer);
+  const before = known();
+  data.push(event("unanswered", 9, "C"));
+  expect(known()).toEqual(before);
+});
+
+test("a pause across days uses each item's answer, reveal or assessment time for equal priorities", () => {
+  const early = event("recalled", 20, "Early");
+  const late = event("recalled", 55, "Late");
+  const record = {
+    ...late,
+    completedAt: 10000,
+    results: [
+      ...late.results,
+      ...early.results,
+      ...event("selfAssessed", 80, "Assessed").results,
+      ...event("forgotten", 18, "Lost").results,
+    ],
+  };
+  expect(
+    rankWeakness("d", [record], 0).map((r) => [r.answer, r.lastPracticedAt]),
+  ).toEqual([
+    ["Lost", 18],
+    ["Early", 20],
+    ["Late", 55],
+    ["Assessed", 80],
+  ]);
 });

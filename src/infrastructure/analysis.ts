@@ -60,7 +60,7 @@ async function request(job: AnalysisRequest, signal: AbortSignal) {
         }
         running = index;
         if (
-          job.kind !== "practice" ||
+          job.kind === "backup" ||
           !job.input.settings.rules?.[index]?.enabled
         ) {
           reject(new Error("Unexpected rule progress"));
@@ -87,6 +87,16 @@ async function request(job: AnalysisRequest, signal: AbortSignal) {
 function sameSettings<T extends object>(expected: T, actual: T) {
   for (const key in expected) if (expected[key] !== actual?.[key]) return false;
   return true;
+}
+
+export async function analyzeCandidates(
+  input: Omit<PracticeInput, "seed">,
+  signal: AbortSignal,
+) {
+  const reply = await request({ kind: "candidates", input }, signal);
+  signal.throwIfAborted();
+  if (reply.kind !== "candidates") throw new Error("Candidate analysis failed");
+  return reply;
 }
 
 export async function analyzeDocument(

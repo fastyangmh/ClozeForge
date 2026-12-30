@@ -2,8 +2,8 @@ import { seededOrder } from "../seededOrder";
 import type { RecordedEvents } from "./history";
 import { summarize, rate, type ItemResult } from "./report";
 
-type Identity = Pick<ItemResult, "key" | "answer">;
-type Evidence = Identity & {
+export type ItemIdentity = Pick<ItemResult, "key" | "answer">;
+type Evidence = ItemIdentity & {
   recent: ItemResult[];
   lastPracticedAt: number | null;
   forgettingCount: number;
@@ -70,10 +70,10 @@ export function rankWeakness(
   documentId: string,
   records: readonly RecordedEvents[],
   seed: number,
-  candidates: readonly Identity[] = [],
+  candidates: readonly ItemIdentity[] = [],
 ) {
   const items = new Map<string, Evidence>();
-  function get({ key, answer }: Identity) {
+  function get({ key, answer }: ItemIdentity) {
     let row = items.get(key);
     if (!row) {
       row = {
@@ -98,10 +98,27 @@ export function rankWeakness(
       row.answered++;
       if (result.outcome === "forgotten") row.forgettingCount++;
       if (result.outcome === "recalled") row.recalled++;
-      row.lastPracticedAt = record.completedAt;
+      row.lastPracticedAt =
+        result.assessedAt ??
+        result.revealedAt ??
+        result.attempts.at(-1)?.at ??
+        record.completedAt;
       row.recent.push(result);
       if (row.recent.length > 5) row.recent.shift();
     }
   }
-  return seededOrder(Array.from(items.values(), evaluate), seed).sort(compare);
+  const ranked = Array.from(items.values(), evaluate).sort(compare);
+  // Shuffle only equal priorities. Adding New items cannot alter the order
+  // of previously practiced items, even if every one has the same rates.
+  for (let start = 0; start < ranked.length;) {
+    let end = start + 1;
+    while (end < ranked.length && compare(ranked[start]!, ranked[end]!) === 0)
+      end++;
+    if (end - start > 1) {
+      const ties = seededOrder(ranked.slice(start, end), seed);
+      for (const [index, row] of ties.entries()) ranked[start + index] = row;
+    }
+    start = end;
+  }
+  return ranked;
 }

@@ -11,22 +11,7 @@ export type PracticeItem = {
   occurrences: Occurrence[];
 };
 
-export function selectItems(
-  candidates: PracticeItem[],
-  amount: Amount,
-  seed: number,
-  extracting: boolean,
-  context: ReturnType<typeof wordContext>,
-  recency?: ReadonlyMap<string, number>,
-) {
-  const order = (pool: PracticeItem[]) => {
-    const shuffled = seededOrder(pool, seed);
-    if (recency?.size) {
-      const last = (item: PracticeItem) => recency.get(item.key) ?? -1;
-      shuffled.sort((a, b) => last(a) - last(b));
-    }
-    return shuffled;
-  };
+export function reserveMarks(candidates: PracticeItem[]) {
   const manual = candidates.filter((item) =>
     item.occurrences.some((o) => o.delimiters),
   );
@@ -46,6 +31,26 @@ export function selectItems(
         : item,
     )
     .filter((item) => item.occurrences.length);
+  return { manual, remaining };
+}
+
+export function selectItems(
+  candidates: PracticeItem[],
+  amount: Amount,
+  seed: number,
+  extracting: boolean,
+  context: ReturnType<typeof wordContext>,
+  recency?: ReadonlyMap<string, number>,
+) {
+  const order = (pool: PracticeItem[]) => {
+    const shuffled = seededOrder(pool, seed);
+    if (recency?.size) {
+      const last = (item: PracticeItem) => recency.get(item.key) ?? -1;
+      shuffled.sort((a, b) => last(a) - last(b));
+    }
+    return shuffled;
+  };
+  const { manual, remaining } = reserveMarks(candidates);
   if (manual.length || extracting) remaining.sort(documentOrder);
   const size = manual.length + remaining.length;
   const target = targetCount(size, amount);

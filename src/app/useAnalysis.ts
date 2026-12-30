@@ -1,3 +1,4 @@
+import type { ItemIdentity } from "../domain/learning/weakness";
 import { practiceRecency, type HistoryEntry } from "../domain/learning/history";
 import type { Document } from "../domain/document/document";
 import { defaultAmount } from "../domain/cloze/amount";
@@ -10,7 +11,11 @@ import type {
   PracticeSession,
   PracticeSettings,
 } from "../domain/cloze/practice";
-import { analyzeDocument, RuleFailure } from "../infrastructure/analysis";
+import {
+  analyzeDocument,
+  analyzeCandidates,
+  RuleFailure,
+} from "../infrastructure/analysis";
 import type { PracticeInput } from "../infrastructure/analysis-task";
 
 // Send only generation settings to the worker, leaving UI actions and saved trees behind.
@@ -53,7 +58,11 @@ export function analysisInput(
 
 type RuleIssue = { kind: "syntax" | "timeout" | "execution"; index: number };
 type Status = "idle" | "saving" | "analyzing" | "empty" | "failed";
-export function useAnalysis(onStart: (plan: PracticeSession) => void) {
+export function useAnalysis(
+  onStart:
+    | ((plan: PracticeSession) => void)
+    | { onCandidates: (items: ItemIdentity[]) => void },
+) {
   const [status, setStatus] = useState<Status>("idle");
   const [stages, setStages] = useState<RuleStages | null>(null);
   const [issue, setIssue] = useState<RuleIssue | null>(null);
@@ -107,6 +116,20 @@ export function useAnalysis(onStart: (plan: PracticeSession) => void) {
         return;
       }
       setStatus("analyzing");
+      if (typeof onStart !== "function") {
+        const { results, stages, items } = await analyzeCandidates(
+          input,
+          signal,
+        );
+        if (signal.aborted || location.hash !== route) return;
+        setStages(stages);
+        setResults(results);
+        const invalid = results.findIndex((result) => result.error);
+        if (invalid >= 0) setIssue({ kind: "syntax", index: invalid });
+        else if (items.length) onStart.onCandidates(items);
+        setStatus(invalid >= 0 || items.length ? "idle" : "empty");
+        return;
+      }
       let counts: RuleResult[] = [];
       plan = await analyzeDocument(
         { ...input, seed },

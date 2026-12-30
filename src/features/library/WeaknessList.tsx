@@ -6,8 +6,12 @@ import type { Workspace } from "../../app/workspace";
 import { itemType } from "../../domain/cloze/identity";
 import type { DrawSettings } from "../../domain/cloze/practice";
 import type { HistoryEntry } from "../../domain/learning/history";
-import { rankWeakness, type Weakness } from "../../domain/learning/weakness";
-import { practiceSeed } from "../../infrastructure/random";
+import {
+  rankWeakness,
+  type ItemIdentity,
+  type Weakness,
+} from "../../domain/learning/weakness";
+
 import { AnalysisStatus } from "../practice/Analysis";
 import { RuleEditor } from "../practice/RuleEditor";
 import { percent } from "../practice/Rates";
@@ -80,15 +84,16 @@ type Props = {
   t: Labels;
 };
 export function WeaknessList({ id, workspace, records, t }: Props) {
-  const [seed] = useState(practiceSeed);
+  const [seed] = useState(workspace.practiceSeed);
   const [limit, setLimit] = useState(10);
-  const [candidates, setCandidates] =
-    useState<{ key: string; answer: string }[]>();
+  const [candidates, setCandidates] = useState<ItemIdentity[]>();
   const [editing, setEditing] = useState(false);
   const [settings, setSettings] = useState<DrawSettings>();
-  const analysis = useAnalysis((plan) => {
-    setEditing(false);
-    setCandidates(plan.items.map(({ key, answer }) => ({ key, answer })));
+  const analysis = useAnalysis({
+    onCandidates: (items) => {
+      setEditing(false);
+      setCandidates(items);
+    },
   });
   const ranked = useMemo(
     () => rankWeakness(id, records, seed, candidates),
@@ -100,7 +105,7 @@ export function WeaknessList({ id, workspace, records, t }: Props) {
       setSettings(current);
       return {
         document: await workspace.readDocument(id),
-        settings: { ...current, amount: { kind: "all" } },
+        settings: current,
       };
     });
   }

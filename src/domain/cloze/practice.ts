@@ -3,7 +3,7 @@ export { itemKey } from "./identity";
 import { wordContext } from "./context";
 import { legacyPercentage, defaultAmount, type Amount } from "./amount";
 import { applyRules, type RegexRule, type RuleProgress } from "./rules";
-import { selectItems, type PracticeItem } from "./draw";
+import { reserveMarks, selectItems, type PracticeItem } from "./draw";
 import type { Occurrence } from "./spans";
 import { manualMarks } from "./manual";
 import { sentenceCandidates } from "./sentences";
@@ -53,21 +53,18 @@ export function startPractice(
   return analyzePractice(document, seed, settings, undefined, recency).plan;
 }
 
-export function analyzePractice(
+function collectCandidates(
   document: Document,
-  seed: number,
-  {
-    amount = defaultAmount,
+  options: PracticeSettings,
+  progress?: RuleProgress,
+) {
+  const {
     ignoredKeys = [],
     rules = [],
     eligibility = defaultEligibility,
     stopWords = defaultStopWords,
-    grading = defaultGrading,
-    ...options
-  }: PracticeSettings = {},
-  progress?: RuleProgress,
-  recency?: ReadonlyMap<string, number>,
-) {
+    amount = defaultAmount,
+  } = options;
   const { version } = document;
   const tree = parseDocument(version);
   const ignored = new Set(ignoredKeys);
@@ -120,6 +117,62 @@ export function analyzePractice(
     (answer, occurrence) => add("custom", answer, occurrence),
     progress,
   );
+  return {
+    tree,
+    context,
+    settings,
+    results,
+    stages,
+    candidates,
+    ignoredKeys,
+    rules,
+    eligibility,
+    stopWords,
+    amount,
+  };
+}
+
+// A list of potential items retains competing automatic types. Only
+// mandatory marks reserve their positions before an actual selection.
+export function listCandidates(
+  document: Document,
+  options: PracticeSettings,
+  progress?: RuleProgress,
+) {
+  const { results, stages, candidates } = collectCandidates(
+    document,
+    { ...options, amount: { kind: "all" } },
+    progress,
+  );
+  const { manual, remaining } = reserveMarks(candidates);
+  const items = results.some((r) => r.error)
+    ? []
+    : [...manual, ...remaining].map(({ key, answer }) => ({ key, answer }));
+  return { results, stages, items };
+}
+
+export function analyzePractice(
+  document: Document,
+  seed: number,
+  options: PracticeSettings = {},
+  progress?: RuleProgress,
+  recency?: ReadonlyMap<string, number>,
+) {
+  const {
+    tree,
+    context,
+    settings,
+    results,
+    stages,
+    candidates,
+    ignoredKeys,
+    rules,
+    eligibility,
+    stopWords,
+    amount,
+  } = collectCandidates(document, options, progress);
+  const { version } = document;
+  const { grading = defaultGrading } = options;
   if (results.some((result) => result.error))
     return { results, stages: null, plan: null };
   const { items, target, shortfall, size } = selectItems(

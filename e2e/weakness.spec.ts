@@ -4,7 +4,7 @@ import { answerFields } from "./answers";
 
 for (const locale of ["en", "zh-TW"]) {
   test(
-    "Weakness Levels show three old failures and roll to Medium after another recall in " +
+    "Weakness Levels show three Forgotten outcomes and roll to Medium after another Recalled outcome in " +
       locale,
     async ({ page }) => {
       const errors = watchForErrors(page);

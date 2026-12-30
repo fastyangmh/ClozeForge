@@ -3,6 +3,7 @@ import { parseBackup } from "./backup-format";
 import { restoreRecords } from "./backup-records";
 import {
   analyzePractice,
+  listCandidates,
   type PracticeSettings,
 } from "../domain/cloze/practice";
 import type { Document } from "../domain/document/document";
@@ -15,6 +16,7 @@ export type PracticeInput = {
 };
 export type AnalysisRequest =
   | { kind: "practice"; input: PracticeInput }
+  | { kind: "candidates"; input: Omit<PracticeInput, "seed"> }
   | { kind: "backup"; text: string | ArrayBuffer };
 
 export function compute(job: AnalysisRequest, progress?: RuleProgress) {
@@ -28,6 +30,11 @@ export function compute(job: AnalysisRequest, progress?: RuleProgress) {
             : new TextDecoder("utf-8", { fatal: true }).decode(job.text),
         ),
       ),
+    };
+  if (job.kind === "candidates")
+    return {
+      kind: "candidates" as const,
+      ...listCandidates(job.input.document, job.input.settings, progress),
     };
   const { input } = job;
   const { document, seed, settings } = input;

@@ -1,5 +1,5 @@
 import { WeaknessList } from "./WeaknessList";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useStore } from "zustand";
 import type { Labels } from "../../app/preferences";
 import type { Workspace } from "../../app/workspace";
@@ -34,12 +34,16 @@ export function DocumentView({ t, workspace, documentId, history }: Props) {
       active = false;
     };
   }, [workspace, id, lookup]);
+  const records = useMemo(
+    () => history.records.filter((r) => r.documentId === id),
+    [history.records, id],
+  );
   const text = lookup ? source : note;
   if (text === undefined) return <p aria-busy />;
   if (text === null) return <p role="alert">{t.storageError}</p>;
   if (!text.trim() && !id) return <p>{t.empty}</p>;
   const stats = id ? history.statistics.get(id) : undefined;
-  const records = history.records.filter((r) => r.documentId === id).reverse();
+
   const name = entries.find((d) => d.id === id)?.name;
   return (
     <div className="mt-6 space-y-6">
@@ -66,7 +70,7 @@ export function DocumentView({ t, workspace, documentId, history }: Props) {
           key={id}
           id={id}
           workspace={workspace}
-          records={history.records}
+          records={records}
           t={t}
         />
       )}
@@ -79,7 +83,7 @@ export function DocumentView({ t, workspace, documentId, history }: Props) {
             <p className="text-muted">{t.noHistory}</p>
           ) : (
             <ol className="divide-y divide-line rounded-2xl border border-line bg-panel">
-              {records.map((record) => {
+              {records.toReversed().map((record) => {
                 const { rates, answered, selected } = summarize(record.results);
                 const retry = retrySummary(record);
                 const date = new Date(record.completedAt);

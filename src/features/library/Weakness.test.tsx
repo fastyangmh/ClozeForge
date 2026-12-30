@@ -119,3 +119,27 @@ test("fixing an invalid rule while finding New items keeps the temporary edit an
   expect(screen.queryByText("Kafka")).toBeNull();
   expect((await storage.readDraw(doc.id))?.rules[0]?.pattern).toBe("[");
 });
+test("Mixed lists both eligible Sentences and Words as New, while mandatory marks retain priority", async () => {
+  const storage = new LocalLibrary(new Database());
+  const doc = await storage.create(
+    { name: "Mixed", source: "{{Redis}}. Kafka stores." },
+    {
+      ...drawValues(usePreferences.getInitialState()),
+      clozeType: "mixed",
+      mixedTypes: "both",
+    },
+  );
+  const workspace = createWorkspace(storage);
+  await workspace.load();
+  history.replaceState(null, "", "/#/document/" + doc.id);
+  render(<App initialWorkspace={workspace} />);
+  const user = userEvent.setup();
+  const section = within(
+    await screen.findByRole("region", { name: "Weakness levels" }),
+  );
+  await user.click(section.getByRole("button", { name: "Include new items" }));
+  expect(await section.findAllByText("New")).toHaveLength(4);
+  expect(section.getByText("Kafka stores")).toBeTruthy();
+  expect(section.getByText("Kafka")).toBeTruthy();
+  expect(section.getAllByText("Redis")).toHaveLength(1);
+});
