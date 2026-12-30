@@ -1,10 +1,14 @@
-import { nextHint, type HintHistory } from "../../domain/learning/hints";
+import {
+  nextHint,
+  recallOutcome,
+  type HintHistory,
+} from "../../domain/learning/hints";
 import { createStore, type StoreApi } from "zustand";
 import type { PracticeSession } from "../../domain/cloze/practice";
 import { grade } from "../../domain/learning/grade";
 
 type Progress = {
-  outcome: "recalled" | "assisted" | null;
+  outcome: ReturnType<typeof recallOutcome> | null;
   hints: HintHistory;
   composing: boolean;
   errors: number;
@@ -73,7 +77,7 @@ export function beginPractice(plan: PracticeSession) {
     if (grade(answer, draft, plan.grading)) {
       progress.setState({
         result: "correct",
-        outcome: hints.events.length ? "assisted" : "recalled",
+        outcome: recallOutcome(hints),
         draft: "",
       });
       completed.setState((n) => n + 1);

@@ -100,7 +100,8 @@ export function InlineAnswer({
                 !event.ctrlKey &&
                 !event.metaKey &&
                 !event.shiftKey &&
-                event.code === "KeyH"
+                event.key.toLowerCase() === "h" &&
+                !event.getModifierState("AltGraph")
               ) {
                 event.preventDefault();
                 if (!event.repeat) hint();

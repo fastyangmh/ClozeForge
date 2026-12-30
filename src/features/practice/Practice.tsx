@@ -89,7 +89,11 @@ function Feedback({ session, t }: Props) {
         </span>
         {last && (
           <div className="text-xs text-muted" aria-live="polite">
-            {t.hintInfo(hints.events.length, last.level, hints.length)}
+            {t.hintInfo({
+              count: hints.events.length,
+              level: last.level,
+              length: hints.length,
+            })}
           </div>
         )}
         {result === "retry" && (

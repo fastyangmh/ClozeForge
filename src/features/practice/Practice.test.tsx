@@ -385,3 +385,32 @@ test("a hint beside a repeated blank keeps focus and the full draft while the ke
   expect(screen.getByRole("progressbar")).toHaveProperty("value", 1);
   expect(screen.queryByRole("button", { name: "Hint" })).toBeNull();
 });
+
+test("a native dead key on the H key and IME composition do not request a hint", async () => {
+  const { user, first } = await twoItems();
+  await user.click(first);
+  expect(
+    fireEvent.keyDown(first, { key: "Dead", code: "KeyH", altKey: true }),
+  ).toBe(true);
+  expect(
+    fireEvent.keyDown(first, {
+      key: "h",
+      code: "KeyH",
+      altKey: true,
+      isComposing: true,
+    }),
+  ).toBe(true);
+  await user.type(first, "Redis");
+  expect(screen.queryByLabelText("Correct! Assisted recall.")).toBeNull();
+});
+
+test("a short Word distinguishes the number of Hint Events from the highest level", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await user.type(screen.getByRole("textbox"), "API");
+  await user.click(screen.getByRole("button", { name: "Start practice" }));
+  const hint = await screen.findByRole("button", { name: "Hint" });
+  for (let n = 0; n < 3; n++) await user.click(hint);
+  expect(hint).toHaveProperty("disabled", true);
+  expect(screen.getByText("3 characters · Hints 3 · Level 4")).toBeTruthy();
+});

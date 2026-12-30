@@ -26,3 +26,9 @@ test.each([
     expect(steps.every((step) => step.clue !== answer)).toBe(true);
   },
 );
+
+test("a literal underscore in a technical Word cannot produce identical visible clues", () => {
+  const clues = hintStages("ab_cd").map((step) => step.clue);
+  expect(new Set(clues).size).toBe(clues.length);
+  expect(clues).not.toContain("ab_cd");
+});

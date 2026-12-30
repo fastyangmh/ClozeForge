@@ -26,3 +26,15 @@ test("Hint Events are recorded once per distinct stage and the complete answer e
   expect(item.progress.getState().errors).toBe(1);
   expect(session.completed.getState()).toBe(1);
 });
+
+test("mistakes without Hint Events still earn Recalled and a resolved item refuses hints", () => {
+  const session = beginPractice(
+    startPractice(createDocument("note", "Consumer"), 1)!,
+  );
+  const item = session.items[0]!;
+  session.check(item, "Co", true);
+  session.check(item, "Consumer");
+  session.requestHint(item, 20);
+  expect(item.progress.getState().outcome).toBe("recalled");
+  expect(item.progress.getState().hints.events).toHaveLength(0);
+});

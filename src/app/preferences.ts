@@ -7,6 +7,7 @@ import {
 } from "../domain/document/eligibility";
 import { create } from "zustand";
 
+type HintInfo = { count: number; level: number; length: number };
 type Language = "system" | "en" | "zh-TW";
 type Theme = "system" | "dark" | "light";
 
@@ -88,7 +89,7 @@ const messages = {
     task: "Task status",
     hint: "Hint",
     hintKey: "Hint (Alt+H)",
-    hintInfo: (count: number, level: number, length: number) =>
+    hintInfo: ({ count, level, length }: HintInfo) =>
       length +
       (length === 1 ? " character" : " characters") +
       " · Hints " +
@@ -166,7 +167,7 @@ const messages = {
     task: "工作項目狀態",
     hint: "提示",
     hintKey: "提示（Alt+H）",
-    hintInfo: (count: number, level: number, length: number) =>
+    hintInfo: ({ count, level, length }: HintInfo) =>
       length + " 個字元 · 提示 " + count + " 次 · 第 " + level + " 級",
     assisted: "答對了！輔助回憶。",
     answer: "答案",
