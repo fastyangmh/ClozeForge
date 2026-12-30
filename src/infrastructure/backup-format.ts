@@ -210,6 +210,10 @@ const file = z.strictObject({
   exportedAt: z.iso.datetime(),
   documents: z.array(document),
   versions: z.array(version),
+  editorDrafts: z._default(
+    z.array(z.strictObject({ documentId: id, versionId: id, source: text })),
+    [],
+  ),
   draft: text,
   draftDraw: z.optional(draw),
   preferences,

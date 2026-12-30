@@ -1,3 +1,4 @@
+import { newId } from "./random";
 import type { DrawSettings } from "../domain/cloze/practice";
 import { analyzeBackup } from "./analysis";
 import { rebuildStatistics } from "../domain/learning/history";
@@ -25,6 +26,10 @@ export async function exportBackup(
       preferenceValues(usePreferences.getInitialState()),
     documents: await db.documents.toArray(),
     versions: await db.versions.toArray(),
+    editorDrafts: (await db.editorDrafts.toArray()).flatMap(
+      ({ documentId, versionId, source }) =>
+        source === undefined ? [] : [{ documentId, versionId, source }],
+    ),
     draft: draft ?? (await db.restoredDraft.get("current")) ?? "",
     draftDraw:
       draft === undefined
@@ -107,6 +112,7 @@ async function inspectCurrent(db: Database) {
       await db.closedRounds.count(),
       await db.replacements.count(),
       await db.restoredDraft.get("current"),
+      await db.editorDrafts.toArray(),
     ]);
     return { counts, stamp };
   });
@@ -149,6 +155,7 @@ async function replace(
     db.closedRounds,
     db.summaries,
     db.restoredDraft,
+    db.editorDrafts,
   ];
   await db.transaction("rw", [...stores, db.replacements], async () => {
     if ((await inspectCurrent(db)).stamp !== stamp)
@@ -157,6 +164,9 @@ async function replace(
     await db.replacements.add(generation, generation);
     await Promise.all(stores.map((table) => table.clear()));
     if (data.draft) await db.restoredDraft.add(data.draft, "current");
+    await db.editorDrafts.bulkAdd(
+      data.editorDrafts.map((draft) => ({ ...draft, token: newId() })),
+    );
     await db.documents.bulkAdd(data.documents);
     await db.versions.bulkAdd(data.versions);
     await db.preferences.add(data.preferences, "defaults");

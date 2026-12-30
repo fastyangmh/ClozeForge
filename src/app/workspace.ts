@@ -1,3 +1,4 @@
+import { createEditors } from "../features/library/editor";
 import { practiceRecency } from "../domain/learning/history";
 import { practiceSeed } from "../infrastructure/random";
 import { mergeSettings, type DrawChange } from "../domain/cloze/preferences";
@@ -12,6 +13,7 @@ import { createStore } from "zustand";
 import type { Document } from "../domain/document/document";
 import type {
   DocumentCopy,
+  ImportMatch,
   DocumentSummary,
   LibraryStorage,
 } from "../domain/document/library";
@@ -30,6 +32,10 @@ type Storage = LibraryStorage &
     LocalLibrary,
     | "watchIgnored"
     | "readDraw"
+    | "inspectImport"
+    | "readEditor"
+    | "revise"
+    | "writeDraft"
     | "exportBackup"
     | "previewBackup"
     | "clearRestoredDraft"
@@ -39,7 +45,13 @@ type Storage = LibraryStorage &
     savePreferences: LocalLibrary["savePreferences"];
   };
 
+export type ImportProposal = {
+  file: DocumentCopy;
+  kind: Exclude<ImportMatch["kind"], "exact">;
+  sameContent: string[];
+};
 type State = {
+  proposal: ImportProposal | null;
   note: string;
   drawRevision: number;
   current: Document | null;
@@ -56,6 +68,7 @@ export function createWorkspace(
 ) {
   const practice = createPracticeWorkspace(storage);
   const state = createStore<State>(() => ({
+    proposal: null,
     note: "",
     drawRevision: 0,
     current: null,
@@ -168,9 +181,13 @@ export function createWorkspace(
     if (state.getState().busy) return;
     retryAction = undefined;
     state.setState({ busy: true, failed: false });
+    let resume = action;
     try {
       await writes;
       const current = await action();
+      // Once a write commits, retry only the remaining refresh and cleanup.
+      resume = async () => current;
+      if (current && current !== true) state.setState({ proposal: null });
       const entries = await storage.list();
       if (current && current !== true) {
         await clearRestoredDraft();
@@ -180,11 +197,16 @@ export function createWorkspace(
               entries.find((e) => e.id === current.id)?.draw ??
               defaults,
           );
-        state.setState({ entries, current, note: current.version.source });
+        state.setState({
+          proposal: null,
+          entries,
+          current,
+          note: current.version.source,
+        });
       } else state.setState({ entries });
       return current;
     } catch {
-      retryAction = () => run(action, loadDraw);
+      retryAction = () => run(resume, loadDraw);
       state.setState({ failed: true });
     } finally {
       state.setState({ busy: false });
@@ -269,26 +291,60 @@ export function createWorkspace(
     await pasteSettings(doc.id, signal);
     return prepareDraw(doc, usePreferences.getState());
   }
-  function save(t: Labels, file?: DocumentCopy) {
+  function inspectImport(file: DocumentCopy, signal: AbortSignal) {
+    return run(async () => {
+      const { match, sameContent } = await storage.inspectImport(file);
+      if (signal.aborted) return;
+      if (match.kind === "exact") return storage.open(match.id);
+      const entries = await storage.list();
+      if (signal.aborted) return;
+      if (match.kind === "new" && !entries.length)
+        return storage.create(file, defaults);
+      state.setState({
+        entries,
+        proposal: { file, kind: match.kind, sameContent },
+      });
+    }, true);
+  }
+  function confirmImport(target?: DocumentSummary) {
+    const proposal = state.getState().proposal;
+    if (!proposal) return;
+    const { file } = proposal;
+    return run(async () => {
+      if (!target) return storage.create(file, defaults);
+      await editors.ready(target.id);
+      const { version } = await storage.readDocument(target.id);
+      if (version.id !== target.versionId)
+        throw new Error("Document changed since preview");
+      return storage.revise(version, undefined, file.source, {
+        name: file.name,
+        previousName: target.name,
+      });
+    }, true);
+  }
+  function cancelImport() {
+    if (!state.getState().proposal) return;
+    retryAction = undefined;
+    state.setState({ proposal: null, failed: false });
+  }
+  function save(t: Labels) {
     return run(async () => {
       const { current, note } = state.getState();
-      if (!file && current) return storage.open(current.id);
-      const copy = file ?? { name: pastedName(note), source: note };
+      if (current) return storage.open(current.id);
+      const copy = { name: pastedName(note), source: note };
       const match = await storage.match(copy);
       if (match.kind === "exact") {
         const doc = await storage.open(match.id);
-        if (!file) {
-          const change = await pasteSettings(doc.id);
-          pending.set(doc.id, change);
-          await savePreferences();
-        }
+        const change = await pasteSettings(doc.id);
+        pending.set(doc.id, change);
+        await savePreferences();
         return doc;
       }
       if (match.kind === "both" && !window.confirm(t.bothMatches)) return;
       if (match.kind === "name" && !window.confirm(t.sameName)) return;
       if (match.kind === "source" && !window.confirm(t.sameSource)) return;
-      return storage.create(copy, file ? defaults : active);
-    }, !!file);
+      return storage.create(copy, active);
+    });
   }
   function edit(note: string) {
     if (retryAction) state.setState({ failed: false });
@@ -304,7 +360,16 @@ export function createWorkspace(
     }
     state.setState({ note, current: null });
   }
+  const editors = createEditors(storage, (doc) => {
+    if (state.getState().current?.id === doc.id)
+      state.setState({ current: doc, note: doc.version.source });
+    void storage.list().then(
+      (entries) => state.setState({ entries }),
+      () => state.setState({ failed: true }),
+    );
+  });
   async function readyForBackup() {
+    await editors.ready();
     practice.flushDraft();
     await Promise.all([writes, practice.saved()]);
     const current = state.getState();
@@ -327,6 +392,7 @@ export function createWorkspace(
       practice.resetAfterReplace();
       retryAction = undefined;
       state.setState({
+        proposal: null,
         note: draft,
         current: null,
         entries: [],
@@ -339,6 +405,7 @@ export function createWorkspace(
   }
   return {
     state,
+    editors,
     exportBackup: async () =>
       storage.exportBackup(await readyForBackup(), active),
     previewBackup: async (text: string | ArrayBuffer, signal?: AbortSignal) => {
@@ -350,6 +417,9 @@ export function createWorkspace(
     load,
     retry: () => (retryAction ? retryAction() : load()),
     savePreferences,
+    inspectImport,
+    confirmImport,
+    cancelImport,
     save,
     edit,
     readDocument: (id: string) => storage.readDocument(id),

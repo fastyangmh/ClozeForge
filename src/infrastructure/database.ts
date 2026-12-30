@@ -31,6 +31,7 @@ import {
 import { Dexie, liveQuery, type Table } from "dexie";
 import {
   createDocument,
+  reviseDocument,
   type DocumentVersion,
 } from "../domain/document/document";
 import type {
@@ -40,6 +41,10 @@ import type {
 import { newId } from "./random";
 
 export class Database extends Dexie {
+  declare editorDrafts: Table<
+    { documentId: string; versionId: string; token: string; source?: string },
+    [string, string, string]
+  >;
   declare replacements: Table<number, number>;
   declare restoredDraft: Table<string, string>;
   declare closedRounds: Table<{ id: string; round: number }, [string, number]>;
@@ -92,6 +97,9 @@ export class Database extends Dexie {
         await this.indexClosedRounds(records);
       });
     this.version(4).stores({ replacements: "", restoredDraft: "" });
+    this.version(5).stores({
+      editorDrafts: "[documentId+versionId+token],&documentId",
+    });
   }
   async indexClosedRounds(records: readonly RecordedEvents[]) {
     await this.closedRounds.bulkPut(
@@ -437,7 +445,11 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
     );
   }
 
-  match({ name, source }: DocumentCopy): Promise<ImportMatch> {
+  async match(copy: DocumentCopy): Promise<ImportMatch> {
+    return (await this.inspectImport(copy)).match;
+  }
+
+  inspectImport({ name, source }: DocumentCopy) {
     const { documents, versions } = this.db;
     return this.db.transaction("r", documents, versions, async () => {
       const candidates = await documents
@@ -448,11 +460,17 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
       const matching = candidates.filter(
         (_, index) => copies[index]?.source === source,
       );
-      return importMatch({
-        exactId: matching.find((d) => d.name === name.trim())?.id,
-        sameName: !!(await documents.where("name").equals(name.trim()).count()),
-        sameSource: matching.length > 0,
-      });
+      return {
+        sameContent: matching.map((item) => item.id),
+        match: importMatch({
+          exactId: matching.find((d) => d.name === name.trim())?.id,
+          sameName: !!(await documents
+            .where("name")
+            .equals(name.trim())
+            .count()),
+          sameSource: matching.length > 0,
+        }),
+      };
     });
   }
 
@@ -479,8 +497,7 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
           favorite: false,
           createdAt: now,
           openedAt: now,
-          sourceLength: source.length,
-          excerpt: source.trim().slice(0, 48).replace(/\s+/g, " "),
+          ...sourceSummary(source),
         });
         await versions.add(document.version);
       },
@@ -514,6 +531,101 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
     });
   }
 
+  readEditor(id: string) {
+    const { documents, versions, editorDrafts, replacements } = this.db;
+    return this.db.transaction(
+      "r",
+      [documents, versions, editorDrafts, replacements],
+      async () => {
+        await this.checkGeneration();
+        const { version } = await this.readDocument(id);
+        const row = await editorDrafts.get({ documentId: id });
+        return { version, draft: row?.source, token: row?.token || undefined };
+      },
+    );
+  }
+
+  async readDraft(id: string) {
+    return (await this.db.editorDrafts.get({ documentId: id }))?.source;
+  }
+
+  // Queue the entire transaction synchronously on pagehide. The unique document
+  // index rejects the insert if a different draft or revision owns the slot.
+  async writeDraft(
+    base: DocumentVersion,
+    previousToken: string | undefined,
+    source: string,
+    nextToken = source === base.source ? undefined : newId(),
+  ) {
+    const { editorDrafts, replacements } = this.db;
+    const generation = this.generation;
+    if (generation === undefined)
+      throw new Error("Open the document before editing");
+    const token = nextToken ?? "";
+    const documentId = base.documentId;
+    await new Promise<void>((resolve, reject) => {
+      const tx = this.db
+        .backendDB()
+        .transaction([editorDrafts.name, replacements.name], "readwrite");
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error);
+      const guard = tx.objectStore(replacements.name);
+      guard.add(generation, generation);
+      guard.delete(generation);
+      const drafts = tx.objectStore(editorDrafts.name);
+      drafts.delete([documentId, base.id, previousToken ?? ""]);
+      drafts.add({
+        documentId,
+        versionId: base.id,
+        token,
+        ...(token && { source }),
+      });
+      tx.commit?.();
+    });
+    return token;
+  }
+
+  revise(
+    base: DocumentVersion,
+    previousToken: string | undefined,
+    source: string,
+    rename?: { name: string; previousName: string },
+  ) {
+    const { documents, versions, editorDrafts, replacements } = this.db;
+    const id = base.documentId;
+    return this.db.transaction(
+      "rw",
+      [documents, versions, editorDrafts, replacements],
+      async () => {
+        await this.checkGeneration();
+        const entry = await documents.get(id);
+        const slot = await editorDrafts.get({ documentId: id });
+        if (
+          !entry ||
+          (rename && entry.name !== rename.previousName) ||
+          entry.versionId !== base.id ||
+          (slot?.token ?? "") !== (previousToken ?? "")
+        )
+          throw new Error("Document or draft changed");
+        const version = reviseDocument(base, source, newId());
+        if (version !== base) await versions.add(version);
+        await documents.update(id, {
+          versionId: version.id,
+          name: rename?.name.trim() || entry.name,
+          openedAt: Date.now(),
+          ...sourceSummary(source),
+        });
+        if (slot) await editorDrafts.delete([id, base.id, slot.token]);
+        await editorDrafts.add({
+          documentId: id,
+          versionId: version.id,
+          token: "",
+        });
+        return { id, version };
+      },
+    );
+  }
+
   async rename(id: string, name: string) {
     if (!name.trim()) throw new Error("Empty Document name");
     await this.update(id, { name: name.trim() });
@@ -537,4 +649,11 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
       },
     );
   }
+}
+
+function sourceSummary(source: string) {
+  return {
+    sourceLength: source.length,
+    excerpt: source.trim().slice(0, 48).replace(/\s+/g, " "),
+  };
 }

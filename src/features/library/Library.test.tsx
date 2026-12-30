@@ -25,6 +25,7 @@ test("a local Markdown file can be opened as plain text without executing markup
   ).toBeTruthy();
   await user.click(screen.getByRole("link", { name: "Open document" }));
   await screen.findByRole("heading", { name: "Document" });
+  await screen.findByText(/private\(\)/);
   expect(screen.getByRole("main").textContent).toContain(
     "<script>private()</script>",
   );
@@ -44,15 +45,17 @@ test("canceling a replacement keeps pasted content", async () => {
 
 function delayFile(text: string, respectAbort = false) {
   let finish: () => void;
-  vi.spyOn(FileReader.prototype, "readAsText").mockImplementationOnce(function (
-    this: FileReader,
-  ) {
-    finish = () => {
-      Object.defineProperty(this, "result", { value: text });
-      this.dispatchEvent(new ProgressEvent("load"));
-      this.dispatchEvent(new ProgressEvent("loadend"));
-    };
-  });
+  vi.spyOn(FileReader.prototype, "readAsArrayBuffer").mockImplementationOnce(
+    function (this: FileReader) {
+      finish = () => {
+        Object.defineProperty(this, "result", {
+          value: new TextEncoder().encode(text).buffer,
+        });
+        this.dispatchEvent(new ProgressEvent("load"));
+        this.dispatchEvent(new ProgressEvent("loadend"));
+      };
+    },
+  );
   if (respectAbort)
     vi.spyOn(FileReader.prototype, "abort").mockImplementation(() => {
       finish = () => {};
@@ -329,4 +332,93 @@ test("pasting an exact copy previews its stored settings, then persists current 
   );
   await workspace.exportBackup();
   expect((await storage.loadPreferences())?.mode).toBe("random");
+});
+
+test("reimport suggests updating the matching name, supports a chosen target, and protects both drafts and other copies", async () => {
+  const db = new Database();
+  const library = new LocalLibrary(db);
+  const one = await library.create({ name: "README.md", source: "Redis" });
+  const two = await library.create({ name: "Design.md", source: "Kafka" });
+  const workspace = createWorkspace(library);
+  await workspace.load();
+  render(<App initialWorkspace={workspace} />);
+  const user = userEvent.setup();
+  const upload = (name: string, source: string) =>
+    user.upload(
+      screen.getByLabelText("Markdown file"),
+      new File([source], name),
+    );
+  await upload("README.md", "New");
+  const target = await screen.findByLabelText("Import as");
+  expect(target).toHaveProperty("value", one.id);
+  await user.selectOptions(target, two.id);
+  await user.click(screen.getByRole("button", { name: "Update document" }));
+  await screen.findByDisplayValue("New");
+  expect((await library.readDocument(two.id)).version).toMatchObject({
+    revision: 2,
+    source: "New",
+  });
+  expect(await library.readDocument(one.id)).toEqual(one);
+  await upload("Renamed.md", "Redis");
+  expect(await screen.findByText(/another name/)).toBeTruthy();
+  await user.selectOptions(screen.getByLabelText("Import as"), one.id);
+  await user.click(screen.getByRole("button", { name: "Update document" }));
+  await screen.findByRole("button", { name: "Open Renamed.md" });
+  expect(await library.readDocument(one.id)).toEqual(one);
+  await upload("Other.md", "Delta");
+  expect(await screen.findByLabelText("Import as")).toHaveProperty("value", "");
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(await db.versions.count()).toBe(3);
+  expect(await library.list()).toHaveLength(2);
+  expect(screen.getByLabelText("Markdown note")).toHaveProperty(
+    "value",
+    "Redis",
+  );
+});
+
+test("a rejected draft flush after navigation exposes recovery without returning to the editor", async () => {
+  const library = new LocalLibrary(new Database());
+  const doc = await library.create({ name: "Cache", source: "Redis" });
+  const workspace = createWorkspace(library);
+  await workspace.load();
+  history.replaceState(null, "", "/#/document/" + doc.id);
+  render(<App initialWorkspace={workspace} />);
+  const user = userEvent.setup();
+  await user.click(
+    await screen.findByRole("button", { name: "Edit Markdown" }),
+  );
+  const field = screen.getByLabelText("Document source");
+  await user.type(field, " copy");
+  vi.spyOn(library, "writeDraft").mockRejectedValueOnce(new Error("quota"));
+  await user.click(screen.getByRole("link", { name: "Settings" }));
+  await screen.findByRole("heading", { name: "Settings" });
+  expect((await screen.findByRole("alert")).textContent).toContain("Cache");
+  expect(screen.getByRole("button", { name: "Export draft" })).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Try again" }));
+  expect(await library.readDraft(doc.id)).toBe("Redis copy");
+});
+
+test("a UTF-16 file identified by its BOM opens and local edits preserve untouched line endings", async () => {
+  const library = new LocalLibrary(new Database());
+  const workspace = createWorkspace(library);
+  render(<App initialWorkspace={workspace} />);
+  const user = userEvent.setup();
+  const source = "# 文件\r\nB\nC\rD";
+  const bytes = new Uint16Array([
+    0xfeff,
+    ...Array.from(source, (c) => c.charCodeAt(0)),
+  ]);
+  await user.upload(
+    screen.getByLabelText("Markdown file"),
+    new File([bytes.buffer], "note.md"),
+  );
+  await user.click(await screen.findByRole("link", { name: "Open document" }));
+  await user.click(
+    await screen.findByRole("button", { name: "Edit Markdown" }),
+  );
+  const field = screen.getByLabelText("Document source");
+  await user.type(field, "!");
+  await user.click(screen.getByRole("button", { name: "Save changes" }));
+  await screen.findByText("Revision 2");
+  expect(workspace.state.getState().note).toBe(source + "!");
 });

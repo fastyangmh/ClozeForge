@@ -1,7 +1,8 @@
+import { MarkdownEditor } from "./MarkdownEditor";
 import { Review } from "../practice/Review";
 import type { PracticeSession } from "../../domain/cloze/practice";
 import { WeaknessList } from "./WeaknessList";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useStore } from "zustand";
 import type { Labels } from "../../app/preferences";
 import type { Workspace } from "../../app/workspace";
@@ -25,42 +26,40 @@ export function DocumentView({
   history,
 }: Props) {
   const { current, note, entries } = useStore(workspace.state);
-  const [source, setSource] = useState<string | null>();
   const id = documentId ?? current?.id;
-  const lookup = id && id !== current?.id;
-  useEffect(() => {
-    if (!id || !lookup) return;
-    let active = true;
-    void workspace.readDocument(id).then(
-      (doc) => {
-        if (active) setSource(doc.version.source);
-      },
-      () => {
-        if (active) setSource(null);
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, [workspace, id, lookup]);
+  const entry = entries.find((d) => d.id === id);
   const records = useMemo(
     () => history.records.filter((r) => r.documentId === id),
     [history.records, id],
   );
-  const text = lookup ? source : note;
-  if (text === undefined) return <p aria-busy />;
-  if (text === null) return <p role="alert">{t.storageError}</p>;
-  if (!text.trim() && !id) return <p>{t.empty}</p>;
+  if (!note.trim() && !id) return <p>{t.empty}</p>;
   const stats = id ? history.statistics.get(id) : undefined;
-
-  const name = entries.find((d) => d.id === id)?.name;
+  const name = entry?.name;
   return (
     <div className="mt-6 space-y-6">
       {name && <h3 className="text-xl font-semibold wrap-anywhere">{name}</h3>}
-      <pre className="max-h-96 overflow-auto rounded-2xl border border-line bg-panel p-5 whitespace-pre-wrap wrap-anywhere">
-        {text}
-      </pre>
-      {id && <Review id={id} workspace={workspace} onStart={onStart} t={t} />}
+      {id ? (
+        <MarkdownEditor
+          key={id}
+          id={id}
+          name={name ?? "note"}
+          workspace={workspace}
+          t={t}
+        />
+      ) : (
+        <pre className="max-h-96 overflow-auto rounded-2xl border border-line bg-panel p-5 whitespace-pre-wrap wrap-anywhere">
+          {note}
+        </pre>
+      )}
+      {id && (
+        <Review
+          key={"review-" + entry?.versionId}
+          id={id}
+          workspace={workspace}
+          onStart={onStart}
+          t={t}
+        />
+      )}
       {stats && (
         <section className="space-y-4 rounded-2xl border border-line bg-panel p-5 tabular-nums sm:p-7">
           <h3 className="text-lg font-semibold">{t.statistics}</h3>
@@ -77,7 +76,7 @@ export function DocumentView({
       )}
       {id && (
         <WeaknessList
-          key={id}
+          key={"weakness-" + entry?.versionId}
           id={id}
           workspace={workspace}
           records={records}
@@ -100,7 +99,9 @@ export function DocumentView({
                 return (
                   <li key={record.id} className="space-y-2 p-5 tabular-nums">
                     <time className="font-medium" dateTime={date.toISOString()}>
-                      {date.toLocaleString(document.documentElement.lang)}
+                      {date.toLocaleString(
+                        document.documentElement.lang || undefined,
+                      )}
                     </time>
                     <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted">
                       <span>

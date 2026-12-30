@@ -4,7 +4,10 @@ import { useStore } from "zustand";
 import type { Workspace } from "../../app/workspace";
 import type { Labels } from "../../app/preferences";
 import { Button } from "../../app/ui/Button";
-import type { DocumentSummary } from "../../domain/document/library";
+import {
+  describeDocument,
+  type DocumentSummary,
+} from "../../domain/document/library";
 
 type Props = {
   workspace: Workspace;
@@ -160,11 +163,7 @@ export const Documents = memo(function Documents(props: Props) {
                 label={
                   byName.get(entry.name) === 1
                     ? entry.name
-                    : entry.name +
-                      " · " +
-                      entry.excerpt +
-                      " · " +
-                      entry.id.slice(-6)
+                    : describeDocument(entry)
                 }
               />
             </li>

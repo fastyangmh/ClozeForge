@@ -1,3 +1,4 @@
+import { EditorFailures } from "../features/library/EditorFailures";
 import { Backup } from "../features/settings/Backup";
 import { DocumentView } from "../features/library/DocumentView";
 import { Report } from "../features/practice/Report";
@@ -46,6 +47,7 @@ export function App({ initialWorkspace }: { initialWorkspace?: Workspace }) {
   );
   const failed = useStore(workspace.state, (s) => s.failed);
   const preferences = useStore(workspace.state, (s) => s.preferences);
+  const currentId = useStore(workspace.state, (s) => s.current?.id);
   const { route, documentId } = useRoute();
   const compact = useCompactLayout() || route === "practice";
   const heading = useRef<HTMLHeadingElement>(null);
@@ -139,7 +141,11 @@ export function App({ initialWorkspace }: { initialWorkspace?: Workspace }) {
                     : "font-medium text-muted hover:bg-background hover:text-foreground",
                 )}
                 aria-current={route === key ? "page" : undefined}
-                href={"#/" + key}
+                href={
+                  key === "document" && currentId
+                    ? "#/document/" + currentId
+                    : "#/" + key
+                }
                 onClick={() => {
                   setDrawerOpen(false);
                   if (key === route) heading.current?.focus();
@@ -159,6 +165,7 @@ export function App({ initialWorkspace }: { initialWorkspace?: Workspace }) {
           >
             {t[route]}
           </h2>
+          <EditorFailures workspace={workspace} t={t} />
           <ProgressFailure practice={practice} t={t} />
           {route === "library" && session && (
             <ResumePractice session={session} t={t} name={name} />

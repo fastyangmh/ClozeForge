@@ -203,7 +203,12 @@ export function restoreRecords(data: Backup) {
   const revisions = new Set<string>();
   for (const { documentId, revision } of versions.values()) {
     const key = JSON.stringify([documentId, revision]);
-    check(documents.has(documentId) && !revisions.has(key));
+    const parent = documents.get(documentId);
+    check(
+      parent &&
+        (versions.get(parent.versionId)?.revision ?? 0) >= revision &&
+        !revisions.has(key),
+    );
     revisions.add(key);
   }
   for (const doc of documents.values()) {
@@ -214,6 +219,14 @@ export function restoreRecords(data: Backup) {
     );
     checkIgnored(doc.id, doc.ignoredKeys ?? []);
     if (!doc.name.trim()) doc.name = pastedName(version.source);
+  }
+  const edited = new Set<string>();
+  for (const draft of data.editorDrafts) {
+    check(
+      documents.get(draft.documentId)?.versionId === draft.versionId &&
+        !edited.has(draft.documentId),
+    );
+    edited.add(draft.documentId);
   }
   const trees = new Map<string, PracticeSession["tree"]>();
   const plans = byId(

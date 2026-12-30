@@ -78,8 +78,10 @@ test("save a pasted note, explicitly keep another file with its name, search and
       mimeType: "text/markdown",
       buffer: Buffer.from("Kafka"),
     });
-  page.once("dialog", (dialog) => dialog.accept());
   await upload();
+  await expect(page.getByText(/A document has this name/)).toBeVisible();
+  await page.getByRole("combobox", { name: "Import as" }).selectOption("");
+  await page.getByRole("button", { name: "Create copy" }).press("Enter");
   await expect(copies).toHaveCount(2);
   await expect(note).toHaveValue("Kafka");
   await upload();
@@ -114,6 +116,10 @@ test("the Library sorts by name, filters favorites and warns before copying iden
     page.getByRole("button", { name: "Unfavorite A.md" }),
   ).toBeVisible();
   await upload("B.md", "Postgres");
+  await expect(page.getByRole("combobox", { name: "Import as" })).toHaveValue(
+    "",
+  );
+  await page.getByRole("button", { name: "Create copy" }).click();
   const rows = page.getByRole("listitem");
   await expect(rows.first()).toContainText("B.md");
   await page
@@ -128,11 +134,9 @@ test("the Library sorts by name, filters favorites and warns before copying iden
   await page
     .getByRole("button", { name: "Favorites", exact: true })
     .press("Enter");
-  const dialog = page.waitForEvent("dialog");
   await upload("C.md", "Redis");
-  const warning = await dialog;
-  expect(warning.message()).toContain("another name");
-  await warning.dismiss();
+  await expect(page.getByText(/another name/)).toBeVisible();
+  await page.getByRole("button", { name: "Cancel" }).press("Enter");
   await expect(page.getByRole("button", { name: "Import .md" })).toBeEnabled();
   await expect(rows).toHaveCount(2);
   await expect(

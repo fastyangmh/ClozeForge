@@ -14,6 +14,9 @@ export type DocumentSummary = {
   draw?: DrawSettings | undefined;
 };
 
+export function describeDocument(entry: DocumentSummary) {
+  return [entry.name, entry.excerpt, entry.id.slice(-6)].join(" · ");
+}
 export type DocumentCopy = { name: string; source: string };
 export type ImportMatch =
   { kind: "exact"; id: string } | { kind: "name" | "source" | "new" | "both" };
