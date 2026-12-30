@@ -1,0 +1,47 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: Inter;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2")
+    format("woff2");
+}
+
+@theme {
+  --font-sans:
+    Inter, "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+  --color-background: light-dark(#fafbf9, #151c1b);
+  --color-panel: light-dark(#fff, #1e2826);
+  --color-foreground: light-dark(#192c29, #edf5ef);
+  --color-muted: light-dark(#566562, #afbfba);
+  --color-line: light-dark(#dce3df, #3b4845);
+  --color-primary: light-dark(#12634f, #83dfbf);
+  --color-primary-foreground: light-dark(white, #0d352b);
+  --color-accent: light-dark(#e1f2ea, #244338);
+  --color-focus: light-dark(#06745a, #87efcb);
+}
+
+@layer base {
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+  button,
+  select {
+    cursor: pointer;
+  }
+  :focus-visible,
+  label:has(select:focus-visible) {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 3px;
+  }
+  option {
+    color: var(--color-foreground);
+    background: var(--color-panel);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * {
+      transition-duration: 0s !important;
+    }
+  }
+}

@@ -1,8 +1,125 @@
+import { createStore, useStore } from "zustand";
+import { clsx } from "clsx";
+import {
+  BookOpen,
+  ChartNoAxesColumn,
+  FileText,
+  LibraryBig,
+  PanelLeft,
+  Settings,
+  TextCursorInput,
+} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Library } from "../features/library/Library";
+import { Appearance } from "./Appearance";
+import { routes, useCompactLayout, useRoute } from "./navigation";
+import { useLanguage, usePreferences } from "./preferences";
+import { Button } from "./ui/Button";
+
+const icons = {
+  library: LibraryBig,
+  document: FileText,
+  practice: TextCursorInput,
+  report: ChartNoAxesColumn,
+  settings: Settings,
+};
+
 export function App() {
+  const route = useRoute();
+  const compact = useCompactLayout() || route === "practice";
+  const heading = useRef<HTMLHeadingElement>(null);
+  const lastRoute = useRef(route);
+  useEffect(() => {
+    if (lastRoute.current !== route) heading.current?.focus();
+    lastRoute.current = route;
+  }, [route]);
+  const [desktopOpen, setDesktopOpen] = useState(true);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const open = compact ? drawerOpen : desktopOpen;
+  const setOpen = compact ? setDrawerOpen : setDesktopOpen;
+  const [draft] = useState(() => createStore<string>(() => ""));
+  const note = useStore(draft, (text) => (route === "document" ? text : ""));
+  const t = useLanguage();
+  const theme = usePreferences((state) => state.theme);
+  useEffect(() => {
+    document.documentElement.style.colorScheme =
+      theme === "system" ? "light dark" : theme;
+  }, [theme]);
   return (
-    <main>
-      <h1>ClozeForge</h1>
-      <p>Turn Markdown notes into active recall practice.</p>
-    </main>
+    <>
+      <header className="flex h-16 items-center gap-2 border-b border-line bg-panel px-3 md:gap-4 md:px-6">
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={t.toggle}
+          aria-expanded={open}
+          aria-controls="navigation"
+          onClick={() => setOpen(!open)}
+        >
+          <PanelLeft aria-hidden />
+        </Button>
+        <h1 className="flex items-center gap-2 text-lg font-bold tracking-tight">
+          <span className="grid size-8 place-items-center rounded-[10px] bg-primary text-primary-foreground">
+            <BookOpen aria-hidden size={19} />
+          </span>
+          ClozeForge
+        </h1>
+        {route !== "settings" && <Appearance t={t} detailed={false} />}
+      </header>
+      <div className="md:flex">
+        <nav
+          className="border-b border-line bg-panel p-3 md:min-h-[calc(100dvh-4rem)] md:w-56 md:shrink-0 md:border-r md:border-b-0 md:pt-7 lg:w-60"
+          id="navigation"
+          hidden={!open}
+          aria-label={t.navigation}
+        >
+          {routes.map((key) => {
+            const Icon = icons[key];
+            return (
+              <a
+                key={key}
+                className={clsx(
+                  "my-1 flex items-center gap-3 rounded-lg px-4 py-3 text-sm",
+                  key === "settings" && "mt-6",
+                  key === route
+                    ? "bg-accent font-semibold text-primary"
+                    : "font-medium text-muted hover:bg-background hover:text-foreground",
+                )}
+                aria-current={route === key ? "page" : undefined}
+                href={"#/" + key}
+                onClick={() => {
+                  setDrawerOpen(false);
+                  if (key === route) heading.current?.focus();
+                }}
+              >
+                <Icon aria-hidden size={19} />
+                {t[key]}
+              </a>
+            );
+          })}
+        </nav>
+        <main className="mx-auto min-w-0 max-w-[58rem] flex-1 px-5 py-10 sm:px-10 md:py-16 lg:px-14 lg:py-20">
+          <h2
+            ref={heading}
+            tabIndex={-1}
+            className="text-[2rem] font-semibold tracking-tight sm:text-[2.5rem]"
+          >
+            {t[route]}
+          </h2>
+          {route === "library" && <Library draft={draft} t={t} />}
+          {route === "document" &&
+            (note.trim() ? (
+              <pre className="mt-6 whitespace-pre-wrap wrap-anywhere">
+                {note}
+              </pre>
+            ) : (
+              <p>{t.empty}</p>
+            ))}
+          {route === "practice" && <p>{t.emptyPractice}</p>}
+          {route === "report" && <p>{t.emptyReport}</p>}
+          {route === "settings" && <Appearance t={t} detailed />}
+        </main>
+      </div>
+    </>
   );
 }
