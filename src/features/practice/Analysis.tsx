@@ -1,3 +1,7 @@
+import {
+  practiceRecency,
+  type HistoryEntry,
+} from "../../domain/learning/history";
 import { useState } from "react";
 import { RuleEditor } from "./RuleEditor";
 import type { RegexRule } from "../../domain/cloze/rules";
@@ -63,11 +67,13 @@ export function AnalysisProgress({
 }
 
 export function FreshDraw({
+  records,
   plan,
   t,
   compact = false,
   onStart,
 }: {
+  records: readonly HistoryEntry[];
   plan: PracticeSession;
   t: Labels;
   compact?: boolean;
@@ -82,6 +88,7 @@ export function FreshDraw({
     void analysis.run(() => ({
       document: { id: version.documentId, version },
       settings: { ...settings, rules },
+      recency: practiceRecency(records, version.documentId),
     }));
   }
   return (

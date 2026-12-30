@@ -173,3 +173,75 @@ test("same-name copies with equal lengths offer distinct names for opening, rena
       ).toBeTruthy();
   }
 });
+
+test("Document draw preferences override global defaults after reopening and survive a complete backup", async () => {
+  const storage = new LocalLibrary(new Database());
+  const first = await storage.create({
+    name: "One",
+    source: "One cache. One root.",
+  });
+  const second = await storage.create({
+    name: "Two",
+    source: "Two cache. Two root.",
+  });
+  const workspace = createWorkspace(storage);
+  await workspace.load();
+  const user = userEvent.setup();
+  const app = render(<App initialWorkspace={workspace} />);
+  const button = (name: string) => screen.getByRole("button", { name });
+  const amount = () =>
+    screen.getByRole("combobox", { name: "Question amount" });
+  const mode = () => screen.getByRole("combobox", { name: "Practice mode" });
+  await user.selectOptions(amount(), "count");
+  await user.click(button("Open One"));
+  await screen.findByDisplayValue(first.version.source);
+  expect(amount()).toHaveProperty("value", "count");
+  await user.selectOptions(amount(), "all");
+  await user.click(button("Open Two"));
+  await screen.findByDisplayValue(second.version.source);
+  expect(amount()).toHaveProperty("value", "count");
+  await user.selectOptions(mode(), "custom");
+  await user.click(screen.getByRole("radio", { name: "Sentence" }));
+  await user.selectOptions(amount(), "percent");
+  const backup = await workspace.exportBackup();
+  app.unmount();
+  const copy = new LocalLibrary(new Database("restored"));
+  await (await copy.previewBackup(backup)).replace();
+  const reopened = createWorkspace(copy);
+  await reopened.load();
+  render(<App initialWorkspace={reopened} />);
+  expect(amount()).toHaveProperty("value", "count");
+  await user.click(button("Open Two"));
+  await screen.findByDisplayValue(second.version.source);
+  expect(mode()).toHaveProperty("value", "custom");
+  expect(screen.getByRole("radio", { name: "Sentence" })).toHaveProperty(
+    "checked",
+    true,
+  );
+  expect(amount()).toHaveProperty("value", "percent");
+  await user.click(button("Open One"));
+  await screen.findByDisplayValue(first.version.source);
+  expect(mode()).toHaveProperty("value", "random");
+  expect(amount()).toHaveProperty("value", "all");
+  expect(screen.getByRole("radio", { name: "Word" })).toHaveProperty(
+    "checked",
+    true,
+  );
+});
+
+test("an invalid amount stays with its editor and does not block a different document", async () => {
+  const storage = new LocalLibrary(new Database());
+  const workspace = createWorkspace(storage);
+  await storage.create({ name: "Other", source: "Other" });
+  await workspace.load();
+  const user = userEvent.setup();
+  render(<App initialWorkspace={workspace} />);
+  await user.clear(screen.getByLabelText("Percentage"));
+  await user.click(screen.getByRole("button", { name: "Open Other" }));
+  await screen.findByDisplayValue("Other");
+  expect(screen.getByRole("button", { name: "Start practice" })).toHaveProperty(
+    "disabled",
+    false,
+  );
+  expect(screen.getByLabelText("Percentage")).toHaveProperty("value", "20");
+});

@@ -206,6 +206,7 @@ export function Practice({
               {t.replay}
             </Button>
             <FreshDraw
+              records={session.history.getState().records}
               key={session.id}
               compact
               plan={plan}

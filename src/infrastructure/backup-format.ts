@@ -18,6 +18,7 @@ const amount = z.union([
   z.strictObject({ kind: z.literal("percent"), value: percent }),
 ]);
 const settings = {
+  mode: z._default(z.enum(["random", "custom"]), "random"),
   amount: z._default(amount, { kind: "percent", value: 20 }),
   rules: z._default(
     z.array(
@@ -59,6 +60,7 @@ const settings = {
     deleted: flag,
   }),
 };
+const draw = z.strictObject({ ...settings, amount });
 const preferences = z.strictObject({
   ...settings,
   language: z.enum(["en", "zh-TW", "system"]),
@@ -73,6 +75,7 @@ const document = z.strictObject({
   openedAt: instant,
   sourceLength: count,
   excerpt: text,
+  draw: z.optional(draw),
 });
 const version = z.strictObject({
   id,
@@ -205,6 +208,7 @@ const file = z.strictObject({
   documents: z.array(document),
   versions: z.array(version),
   draft: text,
+  draftDraw: z.optional(draw),
   preferences,
   plans: z.array(plan),
   history: z.array(history),

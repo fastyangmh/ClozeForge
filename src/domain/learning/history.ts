@@ -67,3 +67,17 @@ export function rebuildStatistics(records: readonly RecordedEvents[]) {
   }
   return Array.from(grouped, ([id, rows]) => summarizeDocument(id, rows));
 }
+
+// Use settlement order, so a clock adjustment cannot make old items look new.
+export function practiceRecency(
+  records: readonly RecordedEvents[],
+  documentId: string,
+) {
+  const last = new Map<string, number>();
+  records.forEach((record, index) => {
+    if (record.documentId !== documentId) return;
+    for (const result of record.results)
+      if (result.outcome !== "unanswered") last.set(result.key, index);
+  });
+  return last;
+}

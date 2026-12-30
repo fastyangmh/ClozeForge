@@ -188,3 +188,26 @@ test.each([
     ).toBe("Redis");
   },
 );
+test("Random favors unseen then less recently practiced items, Custom follows the configured rules without a history bias", () => {
+  const doc = createDocument("d", "Redis Kafka SQLite");
+  const recency = new Map([
+    [itemKey("d", "word", "Redis"), 100],
+    [itemKey("d", "word", "Kafka"), 50],
+  ]);
+  expect(startPractice(doc, 0, {}, recency)?.items[0]?.answer).toBe("SQLite");
+  recency.set(itemKey("d", "word", "SQLite"), 200);
+  expect(startPractice(doc, 0, {}, recency)?.items[0]?.answer).toBe("Kafka");
+  expect(
+    startPractice(
+      doc,
+      0,
+      {
+        mode: "custom",
+        rules: [
+          { kind: "exclude", pattern: "SQLite", enabled: true, flags: "u" },
+        ],
+      },
+      recency,
+    )?.items[0]?.answer,
+  ).toBe("Redis");
+});

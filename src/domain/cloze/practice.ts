@@ -25,9 +25,12 @@ import {
   type ClozeType,
   type ClozeSelection,
   type MixedTypes,
+  type PracticeMode,
 } from "./selection";
 export type { ClozeType } from "./selection";
+export type DrawSettings = Required<Omit<PracticeSettings, "ignoredKeys">>;
 export type PracticeSettings = {
+  mode?: PracticeMode;
   amount?: Amount;
   ignoredKeys?: readonly string[];
   rules?: readonly RegexRule[];
@@ -47,8 +50,9 @@ export function startPractice(
   document: Document,
   seed: number,
   settings: PracticeSettings = {},
+  recency?: ReadonlyMap<string, number>,
 ) {
-  return analyzePractice(document, seed, settings).plan;
+  return analyzePractice(document, seed, settings, undefined, recency).plan;
 }
 
 export function analyzePractice(
@@ -64,6 +68,7 @@ export function analyzePractice(
     ...options
   }: PracticeSettings = {},
   progress?: RuleProgress,
+  recency?: ReadonlyMap<string, number>,
 ) {
   const { version } = document;
   const tree = parseDocument(version);
@@ -125,6 +130,7 @@ export function analyzePractice(
     seed,
     hasExtraction(rules),
     context,
+    settings.mode === "random" ? recency : undefined,
   );
   if (!items.length) return { results, stages, plan: null };
   const plan = {

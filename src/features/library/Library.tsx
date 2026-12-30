@@ -1,6 +1,11 @@
+import { practiceRecency } from "../../domain/learning/history";
+import { DrawPreview } from "./DrawPreview";
 import { AmountOptions } from "./AmountOptions";
 import { RuleEditor } from "../practice/RuleEditor";
-import { createDocument } from "../../domain/document/document";
+import {
+  createDocument,
+  type Document as PracticeSessionDocument,
+} from "../../domain/document/document";
 import { ClozeOptions } from "./ClozeOptions";
 import {
   hasExtraction,
@@ -62,6 +67,7 @@ export function Library({
   } = defaults;
   const {
     note,
+    drawRevision,
     current,
     entries,
     busy: writing,
@@ -75,13 +81,15 @@ export function Library({
   const editor = useRef<HTMLTextAreaElement>(null);
   const [reader] = useState(() => new FileReader());
   const fileInput = useRef<HTMLInputElement>(null);
-  const [validAmount, setValidAmount] = useState(true);
+  const [invalidRevision, setInvalidRevision] = useState<number | null>(null);
+  const validAmount = invalidRevision !== drawRevision;
   const analysis = useAnalysis(onStart);
   const { cancel } = analysis;
   useEffect(
     () =>
       usePreferences.subscribe((next, previous) => {
         if (
+          next.mode !== previous.mode ||
           next.clozeType !== previous.clozeType ||
           next.amount !== previous.amount ||
           next.rules !== previous.rules ||
@@ -138,12 +146,19 @@ export function Library({
     workspace.edit(source);
     requestAnimationFrame(() => editor.current?.focus());
   }
+  function drawInput(document: PracticeSessionDocument) {
+    return {
+      document,
+      settings: practiceSettings(usePreferences.getState()),
+      recency: practiceRecency(
+        workspace.practice.history.getState().records,
+        document.id,
+      ),
+    };
+  }
   function testRules() {
     void analysis.run(
-      () => ({
-        document: createDocument("preview", note),
-        settings: practiceSettings(defaults),
-      }),
+      () => drawInput(current ?? createDocument("preview", note)),
       true,
     );
   }
@@ -151,11 +166,7 @@ export function Library({
   function start() {
     void analysis.run(async () => {
       const document = await workspace.save(t);
-      if (document)
-        return {
-          document,
-          settings: practiceSettings(defaults),
-        };
+      if (document) return drawInput(document);
     });
   }
 
@@ -265,20 +276,39 @@ export function Library({
             }}
           />
         )}
+        <div className="flex flex-wrap gap-2 justify-between items-center px-5 py-2 border-t border-line bg-background text-sm font-semibold">
+          {note.trim() ? t.localDraw : t.globalDraw}
+          {note.trim() && (
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={busy}
+              onClick={() => {
+                cancel();
+                workspace.applyDefaults();
+              }}
+            >
+              {t.applyDefaults}
+            </Button>
+          )}
+        </div>
         <ClozeOptions t={t} />
         <AmountOptions
+          key={"amount-" + drawRevision}
           t={t}
           onValidity={(valid) => {
             if (
               analysis.status !== "idle" ||
               analysis.issue ||
+              analysis.summary ||
               analysis.results.length
             )
               cancel();
-            setValidAmount(valid);
+            setInvalidRevision(valid ? null : drawRevision);
           }}
         />
         <RuleEditor
+          key={"rules-" + drawRevision}
           t={t}
           rules={rules}
           onChange={setRules}
@@ -363,6 +393,18 @@ export function Library({
               </a>
             )}
             <Button
+              variant="outline"
+              onClick={testRules}
+              disabled={
+                busy ||
+                !note.trim() ||
+                !validAmount ||
+                analysis.status === "analyzing"
+              }
+            >
+              {t.previewCount}
+            </Button>
+            <Button
               disabled={
                 !validAmount ||
                 !note.trim() ||
@@ -380,6 +422,7 @@ export function Library({
         {!current && note.trim() && (
           <p className="px-6 pb-4 text-sm text-muted">{t.unsaved}</p>
         )}
+        <DrawPreview t={t} analysis={analysis} />
         <AnalysisStatus
           clozeType={clozeType}
           analysis={analysis}
@@ -389,7 +432,9 @@ export function Library({
       </section>
       {/* Keep the action buttons still while a rule field commits on blur. */}
       <p className="mt-4 min-h-5 text-center text-sm text-primary">
-        {preferences === "saved" ? t.savedPreferences : null}
+        {preferences === "saved" && (current || !note.trim())
+          ? t.savedPreferences
+          : null}
       </p>
       <p className="mt-5 flex items-center justify-center gap-2 text-sm text-muted">
         <LockKeyhole size={15} aria-hidden />

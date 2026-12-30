@@ -16,7 +16,19 @@ export function selectItems(
   seed: number,
   extracting: boolean,
   context: ReturnType<typeof wordContext>,
+  recency?: ReadonlyMap<string, number>,
 ) {
+  const order = (pool: PracticeItem[]) => {
+    const shuffled = Array.from(
+      drawIndices(pool.length, pool.length, seed),
+      (index) => pool[index]!,
+    );
+    if (recency?.size) {
+      const last = (item: PracticeItem) => recency.get(item.key) ?? -1;
+      shuffled.sort((a, b) => last(a) - last(b));
+    }
+    return shuffled;
+  };
   const manual = candidates.filter((item) =>
     item.occurrences.some((o) => o.delimiters),
   );
@@ -44,7 +56,7 @@ export function selectItems(
   const chosen = drawAutomatic(
     extracted,
     Math.min(available, extracted.length),
-    seed,
+    order,
   );
   const custom = extracting
     ? resolveExtractions([...manual, ...chosen])
@@ -70,7 +82,7 @@ export function selectItems(
     const extra = drawAutomatic(
       alternatives.filter((item) => eligible.has(item.key)),
       target - custom.length,
-      seed,
+      order,
     );
     custom.push(...resolveExtractions(extra));
   }
@@ -88,7 +100,7 @@ export function selectItems(
   const drawn = drawAutomatic(
     pool,
     Math.max(0, target - custom.length),
-    seed,
+    order,
     amount.kind === "all"
       ? undefined
       : (item) => {
@@ -114,29 +126,23 @@ type Shortfall = "context" | "available" | "overlap" | null;
 function drawAutomatic(
   candidates: PracticeItem[],
   count: number,
-  seed: number,
+  order: (pool: PracticeItem[]) => PracticeItem[],
   acceptWord?: (item: PracticeItem) => boolean,
   ensureOne = false,
 ) {
   function draw(pool: PracticeItem[], requested: number) {
-    const selected = drawIndices(
-      pool.length,
-      Math.min(requested, pool.length),
-      seed,
-    );
-    return pool.filter((_, index) => selected.has(index));
+    return requested >= pool.length ? pool : order(pool).slice(0, requested);
   }
   function spaced(pool: PracticeItem[], requested: number, minimum: boolean) {
     if (!acceptWord || !requested) return draw(pool, requested);
-    const order = drawIndices(pool.length, pool.length, seed);
+    const ranked = order(pool);
     const selected: PracticeItem[] = [];
-    for (const index of order) {
-      const item = pool[index]!;
+    for (const item of ranked) {
       if (acceptWord(item)) selected.push(item);
       if (selected.length === requested) break;
     }
     // Positive draws remain usable in single-term notes without relaxing exclusions.
-    return minimum && !selected.length ? draw(pool, 1) : selected;
+    return minimum && !selected.length ? ranked.slice(0, 1) : selected;
   }
   if (!count) return [];
   const sentences = candidates.filter((i) => i.type === "sentence");

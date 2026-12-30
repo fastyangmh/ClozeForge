@@ -13,7 +13,7 @@ import type {
   PracticeHistory,
   CompletedSession,
 } from "../features/practice/session";
-import type { PracticeSession } from "../domain/cloze/practice";
+import type { DrawSettings, PracticeSession } from "../domain/cloze/practice";
 
 import {
   sessionId,
@@ -119,12 +119,20 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
     return this.db.restoredDraft.get("current");
   }
   async clearRestoredDraft(original: string) {
-    const { restoredDraft, replacements } = this.db;
-    await this.db.transaction("rw", restoredDraft, replacements, async () => {
-      await this.checkGeneration();
-      if ((await restoredDraft.get("current")) === original)
-        await restoredDraft.delete("current");
-    });
+    const { restoredDraft, replacements, preferences } = this.db;
+    await this.db.transaction(
+      "rw",
+      restoredDraft,
+      replacements,
+      preferences,
+      async () => {
+        await this.checkGeneration();
+        if ((await restoredDraft.get("current")) === original) {
+          await restoredDraft.delete("current");
+          await preferences.delete("draft");
+        }
+      },
+    );
   }
 
   readPractice() {
@@ -344,10 +352,10 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
     this.savedPlan = stored;
   }
 
-  async exportBackup(draft?: string) {
+  async exportBackup(draft?: string, draftDraw?: DrawSettings) {
     await this.checkGeneration();
     const { exportBackup } = await import("./backup");
-    return exportBackup(this.db, draft);
+    return exportBackup(this.db, draft, draftDraw);
   }
 
   async previewBackup(
@@ -368,14 +376,22 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
     };
   }
 
-  loadPreferences() {
-    return this.db.preferences.get("defaults");
+  loadPreferences(scope: "defaults" | "draft" = "defaults") {
+    return this.db.preferences.get(scope);
   }
-  async savePreferences(next: SavedPreferences, previous?: SavedPreferences) {
+  async savePreferences(
+    next: SavedPreferences,
+    previous?: SavedPreferences,
+    changes: ReadonlyMap<
+      string,
+      { before: DrawSettings; next: DrawSettings }
+    > = new Map(),
+  ) {
     const { preferences } = this.db;
     await this.db.transaction(
       "rw",
       preferences,
+      this.db.documents,
       this.db.replacements,
       async () => {
         await this.checkGeneration();
@@ -383,6 +399,14 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
         const merged =
           stored && previous ? mergeSettings(stored, previous, next) : next;
         await preferences.put(merged, "defaults");
+        for (const [id, change] of changes) {
+          const entry = await this.db.documents.get(id);
+          if (!entry) throw new Error("Missing Document");
+          const draw = entry.draw
+            ? mergeSettings(entry.draw, change.before, change.next)
+            : change.next;
+          await this.db.documents.update(id, { draw });
+        }
       },
     );
   }
@@ -410,7 +434,7 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
     return this.db.documents.orderBy("openedAt").reverse().toArray();
   }
 
-  async create({ name, source }: DocumentCopy) {
+  async create({ name, source }: DocumentCopy, draw?: DrawSettings) {
     const document = createDocument(newId(), source, newId());
     const { documents, versions } = this.db;
     await this.db.transaction(
@@ -422,6 +446,7 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
         await this.checkGeneration();
         const now = Date.now();
         await documents.add({
+          ...(draw && { draw }),
           id: document.id,
           versionId: document.version.id,
           name: name.trim(),
@@ -489,11 +514,7 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
 }
 
 // A different tab may have written other fields since this workspace loaded.
-function mergeSettings(
-  stored: SavedPreferences,
-  before: SavedPreferences,
-  next: SavedPreferences,
-) {
+function mergeSettings<T extends DrawSettings>(stored: T, before: T, next: T) {
   function changed<T extends object>(current: T, previous: T, values: T): T {
     const result = { ...current };
     for (const key in values)

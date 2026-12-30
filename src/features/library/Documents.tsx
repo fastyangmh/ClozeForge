@@ -63,7 +63,7 @@ function Row({
           <span className="block text-xs text-muted">
             {entry.sourceLength} {t.characters} ·{" "}
             {new Date(entry.openedAt).toLocaleString(
-              document.documentElement.lang,
+              document.documentElement.lang || undefined,
               { dateStyle: "short", timeStyle: "short" },
             )}
           </span>

@@ -205,7 +205,7 @@ export function RuleEditor({
             </fieldset>
           );
         })}
-        {stages && (
+        {stages && !analysis.summary && (
           <p className="mb-3 font-medium text-primary" aria-live="polite">
             {t.ruleStages(stages.before, stages.included, stages.retained)}
           </p>

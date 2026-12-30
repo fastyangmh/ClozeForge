@@ -492,3 +492,26 @@ test("a fixed target, shortfall reason and ignored item IDs survive transfer wit
   changed.plans[0].ignoredKeys.push(plan.items[0]!.key);
   await expect(second.previewBackup(JSON.stringify(changed))).rejects.toThrow();
 });
+
+test("a backup keeps pending draw edits with a pasted note without changing defaults for other documents", async () => {
+  const { createWorkspace } = await import("../app/workspace");
+  const workspace = createWorkspace(first);
+  await workspace.load();
+  workspace.edit("Draft");
+  usePreferences.getState().setAmount({ kind: "count", value: 17 });
+  await workspace.savePreferences();
+  await (await second.previewBackup(await workspace.exportBackup())).replace();
+  usePreferences.setState(usePreferences.getInitialState());
+  const restored = createWorkspace(second);
+  await restored.load();
+  expect(restored.state.getState().note).toBe("Draft");
+  expect(usePreferences.getState().amount).toEqual({
+    kind: "count",
+    value: 17,
+  });
+  restored.edit("");
+  expect(usePreferences.getState().amount).toEqual({
+    kind: "percent",
+    value: 20,
+  });
+});

@@ -42,12 +42,20 @@ export function useAnalysis(onStart: (plan: PracticeSession) => void) {
   const [stages, setStages] = useState<RuleStages | null>(null);
   const [issue, setIssue] = useState<RuleIssue | null>(null);
   const [results, setResults] = useState<RuleResult[]>([]);
+  const [summary, setSummary] = useState<{
+    seed: number;
+    selected: number;
+    positions: number;
+    target: number;
+    shortfall: PracticeSession["shortfall"];
+  } | null>(null);
   const [preview, setPreview] = useState(false);
   const active = useRef<AbortController | null>(null);
   const cancel = useCallback(() => {
     active.current?.abort();
     active.current = null;
     setIssue(null);
+    setSummary(null);
     setResults([]);
     setStages(null);
     setStatus("idle");
@@ -72,6 +80,7 @@ export function useAnalysis(onStart: (plan: PracticeSession) => void) {
     active.current = controller;
     setStatus("saving");
     let plan: PracticeSession | null;
+    const seed = !testOnly && summary ? summary.seed : practiceSeed();
     try {
       const input = await prepare();
       if (signal.aborted) return;
@@ -82,7 +91,7 @@ export function useAnalysis(onStart: (plan: PracticeSession) => void) {
       setStatus("analyzing");
       let counts: RuleResult[] = [];
       plan = await analyzeDocument(
-        { ...input, seed: practiceSeed() },
+        { ...input, seed },
         signal,
         (values, summary) => {
           setStages(summary);
@@ -109,8 +118,20 @@ export function useAnalysis(onStart: (plan: PracticeSession) => void) {
       if (active.current === controller) active.current = null;
     }
     if (signal.aborted || location.hash !== route) return;
+    if (testOnly || !plan)
+      setSummary({
+        seed,
+        selected: plan?.items.length ?? 0,
+        positions:
+          plan?.items.reduce(
+            (count, item) => count + item.occurrences.length,
+            0,
+          ) ?? 0,
+        target: plan?.target ?? 0,
+        shortfall: plan?.shortfall ?? null,
+      });
     setStatus(plan ? "idle" : "empty");
     if (plan && !testOnly) onStart(plan);
   }
-  return { status, cancel, run, results, stages, issue, preview };
+  return { status, cancel, run, results, stages, issue, preview, summary };
 }
