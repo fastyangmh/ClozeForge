@@ -28,7 +28,7 @@ import {
   type DocumentCopy,
   type ImportMatch,
 } from "../domain/document/library";
-import { Dexie, type Table } from "dexie";
+import { Dexie, liveQuery, type Table } from "dexie";
 import {
   createDocument,
   type DocumentVersion,
@@ -378,6 +378,13 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
     };
   }
 
+  watchIgnored(id: string, next: (keys: string[]) => void, error: () => void) {
+    const changes = liveQuery(() => this.readIgnored(id)).subscribe({
+      next,
+      error,
+    });
+    return () => changes.unsubscribe();
+  }
   async readIgnored(id: string) {
     const entry = await this.db.documents.get(id);
     if (!entry) throw new Error("Missing Document");

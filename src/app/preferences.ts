@@ -65,24 +65,20 @@ export const usePreferences = create<{
   setLanguage: (language) => set({ language }),
 }));
 
-export function drawValues({
-  mode,
-  clozeType,
-  amount,
-  rules,
-  parseMarks,
-  mixedTypes,
-  grading,
-  stopWords,
-  eligibility,
-}: DrawSettings) {
+// Send only generation settings to the worker, leaving UI actions and saved
+// trees behind. Older sessions may predate configurable amounts and rules.
+export function drawValues(settings: DrawSettings) {
+  const {
+    amount = defaultAmount,
+    rules = [],
+    grading,
+    stopWords,
+    eligibility,
+  } = settings;
   return {
-    mode,
-    clozeType,
+    ...selectionSettings(settings),
     amount,
     rules,
-    parseMarks,
-    mixedTypes,
     grading,
     stopWords,
     eligibility,
@@ -354,7 +350,7 @@ const messages = {
     ignoredItems: "Ignored items",
     noIgnored: "No ignored items",
     ignoreEffect:
-      "Ignoring an item skips this answer and question type in future draws for this document. Saved selections and history stay intact.",
+      "Ignoring an item skips this answer and Cloze Type in future draws for this document. Saved selections and history stay intact.",
     weaknessLevels: "Weakness levels",
     weaknessBasis:
       "Up to five answered first passes, oldest to newest. Retries do not affect priority.",
@@ -660,7 +656,7 @@ const messages = {
     ignoredItems: "已忽略項目",
     noIgnored: "沒有已忽略項目",
     ignoreEffect:
-      "忽略後，這份文件重新抽題時會略過同題型的相同答案。原題與練習歷程都會保留。",
+      "忽略後，這份文件重新抽題時會略過相同挖空類型與答案的項目。原題與練習歷程都會保留。",
     weaknessLevels: "弱點等級",
     weaknessBasis:
       "只計最近五次已作答的首次結果，由舊到新排列。重試不影響等級。",

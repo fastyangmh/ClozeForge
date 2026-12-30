@@ -22,7 +22,3 @@ export function parseItemKey(key: string, documentId?: string) {
   }
   throw new Error("Invalid Practice Item key");
 }
-
-export function itemType(key: string) {
-  return parseItemKey(key).type;
-}

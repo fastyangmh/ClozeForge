@@ -1,60 +1,15 @@
 import type { ItemIdentity } from "../domain/learning/weakness";
-import { practiceRecency, type HistoryEntry } from "../domain/learning/history";
-import type { Document } from "../domain/document/document";
-import { defaultAmount } from "../domain/cloze/amount";
 import type { RuleResult, RuleStages } from "../domain/cloze/rules";
-import { selectionSettings } from "../domain/cloze/selection";
 import { practiceSeed } from "../infrastructure/random";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
-import type {
-  PracticeSession,
-  PracticeSettings,
-} from "../domain/cloze/practice";
+import type { PracticeSession } from "../domain/cloze/practice";
 import {
   analyzeDocument,
   analyzeCandidates,
   RuleFailure,
 } from "../infrastructure/analysis";
 import type { PracticeInput } from "../infrastructure/analysis-task";
-
-// Send only generation settings to the worker, leaving UI actions and saved trees behind.
-export function practiceSettings(
-  settings: Required<Omit<PracticeSettings, "ignoredKeys">> &
-    Pick<PracticeSettings, "ignoredKeys">,
-) {
-  const {
-    amount = defaultAmount,
-    ignoredKeys = [],
-    rules = [],
-    eligibility,
-    stopWords,
-    grading,
-  } = settings;
-  return {
-    ...selectionSettings(settings),
-    amount,
-    ignoredKeys,
-    rules,
-    eligibility,
-    stopWords,
-    grading,
-  };
-}
-
-export function analysisInput(
-  document: Document,
-  settings: ReturnType<typeof practiceSettings>,
-  records: readonly HistoryEntry[],
-) {
-  return {
-    document,
-    settings,
-    ...(settings.mode === "random" && {
-      recency: practiceRecency(records, document.id),
-    }),
-  };
-}
 
 type RuleIssue = { kind: "syntax" | "timeout" | "execution"; index: number };
 type Status = "idle" | "saving" | "analyzing" | "empty" | "failed";
@@ -69,7 +24,7 @@ export function useAnalysis(
   const [results, setResults] = useState<RuleResult[]>([]);
   const [summary, setSummary] = useState<{
     seed: number;
-    ignoredDocument: string | null;
+    documentIdWithIgnoredItems: string | null;
     selected: number;
     positions: number;
     target: number;
@@ -116,7 +71,7 @@ export function useAnalysis(
     active.current = controller;
     setStatus("saving");
     let plan: PracticeSession | null;
-    let ignoredDocument: string | null = null;
+    let documentIdWithIgnoredItems: string | null = null;
     const seed = !testOnly && summary ? summary.seed : practiceSeed();
     try {
       const input = await prepare(signal);
@@ -141,7 +96,7 @@ export function useAnalysis(
         return;
       }
       if (input.settings.ignoredKeys?.length)
-        ignoredDocument = input.document.id;
+        documentIdWithIgnoredItems = input.document.id;
       let counts: RuleResult[] = [];
       plan = await analyzeDocument(
         { ...input, seed },
@@ -174,7 +129,7 @@ export function useAnalysis(
     if (testOnly || !plan)
       setSummary({
         seed,
-        ignoredDocument,
+        documentIdWithIgnoredItems,
         selected: plan?.items.length ?? 0,
         positions:
           plan?.items.reduce(

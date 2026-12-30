@@ -1,4 +1,4 @@
-import { analysisInput, practiceSettings } from "./useAnalysis";
+import { practiceRecency } from "../domain/learning/history";
 import { practiceSeed } from "../infrastructure/random";
 import { mergeSettings, type DrawChange } from "../domain/cloze/preferences";
 import { createDocument } from "../domain/document/document";
@@ -28,6 +28,7 @@ type Storage = LibraryStorage &
   PracticeStorage &
   Pick<
     LocalLibrary,
+    | "watchIgnored"
     | "readDraw"
     | "exportBackup"
     | "previewBackup"
@@ -206,18 +207,24 @@ export function createWorkspace(
   // come from a previous session. Replay and resume keep the saved plan.
   async function prepareDraw(document: Document, settings: DrawSettings) {
     const ignoredKeys = await storage.readIgnored(document.id);
-    return analysisInput(
+    const draw = drawValues(settings);
+    return {
       document,
-      { ...practiceSettings(settings), ignoredKeys },
-      practice.history.getState().records,
-    );
+      settings: { ...draw, ignoredKeys },
+      ...(draw.mode === "random" && {
+        recency: practiceRecency(
+          practice.history.getState().records,
+          document.id,
+        ),
+      }),
+    };
   }
 
   async function previewDraw(signal: AbortSignal) {
     function newNote() {
       return {
         document: createDocument("preview", note),
-        settings: practiceSettings(usePreferences.getState()),
+        settings: drawValues(usePreferences.getState()),
       };
     }
     const { current, note, entries } = state.getState();
@@ -335,6 +342,7 @@ export function createWorkspace(
         await storage.rename(id, name);
         return true as const;
       }),
+    watchIgnored: storage.watchIgnored.bind(storage),
     setIgnored: (id: string, key: string, ignored: boolean) =>
       run(() => storage.setIgnored(id, key, ignored)),
     favorite: (entry: DocumentSummary) =>

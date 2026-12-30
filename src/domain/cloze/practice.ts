@@ -141,13 +141,21 @@ export function listCandidates(
 ) {
   const { results, stages, candidates } = collectCandidates(
     document,
-    { ...options, amount: { kind: "all" } },
+    { ...options, ignoredKeys: [], amount: { kind: "all" } },
     progress,
   );
-  const { manual, remaining } = reserveMarks(candidates);
+  // Retain ignored rows for undo, but let other Cloze Types use their positions.
+  const ignored = new Set(options.ignoredKeys);
+  const { manual, remaining } = reserveMarks(
+    candidates.filter((item) => !ignored.has(item.key)),
+  );
+  const skipped = candidates.filter((item) => ignored.has(item.key));
   const items = results.some((r) => r.error)
     ? []
-    : [...manual, ...remaining].map(({ key, answer }) => ({ key, answer }));
+    : [...manual, ...remaining, ...skipped].map(({ key, answer }) => ({
+        key,
+        answer,
+      }));
   return { results, stages, items };
 }
 

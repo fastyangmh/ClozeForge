@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from "@testing-library/react";
+import {
+  cleanup,
+  render,
+  screen,
+  within,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test } from "vitest";
 import { App } from "../../app/App";
@@ -222,4 +228,57 @@ test("preview and start from the same pasted Document exclude an ignored repeate
   const article = await screen.findByRole("article");
   expect(within(article).getAllByRole("textbox")).toHaveLength(1);
   expect(article.textContent).toContain("Redis Redis");
+});
+
+test("the Ignored Items link from an empty Fresh draw shows the current list even if another tab changed it after load", async () => {
+  const storage = new LocalLibrary(new Database());
+  const doc = await storage.create({ name: "Cache", source: "Redis Redis" });
+  const plan = startPractice(doc, 1)!;
+  const first = beginPractice(plan);
+  first.reveal(first.items[0]!);
+  await storage.writePractice({ kind: "complete", report: first.finish()! });
+  const workspace = createWorkspace(storage);
+  await workspace.load();
+  const other = new LocalLibrary(new Database());
+  const key = plan.items[0]!.key;
+  await other.setIgnored(doc.id, key, true);
+  history.replaceState(null, "", "/#/report");
+  render(<App initialWorkspace={workspace} />);
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "Fresh draw" }));
+  await user.click(await screen.findByRole("link", { name: "Ignored items" }));
+  await user.click(
+    await screen.findByRole("button", { name: "Ignored items (1)" }),
+  );
+  expect(
+    await screen.findByRole("button", { name: /^Undo ignore Redis/ }),
+  ).toBeTruthy();
+  await other.setIgnored(doc.id, key, false);
+  expect(await screen.findByText("No ignored items")).toBeTruthy();
+});
+
+test("ignoring a Mixed manual mark makes its competing Word available to ignore without losing undo", async () => {
+  const storage = new LocalLibrary(new Database());
+  const doc = await storage.create(
+    { name: "Cache", source: "{{Redis}}." },
+    { ...drawValues(usePreferences.getInitialState()), clozeType: "mixed" },
+  );
+  const workspace = createWorkspace(storage);
+  await workspace.load();
+  history.replaceState(null, "", "/#/document/" + doc.id);
+  render(<App initialWorkspace={workspace} />);
+  const user = userEvent.setup();
+  const click = async (name: string) =>
+    user.click(await screen.findByRole("button", { name }));
+  await click("Include new items");
+  await click("Ignore Redis (Custom)");
+  expect(
+    await screen.findByRole("button", { name: "Ignore Redis (Word)" }),
+  ).toBeTruthy();
+  await click("Undo ignore Redis (Custom)");
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("button", { name: "Ignore Redis (Word)" }),
+    ).toBeNull(),
+  );
 });

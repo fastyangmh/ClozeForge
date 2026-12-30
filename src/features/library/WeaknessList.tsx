@@ -1,10 +1,10 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect, useEffectEvent } from "react";
 import { useAnalysis } from "../../app/useAnalysis";
 import type { Labels } from "../../app/preferences";
 import { Button } from "../../app/ui/Button";
 import type { Workspace } from "../../app/workspace";
 import { useStore } from "zustand";
-import { itemType, parseItemKey } from "../../domain/cloze/identity";
+import { parseItemKey } from "../../domain/cloze/identity";
 import type { DrawSettings } from "../../domain/cloze/practice";
 import type { HistoryEntry } from "../../domain/learning/history";
 import {
@@ -26,12 +26,12 @@ function Evidence({
 }: {
   item: Weakness;
   t: Labels;
-  ignored: boolean;
+  ignored: boolean | null;
   busy: boolean;
   toggle: () => void;
 }) {
   const action = ignored ? t.undoIgnore : t.ignoreItem;
-  const type = itemType(item.key);
+  const { type } = parseItemKey(item.key);
   const typeLabel = type === "custom" ? t.customType : t[type];
   const outcomes = {
     recalled: t.recalledLabel,
@@ -57,15 +57,17 @@ function Evidence({
         <p className="font-medium">{t.reasons[item.reason]}</p>
         <div className="flex flex-wrap items-center gap-2">
           {ignored && <span className="font-semibold">{t.ignoredItem}</span>}
-          <Button
-            size="sm"
-            variant="outline"
-            aria-label={action + " " + item.answer + " (" + typeLabel + ")"}
-            aria-disabled={busy}
-            onClick={toggle}
-          >
-            {action}
-          </Button>
+          {ignored !== null && (
+            <Button
+              size="sm"
+              variant="outline"
+              aria-label={action + " " + item.answer + " (" + typeLabel + ")"}
+              aria-disabled={busy}
+              onClick={toggle}
+            >
+              {action}
+            </Button>
+          )}
         </div>
       </div>
       {item.recent.length > 0 && (
@@ -111,9 +113,11 @@ type Props = {
   t: Labels;
 };
 export function WeaknessList({ id, workspace, records, t }: Props) {
-  const keys = useStore(
-    workspace.state,
-    (s) => s.entries.find((entry) => entry.id === id)?.ignoredKeys,
+  const [keys, setKeys] = useState<string[] | null>();
+  const [subscription, retrySubscription] = useState(0);
+  useEffect(
+    () => workspace.watchIgnored(id, setKeys, () => setKeys(null)),
+    [workspace, id, subscription],
   );
   const busy = useStore(workspace.state, (s) => s.busy);
   const ignored = useMemo(() => new Set(keys), [keys]);
@@ -140,12 +144,16 @@ export function WeaknessList({ id, workspace, records, t }: Props) {
     void analysis.run(async () => {
       const current = settings ?? (await workspace.documentSettings(id));
       setSettings(current);
-      return {
-        document: await workspace.readDocument(id),
-        settings: current,
-      };
+      return workspace.prepareDraw(await workspace.readDocument(id), current);
     });
   }
+  const refreshMixed = useEffectEvent(() => {
+    if (!ignoredOnly && candidates && settings?.clozeType === "mixed")
+      includeNew();
+  });
+  useEffect(() => {
+    refreshMixed();
+  }, [keys, ignoredOnly]);
   return (
     <section
       aria-labelledby="weakness-levels"
@@ -166,7 +174,7 @@ export function WeaknessList({ id, workspace, records, t }: Props) {
               setIgnoredOnly(!ignoredOnly);
             }}
           >
-            {t.ignoredItems} ({ignored.size})
+            {t.ignoredItems} ({keys ? ignored.size : "…"})
           </Button>
           {!ignoredOnly && (
             <Button
@@ -189,6 +197,14 @@ export function WeaknessList({ id, workspace, records, t }: Props) {
           )}
         </div>
       </div>
+      {keys === null && (
+        <div role="alert">
+          {t.storageError}{" "}
+          <Button size="sm" onClick={() => retrySubscription((n) => n + 1)}>
+            {t.retryStorage}
+          </Button>
+        </div>
+      )}
       <p className="text-sm text-muted">{t.ignoreEffect}</p>
       <p className="text-sm text-muted">
         {t.weaknessBasis} {t.weaknessRank}
@@ -213,7 +229,9 @@ export function WeaknessList({ id, workspace, records, t }: Props) {
         clozeType={settings?.clozeType ?? "word"}
         retry={includeNew}
       />
-      {ranked.length === 0 ? (
+      {ignoredOnly && !keys ? (
+        <p aria-busy />
+      ) : ranked.length === 0 ? (
         <p className="text-muted">{ignoredOnly ? t.noIgnored : t.noHistory}</p>
       ) : (
         <ol className="divide-y divide-line border-t border-line">
@@ -222,10 +240,10 @@ export function WeaknessList({ id, workspace, records, t }: Props) {
               key={item.key}
               item={item}
               t={t}
-              ignored={ignored.has(item.key)}
-              busy={busy}
+              ignored={keys ? ignored.has(item.key) : null}
+              busy={busy || !keys}
               toggle={() => {
-                if (!busy)
+                if (!busy && keys)
                   void workspace.setIgnored(
                     id,
                     item.key,

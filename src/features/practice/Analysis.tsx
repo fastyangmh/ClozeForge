@@ -3,7 +3,7 @@ import { useState } from "react";
 import { RuleEditor } from "./RuleEditor";
 import type { RegexRule } from "../../domain/cloze/rules";
 import { Shuffle } from "lucide-react";
-import { useAnalysis, practiceSettings } from "../../app/useAnalysis";
+import { useAnalysis } from "../../app/useAnalysis";
 import type { Labels } from "../../app/preferences";
 import { Button } from "../../app/ui/Button";
 import type { PracticeSession } from "../../domain/cloze/practice";
@@ -29,10 +29,10 @@ export function AnalysisStatus({
               custom: t.noMarks,
               mixed: t.noMixed,
             }[clozeType]}{" "}
-        {analysis.summary?.ignoredDocument && (
+        {analysis.summary?.documentIdWithIgnoredItems && (
           <a
             className="text-primary underline"
-            href={"#/document/" + analysis.summary.ignoredDocument}
+            href={"#/document/" + analysis.summary.documentIdWithIgnoredItems}
           >
             {t.ignoredItems}
           </a>
@@ -86,12 +86,11 @@ export function FreshDraw({
 }) {
   const analysis = useAnalysis(onStart);
   const { version } = plan;
-  const settings = practiceSettings(plan);
   const [override, setOverride] = useState<readonly RegexRule[]>();
-  const rules = override ?? settings.rules;
+  const rules = override ?? plan.rules ?? [];
   function start() {
     void analysis.run(() =>
-      prepareDraw({ id: version.documentId, version }, { ...settings, rules }),
+      prepareDraw({ id: version.documentId, version }, { ...plan, rules }),
     );
   }
   return (
@@ -119,7 +118,7 @@ export function FreshDraw({
         />
       )}
       <AnalysisStatus
-        clozeType={settings.clozeType}
+        clozeType={plan.clozeType ?? "word"}
         analysis={analysis}
         t={t}
         retry={start}
