@@ -29,28 +29,19 @@ const markdown = unified()
   .use(remarkMath);
 
 export function parseDocument(version: DocumentVersion) {
-  return markdown.parse(version.source);
+  const tree = markdown.parse(version.source);
+  normalizeTables(tree);
+  return tree;
 }
 
-export function* prose(
-  node: Nodes,
-): Generator<{ nodeOffset: number; text: string }> {
-  switch (node.type) {
-    case "root":
-    case "paragraph":
-    case "strong":
-    case "emphasis":
-    case "list":
-    case "listItem":
-    case "blockquote":
-    case "table":
-    case "tableRow":
-    case "tableCell":
-      for (const child of node.children) yield* prose(child);
-      break;
-    case "text": {
-      const nodeOffset = node.position?.start.offset;
-      if (nodeOffset !== undefined) yield { nodeOffset, text: node.value };
+// remark retains ragged rows. GFM renders exactly as many cells as the header declares.
+function normalizeTables(node: Nodes) {
+  if (node.type === "table") {
+    const width = node.children[0]?.children.length ?? 0;
+    for (const row of node.children) {
+      row.children = row.children.slice(0, width);
+      while (row.children.length < width)
+        row.children.push({ type: "tableCell", children: [] });
     }
-  }
+  } else if ("children" in node) node.children.forEach(normalizeTables);
 }

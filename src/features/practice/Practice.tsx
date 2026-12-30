@@ -43,38 +43,46 @@ export function Practice({
       }}
     >
       <article className="space-y-5 p-6 leading-8 wrap-anywhere sm:p-10">
-        {renderMarkdown(plan.tree, (node) => {
-          if (node.position?.start.offset !== occurrence.nodeOffset)
-            return node.value;
-          return (
-            <>
-              {node.value.slice(0, occurrence.start)}
-              {solved ? (
-                <mark className="rounded bg-accent px-2 font-medium text-primary">
-                  {answer}
-                </mark>
-              ) : (
-                <input
-                  aria-label={t.answer}
-                  aria-invalid={result === "retry"}
-                  aria-describedby="feedback"
-                  defaultValue={progress.getState().draft}
-                  autoComplete="off"
-                  spellCheck={false}
-                  autoCapitalize="off"
-                  className="mx-1 scroll-mb-36 w-36 max-w-full rounded-md border border-primary bg-background px-2 py-1 font-normal aria-invalid:border-red-500"
-                  onChange={(event) => {
-                    progress.setState({
-                      draft: event.target.value,
-                      result: null,
-                    });
-                  }}
-                />
-              )}
-              {node.value.slice(occurrence.end)}
-            </>
-          );
-        })}
+        {renderMarkdown(
+          plan.tree,
+          (node) => {
+            const span = occurrence.spans.find(
+              (piece) => piece.nodeOffset === node.position?.start.offset,
+            );
+            if (!span) return node.value;
+            return (
+              <>
+                {node.value.slice(0, span.start)}
+                {solved ? (
+                  <mark className="rounded bg-accent px-2 font-medium text-primary">
+                    {node.value.slice(span.start, span.end)}
+                  </mark>
+                ) : (
+                  span === occurrence.spans[0] && (
+                    <input
+                      aria-label={t.answer}
+                      aria-invalid={result === "retry"}
+                      aria-describedby="feedback"
+                      defaultValue={progress.getState().draft}
+                      autoComplete="off"
+                      spellCheck={false}
+                      autoCapitalize="off"
+                      className="mx-1 scroll-mb-36 w-36 max-w-full rounded-md border border-primary bg-background px-2 py-1 font-normal aria-invalid:border-red-500"
+                      onChange={(event) => {
+                        progress.setState({
+                          draft: event.target.value,
+                          result: null,
+                        });
+                      }}
+                    />
+                  )
+                )}
+                {node.value.slice(span.end)}
+              </>
+            );
+          },
+          t.task,
+        )}
       </article>
       <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-4 rounded-b-2xl border-t border-line bg-panel p-5">
         <span id="feedback" role="status" className="font-medium">
