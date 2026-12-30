@@ -1,3 +1,5 @@
+import { RevisionAction } from "./RevisionAction";
+import type { ProposedRevision } from "../../domain/document/document";
 import { useEffect, useState, useMemo } from "react";
 import { useStore } from "zustand";
 import { Download, Pencil } from "lucide-react";
@@ -26,14 +28,16 @@ export function MarkdownEditor({ workspace, id, name, t }: Props) {
   }, [workspace, id]);
   if (editor === undefined) return <p aria-busy />;
   if (!editor) return <p role="alert">{t.storageError}</p>;
-  return <Source editor={editor} name={name} t={t} />;
+  return <Source workspace={workspace} editor={editor} name={name} t={t} />;
 }
 
 function Source({
+  workspace,
   editor,
   name,
   t,
 }: {
+  workspace: Workspace;
   editor: Editor;
   name: string;
   t: Labels;
@@ -57,6 +61,10 @@ function Source({
   }, [editor]);
   const fromInput = useMemo(() => lineEndings(base.source), [base.source]);
   const saving = status === "saving";
+  async function save(preview?: ProposedRevision) {
+    await editor.save(preview);
+    if (editor.state.getState().status === "saved") setEditing(false);
+  }
   function download(text: string) {
     if (window.confirm(t.markdownWarning)) downloadMarkdown(text, name);
   }
@@ -89,26 +97,45 @@ function Source({
           />
           <div className="border-t border-line p-4 space-y-3">
             <p className="text-sm text-muted">{t.draftHelp}</p>
+            {source !== base.source &&
+              status !== "failed" &&
+              status !== "saveFailed" && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => download(source)}
+                >
+                  {t.exportDraft}
+                </Button>
+              )}
             <div className="flex flex-wrap items-center gap-2">
               <span role="status" className="mr-auto text-sm text-primary">
                 {status === "draft"
                   ? t.draftSaved
-                  : status === "pending" || saving
-                    ? t.saving
-                    : status === "saved"
-                      ? t.savedNote
-                      : null}
+                  : status === "pending"
+                    ? t.pendingDraft
+                    : saving
+                      ? t.savingDocument
+                      : status === "saved"
+                        ? t.savedNote
+                        : null}
               </span>
-              <Button
-                disabled={saving}
-                onClick={async () => {
-                  await editor.save();
-                  if (editor.state.getState().status === "saved")
-                    setEditing(false);
-                }}
-              >
-                {t.saveChanges}
-              </Button>
+              {base.source === source ? (
+                <Button disabled={saving} onClick={() => save()}>
+                  {t.saveChanges}
+                </Button>
+              ) : (
+                <RevisionAction
+                  workspace={workspace}
+                  id={base.documentId}
+                  source={source}
+                  versionId={base.id}
+                  t={t}
+                  label={t.saveChanges}
+                  disabled={saving}
+                  confirm={save}
+                />
+              )}
             </div>
           </div>
         </>

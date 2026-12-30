@@ -62,7 +62,7 @@ export function startPractice(
   return analyzePractice(document, seed, settings, undefined, history).plan;
 }
 
-function collectCandidates(
+export function collectCandidates(
   document: Document,
   options: PracticeSettings,
   progress?: RuleProgress,

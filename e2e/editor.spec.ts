@@ -45,6 +45,7 @@ for (const locale of ["en", "zh-TW"])
       await page.reload();
       await expect(editor).toHaveValue("# Changed\n\nKafka");
       await checkDownload(source);
+      await press("Preview changes", "預覽變更");
       await press("Save changes", "儲存變更");
       await expect(page.locator("pre")).toHaveText("# Changed\n\nKafka");
       expect(page.url()).toBe(url);

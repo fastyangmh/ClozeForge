@@ -1,3 +1,8 @@
+import { analyzeRevision } from "../infrastructure/analysis";
+import {
+  matchesRevision,
+  type ProposedRevision,
+} from "../domain/document/document";
 import { createEditors } from "../features/library/editor";
 import { practiceRecency } from "../domain/learning/history";
 import { practiceSeed } from "../infrastructure/random";
@@ -228,18 +233,21 @@ export function createWorkspace(
   // A new draw uses current exclusions even when the other settings
   // come from a previous session. Replay and resume keep the saved plan.
   async function prepareDraw(
-    document: Document,
+    id: string,
     settings: DrawSettings & { weakOnly?: boolean },
   ) {
-    const ignoredKeys = await storage.readIgnored(document.id);
+    const [latest, ignoredKeys] = await Promise.all([
+      storage.readDocument(id),
+      storage.readIgnored(id),
+    ]);
     const draw = drawValues(settings);
     return {
-      document,
+      document: latest,
       settings: { ...draw, ignoredKeys, weakOnly: settings.weakOnly ?? false },
       ...(draw.mode === "weakness" && {
         records: practice.history
           .getState()
-          .records.filter((r) => r.documentId === document.id)
+          .records.filter((r) => r.documentId === id)
           .map(
             ({
               id,
@@ -260,10 +268,7 @@ export function createWorkspace(
           ),
       }),
       ...(draw.mode === "random" && {
-        recency: practiceRecency(
-          practice.history.getState().records,
-          document.id,
-        ),
+        recency: practiceRecency(practice.history.getState().records, id),
       }),
     };
   }
@@ -276,7 +281,7 @@ export function createWorkspace(
       };
     }
     const { current, note, entries } = state.getState();
-    if (current) return prepareDraw(current, usePreferences.getState());
+    if (current) return prepareDraw(current.id, usePreferences.getState());
     if (
       !entries.some(
         (entry) =>
@@ -287,9 +292,8 @@ export function createWorkspace(
     const match = await storage.match({ name: pastedName(note), source: note });
     signal.throwIfAborted();
     if (match.kind !== "exact") return newNote();
-    const doc = await storage.readDocument(match.id);
-    await pasteSettings(doc.id, signal);
-    return prepareDraw(doc, usePreferences.getState());
+    await pasteSettings(match.id, signal);
+    return prepareDraw(match.id, usePreferences.getState());
   }
   function inspectImport(file: DocumentCopy, signal: AbortSignal) {
     return run(async () => {
@@ -306,7 +310,45 @@ export function createWorkspace(
       });
     }, true);
   }
-  function confirmImport(target?: DocumentSummary) {
+  async function previewRevision(
+    id: string,
+    source: string,
+    signal: AbortSignal,
+    disabled: readonly number[] = [],
+  ): Promise<ProposedRevision> {
+    const [doc, settings] = await Promise.all([
+      storage.readDocument(id),
+      documentSettings(id),
+    ]);
+    signal.throwIfAborted();
+    const entry = state.getState().entries.find((entry) => entry.id === id);
+    if (!entry || doc.version.id !== entry.versionId)
+      throw new Error("Document changed");
+    const session = practice.current.getState();
+    const known = new Set(entry.ignoredKeys);
+    for (const row of practice.history.getState().records)
+      if (row.documentId === id)
+        for (const result of row.results) known.add(result.key);
+    if (session?.plan.version.documentId === id)
+      for (const item of session.plan.items) known.add(item.key);
+    const preview = await analyzeRevision(
+      {
+        document: doc,
+        settings: {
+          ...settings,
+          rules: settings.rules.map((rule, index) =>
+            disabled.includes(index) ? { ...rule, enabled: false } : rule,
+          ),
+        },
+        source,
+        archivedKeys: entry.archivedKeys ?? [],
+        knownKeys: [...known],
+      },
+      signal,
+    );
+    return { ...preview, versionId: doc.version.id, documentId: id, source };
+  }
+  function confirmImport(target?: DocumentSummary, preview?: ProposedRevision) {
     const proposal = state.getState().proposal;
     if (!proposal) return;
     const { file } = proposal;
@@ -314,11 +356,14 @@ export function createWorkspace(
       if (!target) return storage.create(file, defaults);
       await editors.ready(target.id);
       const { version } = await storage.readDocument(target.id);
-      if (version.id !== target.versionId)
+      if (
+        version.id !== target.versionId ||
+        !matchesRevision(preview, version, file.source)
+      )
         throw new Error("Document changed since preview");
       return storage.revise(version, undefined, file.source, {
-        name: file.name,
-        previousName: target.name,
+        rename: { name: file.name, previousName: target.name },
+        archivedKeys: preview?.archivedKeys,
       });
     }, true);
   }
@@ -422,8 +467,8 @@ export function createWorkspace(
     cancelImport,
     save,
     edit,
-    readDocument: (id: string) => storage.readDocument(id),
     previewDraw,
+    previewRevision,
     prepareDraw,
     documentSettings,
     practiceSeed,

@@ -10,6 +10,7 @@ export type DocumentSummary = {
   openedAt: number;
   sourceLength: number;
   excerpt: string;
+  archivedKeys?: string[] | undefined;
   ignoredKeys?: string[] | undefined;
   draw?: DrawSettings | undefined;
 };

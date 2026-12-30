@@ -27,8 +27,7 @@ test("an editor draft survives reopening and backup, and only an explicit change
   expect(await copy.readDraft(first.id)).toBeUndefined();
   expect(
     await copy.revise(next.version, undefined, "Kafka", {
-      name: "other.md",
-      previousName: "README.md",
+      rename: { name: "other.md", previousName: "README.md" },
     }),
   ).toEqual(next);
   expect(await copy.list()).toMatchObject([

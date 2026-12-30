@@ -1,4 +1,4 @@
-import { parseItemKey } from "../domain/cloze/identity";
+import { canonicalContent, parseItemKey } from "../domain/cloze/identity";
 import { legacyPercentage } from "../domain/cloze/amount";
 import { manualMarks } from "../domain/cloze/manual";
 import {
@@ -36,7 +36,7 @@ function byId<T extends { id: string }>(rows: T[]) {
   return map;
 }
 
-function checkIgnored(documentId: string, keys: readonly string[]) {
+function checkKeys(documentId: string, keys: readonly string[]) {
   const unique = new Set(keys);
   check(unique.size === keys.length);
   for (const key of keys) parseItemKey(key, documentId);
@@ -49,7 +49,7 @@ type Items = PracticeSession["items"];
 // so that a different segmenter never gets to redraw a saved selection.
 function checkSelection(plan: PracticeSession) {
   const { items, tree, eligibility, version } = plan;
-  const ignored = checkIgnored(version.documentId, plan.ignoredKeys);
+  const ignored = checkKeys(version.documentId, plan.ignoredKeys);
   const marks = new Map<string, string>();
   if (selectsTypeWithoutExtraction(plan, "custom"))
     for (const { answer, occurrence } of manualMarks(tree, eligibility)) {
@@ -58,16 +58,23 @@ function checkSelection(plan: PracticeSession) {
     }
   const locations = new Map<
     number,
-    ((span: TextSpan, answer: string) => TextSpan[] | undefined)[]
+    ((
+      span: TextSpan,
+      answer: string,
+      length: number,
+    ) => TextSpan[] | undefined)[]
   >();
   for (const run of eligibleRuns(tree, eligibility)) {
     for (const part of run.parts) {
       const parts = locations.get(part.nodeOffset) ?? [];
-      parts.push(({ start }, answer) => {
+      parts.push(({ start }, answer, length) => {
         if (start < part.start || start >= part.end) return;
         const index = part.runStart + start - part.start;
-        if (run.text.startsWith(answer, index))
-          return mapOccurrence(run, index, index + answer.length).spans;
+        if (
+          canonicalContent(run.text.slice(index, index + length)) ===
+          canonicalContent(answer)
+        )
+          return mapOccurrence(run, index, index + length).spans;
       });
       locations.set(part.nodeOffset, parts);
     }
@@ -79,13 +86,18 @@ function checkSelection(plan: PracticeSession) {
       !ignored.has(item.key) &&
         canProduceType(plan, item.type) &&
         !keys.has(item.key) &&
-        item.key === itemKey(version.documentId, item.type, item.answer),
+        (item.key === itemKey(version.documentId, item.type, item.answer) ||
+          item.key ===
+            JSON.stringify([version.documentId, item.type, item.answer])),
     );
     keys.add(item.key);
     for (const occurrence of item.occurrences) {
       if (item.type === "custom" && occurrence.delimiters) {
         const key = JSON.stringify(occurrence);
-        check(marks.get(key) === item.answer);
+        check(
+          canonicalContent(marks.get(key) ?? "") ===
+            canonicalContent(item.answer),
+        );
         marks.delete(key);
         // Marks are already verified against the same eligible prose used at generation.
         // Enabling inline code for automatic questions can change URL boundaries.
@@ -97,7 +109,11 @@ function checkSelection(plan: PracticeSession) {
       const first = occurrence.spans[0]!;
       check(
         locations.get(first.nodeOffset)?.some((find) => {
-          const expected = find(first, item.answer);
+          const expected = find(
+            first,
+            item.answer,
+            occurrence.spans.reduce((n, span) => n + span.end - span.start, 0),
+          );
           return (
             expected?.length === occurrence.spans.length &&
             expected.every(({ nodeOffset, start, end }, i) => {
@@ -217,7 +233,8 @@ export function restoreRecords(data: Backup) {
       version?.documentId === doc.id &&
         version.source.length === doc.sourceLength,
     );
-    checkIgnored(doc.id, doc.ignoredKeys ?? []);
+    checkKeys(doc.id, doc.ignoredKeys ?? []);
+    checkKeys(doc.id, doc.archivedKeys ?? []);
     if (!doc.name.trim()) doc.name = pastedName(version.source);
   }
   const edited = new Set<string>();

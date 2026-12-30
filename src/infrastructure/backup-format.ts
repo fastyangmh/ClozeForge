@@ -66,7 +66,7 @@ const preferences = z.strictObject({
   language: z.enum(["en", "zh-TW", "system"]),
   theme: z.enum(["light", "dark", "system"]),
 });
-const ignoredKeys = z.array(nonempty);
+const itemKeys = z.array(nonempty);
 const document = z.strictObject({
   id,
   versionId: id,
@@ -77,7 +77,8 @@ const document = z.strictObject({
   sourceLength: count,
   excerpt: text,
   draw: z.optional(draw),
-  ignoredKeys: z.optional(ignoredKeys),
+  archivedKeys: z.optional(itemKeys),
+  ignoredKeys: z.optional(itemKeys),
 });
 const version = z.strictObject({
   id,
@@ -110,7 +111,7 @@ const plan = z.discriminatedUnion("engineVersion", [
     ...selection,
     engineVersion: z.literal(1),
     percentage: z.literal(20),
-    ignoredKeys: z._default(ignoredKeys, []),
+    ignoredKeys: z._default(itemKeys, []),
     target: z.optional(target),
     shortfall: z._default(shortfall, null),
   }),
@@ -121,7 +122,7 @@ const plan = z.discriminatedUnion("engineVersion", [
     review: z.optional(z.strictObject({ only: flag, count: target })),
     percentage: percent,
     amount,
-    ignoredKeys,
+    ignoredKeys: itemKeys,
     target,
     shortfall,
   }),

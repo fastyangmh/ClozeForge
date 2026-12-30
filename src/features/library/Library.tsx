@@ -157,7 +157,7 @@ export function Library({
     void analysis.run(async () => {
       const document = await workspace.save(t);
       if (document)
-        return workspace.prepareDraw(document, usePreferences.getState());
+        return workspace.prepareDraw(document.id, usePreferences.getState());
     });
   }
 
@@ -292,82 +292,84 @@ export function Library({
             </Button>
           )}
         </div>
-        <ClozeOptions t={t} />
-        <AmountOptions
-          key={"amount-" + drawRevision}
-          t={t}
-          onValidity={(valid) => {
-            if (
-              analysis.status !== "idle" ||
-              analysis.issue ||
-              analysis.summary ||
-              analysis.results.length
-            )
-              cancel();
-            setInvalidRevision(valid ? null : drawRevision);
-          }}
-        />
-        <RuleEditor
-          ref={ruleEditor}
-          key={"rules-" + drawRevision}
-          t={t}
-          rules={rules}
-          onChange={setRules}
-          analysis={analysis}
-          onTest={preview}
-          disabled={busy || !note.trim() || !validAmount}
-          retry={retry}
-        />
-        <MarkdownSelection
-          value={eligibility}
-          t={t}
-          onChange={setEligibility}
-        />
-        {selectsTypeWithoutExtraction(defaults, "word") && (
+        <div hidden={!!proposal}>
+          <ClozeOptions t={t} />
+          <AmountOptions
+            key={"amount-" + drawRevision}
+            t={t}
+            onValidity={(valid) => {
+              if (
+                analysis.status !== "idle" ||
+                analysis.issue ||
+                analysis.summary ||
+                analysis.results.length
+              )
+                cancel();
+              setInvalidRevision(valid ? null : drawRevision);
+            }}
+          />
+          <RuleEditor
+            ref={ruleEditor}
+            key={"rules-" + drawRevision}
+            t={t}
+            rules={rules}
+            onChange={setRules}
+            analysis={analysis}
+            onTest={preview}
+            disabled={busy || !note.trim() || !validAmount}
+            retry={retry}
+          />
+          <MarkdownSelection
+            value={eligibility}
+            t={t}
+            onChange={setEligibility}
+          />
+          {selectsTypeWithoutExtraction(defaults, "word") && (
+            <details className="border-t border-line px-5 text-sm">
+              <summary className="cursor-pointer py-3 font-medium text-primary">
+                {t.filters}
+              </summary>
+              <div className="grid pb-5 sm:grid-cols-2">
+                <FilterOptions
+                  keys={["english", "chinese"]}
+                  value={stopWords}
+                  t={t}
+                  onChange={setStopWords}
+                />
+              </div>
+            </details>
+          )}
           <details className="border-t border-line px-5 text-sm">
             <summary className="cursor-pointer py-3 font-medium text-primary">
-              {t.filters}
+              {t.matching}
             </summary>
-            <div className="grid pb-5 sm:grid-cols-2">
-              <FilterOptions
-                keys={["english", "chinese"]}
-                value={stopWords}
-                t={t}
-                onChange={setStopWords}
-              />
-            </div>
-          </details>
-        )}
-        <details className="border-t border-line px-5 text-sm">
-          <summary className="cursor-pointer py-3 font-medium text-primary">
-            {t.matching}
-          </summary>
-          <FilterOptions
-            keys={["strict"]}
-            value={grading}
-            onChange={setGrading}
-            t={t}
-          />
-          {grading.strict && <p className="text-muted">{t.exact}</p>}
-          <fieldset
-            disabled={grading.strict}
-            className="mt-4 grid pb-5 disabled:text-muted sm:grid-cols-2"
-          >
-            <legend className="mb-1 font-medium">{t.normalized}</legend>
             <FilterOptions
-              keys={[
-                "ignoreCase",
-                "trim",
-                "collapseWhitespace",
-                "foldWidth",
-                "terminalPunctuation",
-              ]}
+              keys={["strict"]}
               value={grading}
               onChange={setGrading}
               t={t}
             />
-          </fieldset>
-        </details>
+            {grading.strict && <p className="text-muted">{t.exact}</p>}
+            <fieldset
+              disabled={grading.strict}
+              className="mt-4 grid pb-5 disabled:text-muted sm:grid-cols-2"
+            >
+              <legend className="mb-1 font-medium">{t.normalized}</legend>
+              <FilterOptions
+                keys={[
+                  "ignoreCase",
+                  "trim",
+                  "collapseWhitespace",
+                  "foldWidth",
+                  "terminalPunctuation",
+                ]}
+                value={grading}
+                onChange={setGrading}
+                t={t}
+              />
+            </fieldset>
+          </details>
+        </div>
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line p-4 sm:px-6">
           <span className="text-xs text-muted">
             {note.length} {t.characters}

@@ -1,3 +1,7 @@
+import {
+  matchesRevision,
+  type ProposedRevision,
+} from "../../domain/document/document";
 import { createStore } from "zustand";
 import type { Document, DocumentVersion } from "../../domain/document/document";
 import type { LocalLibrary } from "../../infrastructure/database";
@@ -58,14 +62,21 @@ function editor(
     return done;
   }
 
-  async function save() {
+  let confirmed: ProposedRevision | undefined;
+  async function save(preview?: ProposedRevision) {
     const { source, status, base } = state.getState();
     if (status === "saving") return;
+    if (source !== base.source && !matchesRevision(preview, base, source))
+      throw new Error("Preview the latest changes before saving");
+    confirmed = preview;
     const pending = flush();
     state.setState({ status: "saving" });
     await pending;
     try {
-      const doc = await storage.revise(base, token, source);
+      const doc = await storage.revise(base, token, source, {
+        archivedKeys: preview?.archivedKeys,
+      });
+      confirmed = undefined;
       token = undefined;
       state.setState({ base: doc.version, status: "saved" });
       saved(doc);
@@ -73,7 +84,7 @@ function editor(
       state.setState({ status: "saveFailed" });
     }
   }
-  return { state, change, flush, save };
+  return { state, change, flush, save, retry: () => save(confirmed) };
 }
 
 export type Editor = ReturnType<typeof editor>;

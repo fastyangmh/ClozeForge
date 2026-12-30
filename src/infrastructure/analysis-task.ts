@@ -1,3 +1,8 @@
+import {
+  RevisionRuleError,
+  compareRevision,
+  type RevisionInput,
+} from "../domain/cloze/revision";
 import type { RuleProgress, RuleResult } from "../domain/cloze/rules";
 import { parseBackup } from "./backup-format";
 import { restoreRecords } from "./backup-records";
@@ -17,9 +22,22 @@ export type PracticeInput = DrawHistory & {
 export type AnalysisRequest =
   | { kind: "practice"; input: PracticeInput }
   | { kind: "candidates"; input: Omit<PracticeInput, "seed"> }
+  | { kind: "revision"; input: RevisionInput }
   | { kind: "backup"; text: string | ArrayBuffer };
 
 export function compute(job: AnalysisRequest, progress?: RuleProgress) {
+  if (job.kind === "revision") {
+    try {
+      return {
+        kind: "revision" as const,
+        preview: compareRevision(job.input, progress),
+      };
+    } catch (error) {
+      if (error instanceof RevisionRuleError)
+        return { kind: "invalidRule" as const, index: error.index };
+      throw error;
+    }
+  }
   if (job.kind === "backup")
     return {
       kind: "backup" as const,

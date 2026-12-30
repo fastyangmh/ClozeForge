@@ -1,3 +1,4 @@
+import { canonicalKey } from "../../domain/cloze/identity";
 import { useRef } from "react";
 import { Review } from "./Review";
 import type { Workspace } from "../../app/workspace";
@@ -133,7 +134,8 @@ export function Report({
                       : t.assistedLabel}
                   </span>
                   <span>
-                    {t.forgettingCount} {forgetting.get(item.key) ?? 0}
+                    {t.forgettingCount}{" "}
+                    {forgetting.get(canonicalKey(item.key)) ?? 0}
                   </span>
                 </span>
               </li>

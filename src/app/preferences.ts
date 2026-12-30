@@ -166,6 +166,21 @@ const messages = {
     updateWarning:
       "The selected document will use the incoming name and content. Save pending edits there first.",
     sameContent: "Same content",
+    previewChanges: "Preview changes",
+    revisionPreview: "Revision preview",
+    changes: {
+      retained: "Retained",
+      added: "Added",
+      removed: "Removed",
+      uncertain: "Uncertain",
+    },
+    changeHelp:
+      "Exact matches keep their history, including returning items. Removed items are archived. Similar spellings marked uncertain start fresh.",
+    previewOnly: "Disabling a rule here only affects this preview.",
+    omittedRules: "Disabled for this preview",
+    revisionError:
+      "Could not preview changes. Check document rules or reload after exporting your draft.",
+    archived: "Archived",
     editMarkdown: "Edit Markdown",
     exportMarkdown: "Export Markdown",
     exportDraft: "Export draft",
@@ -173,6 +188,8 @@ const messages = {
     saveChanges: "Save changes",
     revision: "Revision",
     draftSaved: "Draft saved locally",
+    savingDocument: "Saving document…",
+    pendingDraft: "Draft pending",
     draftHelp:
       "Practice and Markdown export use the saved revision until you save changes.",
     markdownWarning:
@@ -530,6 +547,20 @@ const messages = {
     duplicateWarning: "已有其他名稱的文件使用相同內容。",
     updateWarning: "所選文件將改用匯入的檔名與內容。請先儲存該文件的編輯草稿。",
     sameContent: "相同內容",
+    previewChanges: "預覽變更",
+    revisionPreview: "版本變更預覽",
+    changes: {
+      retained: "保留",
+      added: "新增",
+      removed: "移除",
+      uncertain: "不確定",
+    },
+    changeHelp:
+      "完全相符的項目會保留歷程，包含重新出現的項目。移除的項目會封存。拼寫相近且標為不確定的項目將重新累積歷程。",
+    previewOnly: "停用規則只會影響這次預覽。",
+    omittedRules: "本次預覽已停用的規則",
+    revisionError: "無法預覽變更。請檢查文件規則，或先匯出草稿再重新載入。",
+    archived: "已封存",
     editMarkdown: "編輯 Markdown",
     exportMarkdown: "匯出 Markdown",
     exportDraft: "匯出草稿",
@@ -537,6 +568,8 @@ const messages = {
     saveChanges: "儲存變更",
     revision: "版本",
     draftSaved: "草稿已儲存於本機",
+    savingDocument: "正在儲存文件…",
+    pendingDraft: "草稿待儲存",
     draftHelp: "儲存變更前，練習與 Markdown 匯出都會使用上次儲存的版本。",
     markdownWarning: "下載檔案將包含明文筆記，請妥善保管。確定要繼續嗎？",
     editFailed:

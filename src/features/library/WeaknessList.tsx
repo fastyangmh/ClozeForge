@@ -20,12 +20,14 @@ import { percent } from "../practice/Rates";
 function Evidence({
   item,
   t,
+  archived,
   ignored,
   busy,
   toggle,
 }: {
   item: Weakness;
   t: Labels;
+  archived: boolean;
   ignored: boolean | null;
   busy: boolean;
   toggle: () => void;
@@ -56,6 +58,7 @@ function Evidence({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="font-medium">{t.reasons[item.reason]}</p>
         <div className="flex flex-wrap items-center gap-2">
+          {archived && <span className="font-semibold">{t.archived}</span>}
           {ignored && <span className="font-semibold">{t.ignoredItem}</span>}
           {ignored !== null && (
             <Button
@@ -113,6 +116,11 @@ type Props = {
   t: Labels;
 };
 export function WeaknessList({ id, workspace, records, t }: Props) {
+  const archivedKeys = useStore(
+    workspace.state,
+    (s) => s.entries.find((entry) => entry.id === id)?.archivedKeys,
+  );
+  const archived = useMemo(() => new Set(archivedKeys), [archivedKeys]);
   const [keys, setKeys] = useState<string[] | null>();
   const [subscription, retrySubscription] = useState(0);
   useEffect(
@@ -144,7 +152,7 @@ export function WeaknessList({ id, workspace, records, t }: Props) {
     void analysis.run(async () => {
       const current = settings ?? (await workspace.documentSettings(id));
       setSettings(current);
-      return workspace.prepareDraw(await workspace.readDocument(id), current);
+      return workspace.prepareDraw(id, current);
     });
   }
   const refreshMixed = useEffectEvent(() => {
@@ -238,6 +246,7 @@ export function WeaknessList({ id, workspace, records, t }: Props) {
           {ranked.slice(0, limit).map((item) => (
             <Evidence
               key={item.key}
+              archived={archived.has(item.key)}
               item={item}
               t={t}
               ignored={keys ? ignored.has(item.key) : null}

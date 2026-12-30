@@ -33,7 +33,7 @@ export function Review({
       signal.throwIfAborted();
       setSettings(current);
       return {
-        document: await workspace.readDocument(id),
+        documentId: id,
         settings: { ...current, mode: "weakness", weakOnly: only },
       };
     },
