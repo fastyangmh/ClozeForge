@@ -103,6 +103,24 @@ const messages = {
     practice: "Practice",
     report: "Practice Report",
     settings: "Settings",
+    offline: {
+      install: "Install ClozeForge",
+      reload: "Reload this page normally to enable offline use.",
+      installFailed: "Installation failed. Try again from the browser menu.",
+      instructions:
+        "To install, use your browser’s Install or Add to Home Screen option if available. Reopen this address in the same browser and profile to access your library.",
+      update: "Update available. Back up your library below before updating.",
+      pause: "Pause or finish practice before updating.",
+      apply: "Apply update",
+      confirm: "Install this update and reload ClozeForge?",
+      failed: "Could not update. Check your connection and try again.",
+      tabs: "Close other ClozeForge tabs and try again.",
+      save: "Save your changes and resolve any import or storage errors before updating.",
+      ready: "Ready offline",
+      preparing: "Preparing for offline use…",
+      unavailable:
+        "Online only. Offline use requires HTTPS or localhost, a production build and browser storage access.",
+    },
     localData: {
       title: "Local storage",
       origin: "Notes and progress stay in this browser profile at",
@@ -565,6 +583,24 @@ const messages = {
     practice: "練習",
     report: "練習報告",
     settings: "設定",
+    offline: {
+      install: "安裝 ClozeForge",
+      reload: "請以一般方式重新載入頁面，啟用離線功能。",
+      installFailed: "安裝失敗。請從瀏覽器選單重試。",
+      instructions:
+        "若瀏覽器支援，可選擇「安裝」或「加入主畫面」。請以相同瀏覽器和使用者設定檔重開此網址，存取原有文件庫。",
+      update: "有新版本。建議先在下方備份文件庫，再套用更新。",
+      pause: "請先暫停或結束練習再更新。",
+      apply: "套用更新",
+      confirm: "安裝更新並重新載入 ClozeForge？",
+      failed: "更新失敗。請檢查連線後重試。",
+      tabs: "請關閉其他 ClozeForge 分頁後重試。",
+      save: "請先儲存變更，並處理尚未完成的匯入或儲存錯誤。",
+      ready: "可離線使用",
+      preparing: "正在準備離線資源…",
+      unavailable:
+        "目前僅能連線使用。離線功能需要 HTTPS 或 localhost、正式建置版本及瀏覽器儲存權限。",
+    },
     localData: {
       title: "本機儲存空間",
       origin: "筆記與練習進度保存在這個瀏覽器設定檔，對應的網址為",

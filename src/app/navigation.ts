@@ -7,6 +7,7 @@ export const routes = [
   "report",
   "settings",
 ] as const;
+export type Route = (typeof routes)[number];
 
 function listenForRouteChange(update: () => void) {
   window.addEventListener("hashchange", update);
