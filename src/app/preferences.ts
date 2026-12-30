@@ -1,3 +1,4 @@
+import type { RegexRule } from "../domain/cloze/rules";
 import {
   selectionSettings,
   type ClozeSelection,
@@ -17,6 +18,8 @@ type Language = "system" | "en" | "zh-TW";
 type Theme = "system" | "dark" | "light";
 
 export const usePreferences = create<{
+  rules: readonly RegexRule[];
+  setRules: (rules: readonly RegexRule[]) => void;
   clozeType: ClozeSelection;
   parseMarks: boolean;
   setParseMarks: (value: boolean) => void;
@@ -34,6 +37,8 @@ export const usePreferences = create<{
   setTheme: (theme: Theme) => void;
   setLanguage: (language: Language) => void;
 }>((set) => ({
+  rules: [],
+  setRules: (rules) => set({ rules }),
   ...selectionSettings({}),
   setParseMarks: (parseMarks) => set({ parseMarks }),
   setMixedTypes: (mixedTypes) => set({ mixedTypes }),
@@ -52,6 +57,7 @@ export const usePreferences = create<{
 
 export function preferenceValues({
   clozeType,
+  rules,
   parseMarks,
   mixedTypes,
   grading,
@@ -62,6 +68,7 @@ export function preferenceValues({
 }: ReturnType<typeof usePreferences.getState>) {
   return {
     clozeType,
+    rules,
     parseMarks,
     mixedTypes,
     grading,
@@ -163,6 +170,34 @@ const messages = {
     clozeType: "Cloze type",
     word: "Word",
     sentence: "Sentence",
+    regexRules: "Regex rules",
+    rule: "Rule",
+    enableRule: "Enable rule",
+    removeRule: "Remove rule",
+    disableRule: "Disable rule",
+    editRule: "Edit rule",
+    enabled: "Enabled",
+    disabled: "Disabled",
+    ruleType: "Rule type",
+    include: "Include",
+    exclude: "Exclude",
+    extract: "Extract",
+    pattern: "Pattern",
+    flags: "Flags",
+    addRule: "Add rule",
+    testRules: "Test rules",
+    regexHelp:
+      "Enter JavaScript patterns without slashes. Extract adds full matches as Custom candidates. Empty matches are skipped. Any Include can qualify an item. With no Includes, all qualify. Excludes always win.",
+    ruleTimeout: (n: number) =>
+      "Rule " + n + " timed out. Edit or disable it, or retry.",
+    badRule: (n: number) => "Check rule " + n + " before continuing.",
+    invalidPattern: "Invalid pattern or flags.",
+    spansMatched: (n: number) =>
+      n === 1 ? "1 matching span" : n + " matching spans",
+    itemsMatched: (n: number) =>
+      n === 1 ? "1 matching item" : n + " matching items",
+    noRuleMatches:
+      "No eligible items. Check rule counts and Markdown selection.",
     custom: "Custom only",
     mixed: "Mixed",
     automatic: "Automatic questions",
@@ -378,6 +413,30 @@ const messages = {
     clozeType: "挖空類型",
     word: "單詞",
     sentence: "句子",
+    regexRules: "正規表示式規則",
+    rule: "規則",
+    enableRule: "啟用規則",
+    removeRule: "移除規則",
+    disableRule: "停用規則",
+    editRule: "編輯規則",
+    enabled: "啟用",
+    disabled: "已停用",
+    ruleType: "規則類型",
+    include: "包含",
+    exclude: "排除",
+    extract: "擷取",
+    pattern: "表示式",
+    flags: "旗標",
+    addRule: "新增規則",
+    testRules: "測試規則",
+    regexHelp:
+      "輸入 JavaScript 正規表示式，省略兩端的斜線。擷取會將完整匹配內容加入自訂候選，略過空匹配。符合任一包含規則即可，未設包含規則時全部納入。排除規則優先。",
+    ruleTimeout: (n: number) => "規則 " + n + " 執行逾時。請編輯、停用或重試。",
+    badRule: (n: number) => "請先檢查規則 " + n + "。",
+    invalidPattern: "表示式或旗標有誤。",
+    spansMatched: (n: number) => n + " 個匹配位置",
+    itemsMatched: (n: number) => n + " 個匹配項目",
+    noRuleMatches: "找不到可練習的項目。請檢查規則匹配數和 Markdown 挖空範圍。",
     custom: "僅自訂",
     mixed: "混合",
     automatic: "自動出題類型",

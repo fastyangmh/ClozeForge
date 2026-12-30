@@ -1,4 +1,5 @@
-import { reservedBy, type Occurrence } from "./spans";
+import { applyRules, type RegexRule, type RuleProgress } from "./rules";
+import { resolveExtractions, reservedBy, type Occurrence } from "./spans";
 import { manualMarks } from "./manual";
 import { sentenceCandidates } from "./sentences";
 import { defaultGrading, type Grading } from "../learning/grade";
@@ -30,6 +31,7 @@ type PracticeItem = {
 };
 
 export type PracticeSettings = {
+  rules?: readonly RegexRule[];
   clozeType?: ClozeSelection;
   parseMarks?: boolean;
   mixedTypes?: MixedTypes;
@@ -49,12 +51,22 @@ export function itemKey(
 export function startPractice(
   document: Document,
   seed: number,
+  settings: PracticeSettings = {},
+) {
+  return analyzePractice(document, seed, settings).plan;
+}
+
+export function analyzePractice(
+  document: Document,
+  seed: number,
   {
+    rules = [],
     eligibility = defaultEligibility,
     stopWords = defaultStopWords,
     grading = defaultGrading,
     ...options
   }: PracticeSettings = {},
+  progress?: RuleProgress,
 ) {
   const { version } = document;
   const tree = parseDocument(version);
@@ -76,46 +88,75 @@ export function startPractice(
   if (includesType(settings, "custom"))
     for (const mark of manualMarks(tree, eligibility))
       add("custom", mark.answer, mark.occurrence);
-  const manual = [...groups.values()];
-  groups.clear();
-  const reserved = reservedBy(manual);
+  const runs = eligibleRuns(tree, eligibility);
   const automatic = (["word", "sentence"] as const).filter((type) =>
     includesType(settings, type),
   );
-  if (automatic.length)
-    for (const run of eligibleRuns(tree, eligibility)) {
-      for (const type of automatic) {
-        const candidates =
-          type === "sentence"
-            ? sentenceCandidates(run.text)
-            : wordCandidates(run.text, stopWords);
-        for (const { segment, index } of candidates) {
-          const occurrence = mapOccurrence(run, index, index + segment.length);
-          if (!reserved(occurrence)) add(type, segment, occurrence);
-        }
-      }
+  for (const run of runs)
+    for (const type of automatic) {
+      const matches =
+        type === "sentence"
+          ? sentenceCandidates(run.text)
+          : wordCandidates(run.text, stopWords);
+      for (const { segment, index } of matches)
+        add(type, segment, mapOccurrence(run, index, index + segment.length));
     }
-  const size = groups.size + manual.length;
-  if (!size) return null;
+  const { results, candidates } = applyRules(
+    rules,
+    runs,
+    groups,
+    (answer, occurrence) => add("custom", answer, occurrence),
+    progress,
+  );
+  if (results.some((result) => result.error)) return { results, plan: null };
+  const custom = candidates.filter((item) => item.type === "custom");
+  const resolved = rules.some((rule) => rule.enabled && rule.kind === "extract")
+    ? resolveExtractions(custom)
+    : custom;
+  const reserved = reservedBy(resolved);
+  const pool = candidates
+    .filter((item) => item.type !== "custom")
+    .map((item) =>
+      resolved.length
+        ? {
+            ...item,
+            occurrences: item.occurrences.filter(
+              (occurrence) => !reserved(occurrence),
+            ),
+          }
+        : item,
+    )
+    .filter((item) => item.occurrences.length);
+  const size = pool.length + resolved.length;
+  if (!size) return { results, plan: null };
   const percentage = 20;
   const count = Math.max(1, Math.round((size * percentage) / 100));
+  const manual = resolved.filter((item) =>
+    item.occurrences.some((o) => o.delimiters),
+  );
+  const extracted = resolved.filter(
+    (item) => !item.occurrences.some((o) => o.delimiters),
+  );
   const remaining = Math.max(0, count - manual.length);
   const items = [
     ...manual,
-    ...drawAutomatic([...groups.values()], remaining, seed),
+    ...drawAutomatic(extracted, Math.min(remaining, extracted.length), seed),
+    ...drawAutomatic(pool, Math.max(0, remaining - extracted.length), seed),
   ].sort(documentOrder);
-  return {
+  const plan = {
     version,
     seed,
     tree,
     percentage,
     ...settings,
+    rules: Object.freeze(rules.map((rule) => Object.freeze({ ...rule }))),
     grading: Object.freeze({ ...grading }),
     engineVersion: 1,
     items,
     eligibility: Object.freeze({ ...eligibility }),
     stopWords: Object.freeze({ ...stopWords }),
   };
+  return { results, plan };
 }
 
 function drawAutomatic(

@@ -89,3 +89,93 @@ test("a failed job can be retried, and canceling a Fresh draw leaves active answ
   await act(async () => DeferredWorker.jobs[2]!.deliver());
   expect(input).toHaveProperty("value", "Re");
 });
+test("test rules previews counts without saving, shows syntax problems and supports explicit recovery", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  const button = (name: string) => screen.getByRole("button", { name });
+  const editor = screen.getByRole("textbox");
+  await user.click(editor);
+  await user.paste("port 6379 and port 6379");
+  await user.click(screen.getByRole("radio", { name: "Custom only" }));
+  await user.click(screen.getByText("Regex rules"));
+  await user.click(button("Add rule"));
+  await user.selectOptions(
+    screen.getByRole("combobox", { name: "Rule type 1" }),
+    "extract",
+  );
+  await user.click(screen.getByRole("textbox", { name: "Pattern 1" }));
+  await user.paste("port (\\d+)");
+  await user.click(button("Add rule"));
+  await user.click(screen.getByRole("textbox", { name: "Pattern 2" }));
+  await user.paste("[");
+  await user.click(button("Test rules"));
+  expect(await screen.findByText("2 matching spans")).toBeTruthy();
+  expect(screen.getByText("Invalid pattern or flags.")).toBeTruthy();
+  expect(screen.queryByRole("article")).toBeNull();
+  expect(button("Save note")).toBeTruthy();
+  await user.click(button("Edit rule 2"));
+  expect(document.activeElement).toBe(
+    screen.getByRole("textbox", { name: "Pattern 2" }),
+  );
+  await user.click(button("Disable rule 2"));
+  expect(
+    screen.getByRole("checkbox", { name: "Enable rule 2" }),
+  ).toHaveProperty("checked", false);
+  await user.click(button("Test rules"));
+  expect(await screen.findByText("2 matching spans")).toBeTruthy();
+  expect(editor).toHaveProperty("value", "port 6379 and port 6379");
+  await user.click(button("Start practice"));
+  const fields = await screen.findAllByRole("textbox", { name: "Answer" });
+  expect(fields).toHaveLength(2);
+  await user.type(fields[0]!, "6379");
+  expect(screen.getAllByRole("textbox", { name: "Answer" })).toHaveLength(2);
+  expect(fields[1]).toHaveProperty("value", "6379");
+  await user.clear(fields[0]!);
+  await user.type(fields[0]!, "port 6379");
+  expect(screen.getByRole("article").textContent).toBe(
+    "port 6379 and port 6379",
+  );
+});
+
+test("a delayed rule on Fresh draw is recoverable without replacing an active draft", async () => {
+  vi.stubGlobal("Worker", DeferredWorker);
+  usePreferences.setState({
+    rules: [{ kind: "include", enabled: true, pattern: "Redis", flags: "u" }],
+  });
+  const user = userEvent.setup();
+  render(<App />);
+  const button = (name: string) => screen.getByRole("button", { name });
+  await user.type(
+    screen.getByRole("textbox", { name: "Markdown note" }),
+    "Redis",
+  );
+  await user.click(button("Start practice"));
+  await waitFor(() => expect(DeferredWorker.jobs).toHaveLength(1));
+  await act(async () => DeferredWorker.jobs[0]!.deliver());
+  const field = await screen.findByRole("textbox", { name: "Answer" });
+  await user.type(field, "Re");
+  await user.click(button("Fresh draw"));
+  await waitFor(() => expect(DeferredWorker.jobs).toHaveLength(2));
+  const job = DeferredWorker.jobs[1]!;
+  vi.useFakeTimers();
+  try {
+    await act(async () => {
+      job.onmessage?.({ data: { kind: "rule", index: 0 } });
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+  } finally {
+    vi.useRealTimers();
+  }
+  expect(job.terminate).toHaveBeenCalledOnce();
+  expect(screen.getByRole("alert").textContent).toContain("Rule 1 timed out");
+  expect(field).toHaveProperty("value", "Re");
+  await user.click(button("Edit rule 1"));
+  expect(document.activeElement).toBe(
+    screen.getByRole("textbox", { name: "Pattern 1" }),
+  );
+  await user.click(button("Retry analysis"));
+  await waitFor(() => expect(DeferredWorker.jobs).toHaveLength(3));
+  await user.click(button("Cancel analysis"));
+  await act(async () => job.deliver());
+  expect(field).toHaveProperty("value", "Re");
+});

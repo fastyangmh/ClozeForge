@@ -4,6 +4,7 @@ import { usePreferences, type Labels } from "../../app/preferences";
 export function ClozeOptions({ t }: { t: Labels }) {
   const {
     clozeType,
+    rules,
     setClozeType,
     mixedTypes,
     setMixedTypes,
@@ -69,7 +70,8 @@ export function ClozeOptions({ t }: { t: Labels }) {
               ? clozeType === "custom"
                 ? t.allMarks
                 : t.reserveMarks
-              : clozeType === "custom"
+              : clozeType === "custom" &&
+                  !rules.some((rule) => rule.enabled && rule.kind === "extract")
                 ? t.disabledMarks
                 : t.literalMarks}
           </p>

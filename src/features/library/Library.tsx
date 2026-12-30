@@ -1,3 +1,5 @@
+import { RuleEditor } from "../practice/RuleEditor";
+import { createDocument } from "../../domain/document/document";
 import { ClozeOptions } from "./ClozeOptions";
 import { includesType } from "../../domain/cloze/selection";
 import { useAnalysis, practiceSettings } from "../../app/useAnalysis";
@@ -47,6 +49,8 @@ export function Library({
     setEligibility,
     clozeType,
     parseMarks,
+    rules,
+    setRules,
     stopWords,
     setStopWords,
     grading,
@@ -74,6 +78,7 @@ export function Library({
       usePreferences.subscribe((next, previous) => {
         if (
           next.clozeType !== previous.clozeType ||
+          next.rules !== previous.rules ||
           next.parseMarks !== previous.parseMarks ||
           next.mixedTypes !== previous.mixedTypes ||
           next.grading !== previous.grading ||
@@ -127,6 +132,16 @@ export function Library({
     workspace.edit(source);
     requestAnimationFrame(() => editor.current?.focus());
   }
+  function testRules() {
+    void analysis.run(
+      () => ({
+        document: createDocument("preview", note),
+        settings: practiceSettings(defaults),
+      }),
+      true,
+    );
+  }
+  const retry = analysis.preview ? testRules : start;
   function start() {
     void analysis.run(async () => {
       const document = await workspace.save(t);
@@ -245,6 +260,15 @@ export function Library({
           />
         )}
         <ClozeOptions t={t} />
+        <RuleEditor
+          t={t}
+          rules={rules}
+          onChange={setRules}
+          analysis={analysis}
+          onTest={testRules}
+          disabled={busy || !note.trim()}
+          retry={retry}
+        />
         <MarkdownSelection
           value={eligibility}
           t={t}
@@ -325,7 +349,11 @@ export function Library({
                 !note.trim() ||
                 busy ||
                 analysis.status === "analyzing" ||
-                (clozeType === "custom" && !parseMarks)
+                (clozeType === "custom" &&
+                  !parseMarks &&
+                  !rules.some(
+                    (rule) => rule.enabled && rule.kind === "extract",
+                  ))
               }
               onClick={start}
             >
@@ -341,7 +369,7 @@ export function Library({
           clozeType={clozeType}
           analysis={analysis}
           t={t}
-          retry={start}
+          retry={retry}
         />
       </section>
       {preferences === "saved" && (

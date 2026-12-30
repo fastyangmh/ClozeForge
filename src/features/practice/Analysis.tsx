@@ -1,3 +1,6 @@
+import { useState } from "react";
+import { RuleEditor } from "./RuleEditor";
+import type { RegexRule } from "../../domain/cloze/rules";
 import { Shuffle } from "lucide-react";
 import { useAnalysis, practiceSettings } from "../../app/useAnalysis";
 import type { Labels } from "../../app/preferences";
@@ -17,14 +20,14 @@ export function AnalysisStatus({
   if (analysis.status === "empty")
     return (
       <p className="px-6 pb-4 font-medium" role="alert">
-        {
-          {
-            word: t.noWords,
-            sentence: t.noSentences,
-            custom: t.noMarks,
-            mixed: t.noMixed,
-          }[clozeType]
-        }
+        {analysis.results.some((r) => r.count !== null)
+          ? t.noRuleMatches
+          : {
+              word: t.noWords,
+              sentence: t.noSentences,
+              custom: t.noMarks,
+              mixed: t.noMixed,
+            }[clozeType]}
       </p>
     );
   if (analysis.status === "failed")
@@ -73,10 +76,12 @@ export function FreshDraw({
   const analysis = useAnalysis(onStart);
   const { version } = plan;
   const settings = practiceSettings(plan);
+  const [override, setOverride] = useState<readonly RegexRule[]>();
+  const rules = override ?? settings.rules;
   function start() {
     void analysis.run(() => ({
       document: { id: version.documentId, version },
-      settings,
+      settings: { ...settings, rules },
     }));
   }
   return (
@@ -90,6 +95,18 @@ export function FreshDraw({
         <Shuffle aria-hidden />
         {t.redraw}
       </Button>
+      {(analysis.issue || override) && (
+        <RuleEditor
+          t={t}
+          rules={rules}
+          onChange={(next) => {
+            analysis.cancel();
+            setOverride(next);
+          }}
+          analysis={analysis}
+          retry={start}
+        />
+      )}
       <AnalysisStatus
         clozeType={settings.clozeType}
         analysis={analysis}

@@ -1,4 +1,5 @@
-import { includesType, selectionSettings } from "../domain/cloze/selection";
+import type { RuleResult } from "../domain/cloze/rules";
+import { acceptsType, selectionSettings } from "../domain/cloze/selection";
 import { defaultGrading } from "../domain/learning/grade";
 import { defaultStopWords } from "../domain/cloze/words";
 import { defaultEligibility } from "../domain/document/eligibility";
@@ -10,16 +11,41 @@ import type {
   PracticeInput,
 } from "./analysis-task";
 
+export class RuleTimeout extends Error {
+  override name = "RuleTimeout";
+  constructor(readonly index: number) {
+    super("Regex timed out");
+  }
+}
+
+// Each job has a fresh worker. The parent owns the timer so even a blocked
+// JavaScript regex cannot delay its own cancellation.
 async function request(job: AnalysisRequest, signal: AbortSignal) {
   signal.throwIfAborted();
   const worker = new AnalysisWorker({ name: "ClozeForge analysis" });
+  let timer: ReturnType<typeof setTimeout> | undefined;
   let cancel: (() => void) | undefined;
   try {
     return await new Promise<AnalysisReply>((resolve, reject) => {
       cancel = () => reject(signal.reason);
       signal.addEventListener("abort", cancel, { once: true });
-      worker.onmessage = ({ data }: MessageEvent<AnalysisReply>) =>
-        resolve(data);
+      worker.onmessage = ({ data }: MessageEvent<AnalysisReply>) => {
+        clearTimeout(timer);
+        if (data?.kind !== "rule") {
+          resolve(data);
+          return;
+        }
+        const { index } = data;
+        if (index === null) return;
+        if (
+          job.kind !== "practice" ||
+          !job.input.settings.rules?.[index]?.enabled
+        ) {
+          reject(new Error("Unexpected rule progress"));
+          return;
+        }
+        timer = setTimeout(() => reject(new RuleTimeout(index)), 1500);
+      };
       worker.onerror = worker.onmessageerror = () =>
         reject(new Error("Analysis failed"));
       if (job.kind === "backup" && typeof job.text !== "string")
@@ -28,6 +54,8 @@ async function request(job: AnalysisRequest, signal: AbortSignal) {
     });
   } finally {
     if (cancel) signal.removeEventListener("abort", cancel);
+    clearTimeout(timer);
+    worker.onmessage = null;
     worker.terminate();
   }
 }
@@ -40,11 +68,26 @@ function sameSettings<T extends object>(expected: T, actual: T) {
 export async function analyzeDocument(
   input: PracticeInput,
   signal: AbortSignal,
+  report?: (results: RuleResult[]) => void,
 ) {
   const reply = await request({ kind: "practice", input }, signal);
   if (reply.kind !== "practice") throw new Error("Analysis failed");
   const { plan } = reply;
   signal.throwIfAborted();
+  const rules = input.settings.rules ?? [];
+  const { results } = reply;
+  if (
+    results.length !== rules.length ||
+    results.some((result, index) =>
+      rules[index]?.enabled
+        ? result.error
+          ? plan !== null
+          : !Number.isSafeInteger(result.count) || result.count! < 0
+        : result.count !== null,
+    )
+  )
+    throw new Error("Incomplete rule evaluation");
+  report?.(results);
   if (plan === null) return null;
   const { version } = input.document;
   if (
@@ -53,6 +96,8 @@ export async function analyzeDocument(
     plan.version.revision !== version.revision ||
     plan.version.source !== version.source ||
     !sameSettings(selectionSettings(input.settings), plan) ||
+    plan.rules.length !== rules.length ||
+    rules.some((rule, index) => !sameSettings(rule, plan.rules[index]!)) ||
     plan.seed !== input.seed ||
     !Number.isSafeInteger(plan.engineVersion) ||
     plan.engineVersion < 1 ||
@@ -71,7 +116,7 @@ export async function analyzeDocument(
     !plan.items.length ||
     plan.items.some(
       (item) =>
-        !includesType(plan, item.type) ||
+        !acceptsType(plan, item.type) ||
         !item.key ||
         !item.answer ||
         !item.occurrences.length ||
@@ -79,6 +124,8 @@ export async function analyzeDocument(
     )
   )
     throw new Error("Incomplete or stale Practice Session");
+  plan.rules.forEach((rule) => Object.freeze(rule));
+  Object.freeze(plan.rules);
   Object.freeze(plan.version);
   Object.freeze(plan.grading);
   Object.freeze(plan.stopWords);
