@@ -1,8 +1,5 @@
-import { practiceSeed } from "../../infrastructure/random";
-import {
-  redrawPractice,
-  type PracticeSession,
-} from "../../domain/cloze/practice";
+import { startFresh } from "./draw";
+import type { PracticeSession } from "../../domain/cloze/practice";
 import { RotateCcw, Shuffle, ChevronLeft, ChevronRight } from "lucide-react";
 import { InlineAnswer, move } from "./InlineAnswer";
 import { Fragment, useEffect, useLayoutEffect, useRef } from "react";
@@ -161,10 +158,6 @@ export function Practice({
         </a>
       </p>
     );
-  function redraw() {
-    const next = redrawPractice(plan, practiceSeed());
-    if (next) onStart(next);
-  }
   return (
     <div data-practice className="mt-6 rounded-2xl border border-line bg-panel">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3 text-sm font-medium text-muted">
@@ -177,7 +170,11 @@ export function Practice({
             <RotateCcw aria-hidden />
             {t.replay}
           </Button>
-          <Button variant="ghost" size="sm" onClick={redraw}>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => startFresh(plan, onStart)}
+          >
             <Shuffle aria-hidden />
             {t.redraw}
           </Button>

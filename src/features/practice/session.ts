@@ -1,5 +1,6 @@
 import {
   primaryResult,
+  updateForgettingCounts,
   settle,
   type Settlement,
 } from "../../domain/learning/report";
@@ -43,8 +44,23 @@ type Lifecycle =
   | { status: "inProgress"; since: number; durationMs: number }
   | { status: "completed"; report: CompletedSession }
   | { status: "discarded" };
+export type PracticeHistory = {
+  records: readonly Settlement[];
+  latest: CompletedSession | null;
+  forgetting: ReadonlyMap<string, number>;
+};
 export function createHistory() {
-  return createStore<readonly CompletedSession[]>(() => []);
+  return createStore<PracticeHistory>(() => ({
+    records: [],
+    latest: null,
+    forgetting: new Map(),
+  }));
+}
+function elapsed(
+  current: Extract<Lifecycle, { status: "inProgress" }>,
+  at: number,
+) {
+  return current.durationMs + Math.max(0, at - current.since);
 }
 
 export function beginPractice(
@@ -158,7 +174,7 @@ export function beginPractice(
     lifecycle.setState(
       {
         status: "paused",
-        durationMs: current.durationMs + Math.max(0, at - current.since),
+        durationMs: elapsed(current, at),
       },
       true,
     );
@@ -175,21 +191,26 @@ export function beginPractice(
     const current = lifecycle.getState();
     if (current.status !== "inProgress") return null;
     const at = now();
-    const duration = current.durationMs + Math.max(0, at - current.since);
-    const results = items.map((item) => {
+    const duration = elapsed(current, at);
+    const snapshots = items.map((item) => {
       const state = item.progress.getState();
-      return primaryResult(item, { ...state, ...endFocus(state, at) });
+      return { item, state, timing: endFocus(state, at) };
     });
-    const report = { plan, ...settle(results, duration, at) };
+    const results = snapshots.map(({ item, state, timing }) =>
+      primaryResult(item, { ...state, ...timing }),
+    );
+    const record = settle(results, duration, at);
+    const report = { plan, ...record };
     lifecycle.setState({ status: "completed", report }, true);
-    for (const item of items) {
-      item.progress.setState({
-        ...endFocus(item.progress.getState(), at),
-        draft: "",
-        composing: false,
-      });
+    for (const { item, state, timing } of snapshots) {
+      if (state.draft || state.composing || state.focusedAt !== null)
+        item.progress.setState({ ...timing, draft: "", composing: false });
     }
-    history.setState((records) => [...records, report], true);
+    history.setState(({ records, forgetting }) => ({
+      records: [...records, record],
+      latest: report,
+      forgetting: updateForgettingCounts(forgetting, record),
+    }));
     return report;
   }
   function discard() {

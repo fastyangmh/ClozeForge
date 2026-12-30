@@ -155,7 +155,7 @@ test("finishing early settles just the answered primary result once and leaves t
   const [first, second] = session.items;
   session.reveal(first!);
   session.check(second!, "secret draft");
-  expect(session.history.getState()).toHaveLength(0);
+  expect(session.history.getState().records).toHaveLength(0);
   at = 3050;
   const report = session.finish()!;
   expect(session.lifecycle.getState().status).toBe("completed");
@@ -172,7 +172,10 @@ test("finishing early settles just the answered primary result once and leaves t
   session.finish();
   session.discard();
   expect(session.lifecycle.getState().status).toBe("completed");
-  expect(session.history.getState()).toEqual([report]);
+  expect(session.history.getState().records).toHaveLength(1);
+  expect(session.history.getState().latest).toEqual(report);
+  expect(session.history.getState().records[0]).not.toHaveProperty("plan");
+  expect(session.history.getState().forgetting.get(first!.key)).toBe(1);
   expect(first!.progress.getState().outcome).toBe("forgotten");
   expect(second!.progress.getState().outcome).toBe("unanswered");
 });
@@ -190,13 +193,13 @@ test("Paused sessions keep progress but accrue no time or learning effects until
   session.requestHint(item, 600);
   expect(item.progress.getState().draft).toBe("Re");
   expect(item.progress.getState().hints.events).toHaveLength(0);
-  expect(session.history.getState()).toHaveLength(0);
+  expect(session.history.getState().records).toHaveLength(0);
   at = 8500;
   session.resume();
   session.focus(item);
   at = 9100;
   session.check(item, "Redis");
-  expect(session.history.getState()).toHaveLength(0);
+  expect(session.history.getState().records).toHaveLength(0);
   const report = session.finish()!;
   expect(report.durationMs).toBe(1000);
   expect(report.results[0]?.durationMs).toBe(1000);
@@ -212,7 +215,7 @@ test("discarding a paused session clears all progress and can never settle it", 
   session.resume();
   expect(session.finish()).toBeNull();
   expect(session.lifecycle.getState().status).toBe("discarded");
-  expect(session.history.getState()).toHaveLength(0);
+  expect(session.history.getState().records).toHaveLength(0);
   expect(item.progress.getState()).toMatchObject({
     draft: "",
     errors: 0,

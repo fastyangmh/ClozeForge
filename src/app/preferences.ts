@@ -101,6 +101,7 @@ const messages = {
       count +
       " · Level " +
       level,
+    assistedLabel: "Assisted recall",
     assisted: "Correct! Assisted recall.",
     answer: "Answer",
     replay: "Replay selection",
@@ -115,7 +116,7 @@ const messages = {
     resume: "Resume",
     discard: "Discard",
     confirmDiscard:
-      "Discard this session? All progress will be lost. Your note will stay in the Library.",
+      "Discard this session? All progress will be lost. Your current Library note will not change.",
     finish: "Finish practice",
     completed: "Practice completed",
     completion: "Completion",
@@ -203,6 +204,7 @@ const messages = {
     hintKey: "提示（Alt+H）",
     hintInfo: ({ count, level, length }: HintInfo) =>
       length + " 個字元 · 提示 " + count + " 次 · 第 " + level + " 級",
+    assistedLabel: "輔助回憶",
     assisted: "答對了！輔助回憶。",
     answer: "答案",
     replay: "重練原題",
@@ -216,7 +218,8 @@ const messages = {
     paused: "練習已暫停",
     resume: "繼續練習",
     discard: "捨棄",
-    confirmDiscard: "要捨棄這次練習嗎？本次進度會清除，筆記仍會留在文件庫。",
+    confirmDiscard:
+      "要捨棄這次練習嗎？本次進度會清除，不會更動文件庫目前的筆記。",
     finish: "結束練習",
     completed: "練習已完成",
     completion: "完成率",

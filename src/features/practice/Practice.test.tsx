@@ -470,16 +470,20 @@ test("leaving Practice while typing stops the item timer and retains the draft",
   expect(session.items[0]!.progress.getState().durationMs).toBe(500);
 });
 
+async function startWithDraft(user: ReturnType<typeof userEvent.setup>) {
+  render(<App />);
+  await user.type(screen.getByRole("textbox"), "Redis");
+  await user.click(screen.getByRole("button", { name: "Start practice" }));
+  await user.type(await screen.findByRole("textbox", { name: "Answer" }), "Re");
+}
+
 test("pausing keeps a draft and cancelling discard protects it before a confirmed discard clears it", async () => {
   const user = userEvent.setup();
   const confirm = vi
     .spyOn(window, "confirm")
     .mockReturnValueOnce(false)
     .mockReturnValueOnce(true);
-  render(<App />);
-  await user.type(screen.getByRole("textbox"), "Redis");
-  await user.click(screen.getByRole("button", { name: "Start practice" }));
-  await user.type(await screen.findByRole("textbox", { name: "Answer" }), "Re");
+  await startWithDraft(user);
   await user.click(screen.getByRole("button", { name: "Pause" }));
   expect(screen.queryByRole("textbox")).toBeNull();
   await user.click(screen.getByRole("button", { name: "Discard" }));
@@ -499,10 +503,7 @@ test("pausing keeps a draft and cancelling discard protects it before a confirme
 test("starting over asks before replacing an ongoing Practice Session", async () => {
   const user = userEvent.setup();
   const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
-  render(<App />);
-  await user.type(screen.getByRole("textbox"), "Redis");
-  await user.click(screen.getByRole("button", { name: "Start practice" }));
-  await user.type(await screen.findByRole("textbox", { name: "Answer" }), "Re");
+  await startWithDraft(user);
   await user.click(screen.getByRole("button", { name: "Replay selection" }));
   expect(confirm).toHaveBeenCalledOnce();
   expect(screen.getByRole("textbox")).toHaveProperty("value", "Re");
@@ -530,4 +531,26 @@ test("early finish reports Forgotten separately from Unanswered and excludes unf
   expect(
     screen.getByText("Independent recall").nextElementSibling?.textContent,
   ).toBe("0%");
+});
+
+test("discarding an old version leaves the current Library note unchanged", async () => {
+  const user = userEvent.setup();
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+  render(<App />);
+  await user.type(screen.getByRole("textbox"), "Redis");
+  await user.click(screen.getByRole("button", { name: "Start practice" }));
+  await screen.findByRole("article");
+  await user.click(screen.getByRole("button", { name: "Toggle navigation" }));
+  await user.click(screen.getByRole("link", { name: "Library" }));
+  const field = await screen.findByRole("textbox", { name: "Markdown note" });
+  await user.clear(field);
+  await user.type(field, "Kafka");
+  await user.click(screen.getByRole("link", { name: "Practice" }));
+  await user.click(await screen.findByRole("button", { name: "Discard" }));
+  expect(
+    await screen.findByRole("textbox", { name: "Markdown note" }),
+  ).toHaveProperty("value", "Kafka");
+  expect(confirm).toHaveBeenCalledWith(
+    expect.stringContaining("current Library note"),
+  );
 });

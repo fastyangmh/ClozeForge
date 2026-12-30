@@ -10,8 +10,12 @@ export type PrimaryResult = Pick<
   hints: HintHistory["events"];
 };
 
+function answeredResults(results: readonly PrimaryResult[]) {
+  return results.filter((item) => item.outcome !== "unanswered");
+}
+
 export function summarize(results: readonly PrimaryResult[]) {
-  const answeredItems = results.filter((item) => item.outcome !== "unanswered");
+  const answeredItems = answeredResults(results);
   const answered = answeredItems.length;
   const counts = {
     recalled: 0,
@@ -73,17 +77,19 @@ export function settle(
     results,
     durationMs,
     completedAt,
-    settled: results.filter((item) => item.outcome !== "unanswered"),
+    settled: answeredResults(results),
   };
 }
 export type Settlement = ReturnType<typeof settle>;
 
-export function forgettingCounts(history: readonly Settlement[]) {
-  const counts = new Map<string, number>();
-  for (const session of history)
-    for (const item of session.settled) {
-      if (item.outcome === "forgotten")
-        counts.set(item.key, (counts.get(item.key) ?? 0) + 1);
-    }
+export function updateForgettingCounts(
+  previous: ReadonlyMap<string, number>,
+  session: Settlement,
+) {
+  const counts = new Map(previous);
+  for (const item of session.settled) {
+    if (item.outcome === "forgotten")
+      counts.set(item.key, (counts.get(item.key) ?? 0) + 1);
+  }
   return counts;
 }

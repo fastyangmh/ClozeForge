@@ -1,13 +1,10 @@
 import { Shuffle, RotateCcw } from "lucide-react";
 import type { Labels } from "../../app/preferences";
 import { Button } from "../../app/ui/Button";
-import {
-  redrawPractice,
-  type PracticeSession,
-} from "../../domain/cloze/practice";
-import { forgettingCounts, summarize } from "../../domain/learning/report";
-import { practiceSeed } from "../../infrastructure/random";
-import type { CompletedSession } from "./session";
+import type { PracticeSession } from "../../domain/cloze/practice";
+import { summarize } from "../../domain/learning/report";
+import { startFresh } from "./draw";
+import type { PracticeHistory } from "./session";
 
 function percent(value: number | null) {
   return value === null ? "—" : value + "%";
@@ -24,14 +21,14 @@ export function Report({
   onStart,
 }: {
   t: Labels;
-  history: readonly CompletedSession[];
+  history: PracticeHistory;
   onStart: (plan: PracticeSession) => void;
 }) {
-  const report = history.at(-1);
+  const report = history.latest;
   if (!report) return <p>{t.emptyReport}</p>;
   const { plan, results, durationMs } = report;
   const { counts, rates, selected, answered, weak } = summarize(results);
-  const forgetting = forgettingCounts(history);
+  const { forgetting } = history;
   const metrics = [
     "recalled",
     "assisted",
@@ -40,10 +37,6 @@ export function Report({
     "firstAttempt",
     "hintUse",
   ] as const;
-  function redraw() {
-    const next = redrawPractice(plan, practiceSeed());
-    if (next) onStart(next);
-  }
   return (
     <div className="mt-6 space-y-6 tabular-nums">
       <section className="space-y-4 rounded-2xl border border-line bg-panel p-5 sm:p-7">
@@ -102,7 +95,7 @@ export function Report({
                   <span>
                     {item.outcome === "forgotten"
                       ? t.forgotten
-                      : t.rates.assisted}
+                      : t.assistedLabel}
                   </span>
                   <span>
                     {t.forgettingCount} {forgetting.get(item.key) ?? 0}
@@ -114,7 +107,7 @@ export function Report({
         )}
       </section>
       <div className="flex flex-wrap gap-2">
-        <Button onClick={redraw}>
+        <Button onClick={() => startFresh(plan, onStart)}>
           <Shuffle aria-hidden />
           {t.redraw}
         </Button>

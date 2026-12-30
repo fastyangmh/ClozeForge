@@ -72,3 +72,21 @@ for (const locale of ["en", "zh-TW"]) {
     },
   );
 }
+
+test("a Traditional Chinese report labels an Assisted answer separately from the rate", async ({
+  page,
+}) => {
+  const errors = watchForErrors(page);
+  await page.goto("/");
+  await page.getByRole("combobox", { name: "Language" }).selectOption("zh-TW");
+  await page.getByRole("textbox").fill("Redis");
+  await page.getByRole("button", { name: "開始練習" }).click();
+  await page.getByRole("textbox").press("Alt+h");
+  await page.getByRole("textbox").fill("Redis");
+  await page.getByRole("button", { name: "結束練習" }).click();
+  await expect(page.getByText("輔助回憶率", { exact: true })).toHaveCount(1);
+  await expect(
+    page.getByRole("listitem").getByText("輔助回憶", { exact: true }),
+  ).toBeVisible();
+  expect(errors).toEqual([]);
+});
