@@ -33,8 +33,12 @@ test("confirm the impact before trash, restore a Document with a paused Practice
   const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
   const view = render(<App initialWorkspace={workspace} />);
   const user = userEvent.setup();
-  const press = async (name: string) =>
-    user.click(await screen.findByRole("button", { name }));
+  const press = async (name: string) => {
+    // The list can refresh before the related practice history finishes loading.
+    const button = () => screen.getByRole("button", { name });
+    await waitFor(() => expect(button()).toHaveProperty("disabled", false));
+    await user.click(button());
+  };
   await press("Move to trash Cache");
   await screen.findByText("Trash (1)");
   expect(confirm.mock.calls[0]?.[0]).toMatch(
