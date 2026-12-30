@@ -1,4 +1,5 @@
-import { compileRule } from "../domain/cloze/rules";
+import { restoreFocus, clearSubmittedDrafts } from "./migrations";
+import { compileRule, type RuleProgress } from "../domain/cloze/rules";
 import { canonicalContent, parseItemKey } from "../domain/cloze/identity";
 import { legacyPercentage } from "../domain/cloze/amount";
 import { manualMarks } from "../domain/cloze/manual";
@@ -162,10 +163,7 @@ function checkRound(
 
 function checkProgress(items: Items, progress: PracticeProgress) {
   const focused = items[progress.focus];
-  // Earlier snapshots could retain the occurrence of a previously focused item.
-  const active = progress.items[progress.focus]?.progress;
-  if (active?.outcome === "selfAssessed")
-    progress.occurrence = active.revealedFrom;
+  restoreFocus(progress);
   check(
     focused?.occurrences[progress.occurrence] &&
       progress.items.length === items.length,
@@ -194,6 +192,7 @@ function restorePlan(
   { id, versionId, ...selection }: Backup["plans"][number],
   versions: Map<string, DocumentVersion>,
   trees: Map<string, PracticeSession["tree"]>,
+  report?: RuleProgress,
 ) {
   const version = versions.get(versionId);
   check(version);
@@ -210,11 +209,22 @@ function restorePlan(
   };
   if (plan.engineVersion === 1)
     check(
-      plan.amount.kind === "percent" && plan.percentage === 20 && !plan.review,
+      plan.amount.kind === "percent" &&
+        plan.percentage === 20 &&
+        plan.target === plan.items.length &&
+        plan.shortfall === null &&
+        !plan.ignoredKeys.length &&
+        plan.mode === "random" &&
+        !plan.review,
     );
   // Only compiled rules can have produced a plan. Do not run user expressions
   // or reject unfinished rules in editable settings.
-  for (const rule of plan.rules) if (rule.enabled) compileRule(rule);
+  for (const [index, rule] of plan.rules.entries()) {
+    if (!rule.enabled) continue;
+    report?.(index);
+    compileRule(rule);
+    report?.(null);
+  }
   check(plan.percentage === legacyPercentage(plan.amount));
   check(plan.amount.kind !== "count" || plan.target === plan.amount.value);
   check((plan.shortfall !== null) === plan.target > plan.items.length);
@@ -222,7 +232,7 @@ function restorePlan(
   return { id, plan };
 }
 
-export function restoreRecords(data: Backup) {
+export function restoreRecords(data: Backup, report?: RuleProgress) {
   check(data.draft || !data.draftDraw);
   const documents = byId(data.documents);
   const versions = byId(data.versions);
@@ -258,7 +268,7 @@ export function restoreRecords(data: Backup) {
   }
   const trees = new Map<string, PracticeSession["tree"]>();
   const plans = byId(
-    data.plans.map((row) => restorePlan(row, versions, trees)),
+    data.plans.map((row) => restorePlan(row, versions, trees, report)),
   );
   const history = byId(data.history);
   const remaining = new Map<string, Items>();
@@ -283,6 +293,7 @@ export function restoreRecords(data: Backup) {
         ...row,
         primary: prior ? fromEvents(prior) : null,
       };
+      if (data.formatVersion === 1) clearSubmittedDrafts(snapshot.items);
       checkProgress(remaining.get(row.id) ?? plan.items, snapshot);
       return snapshot;
     }),

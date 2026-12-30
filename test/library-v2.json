@@ -174,5 +174,39 @@
       ],
       "retries": []
     }
+  },
+  "earlier": {
+    "id": "earlier",
+    "updatedAt": 95,
+    "status": "paused",
+    "durationMs": 0,
+    "focus": 0,
+    "occurrence": 0,
+    "items": [
+      {
+        "key": "[\"sample\",\"word\",\"Node\"]",
+        "progress": {
+          "draft": "old guess",
+          "outcome": "unanswered",
+          "revealedAt": null,
+          "assessedAt": null,
+          "attempts": [{ "correct": false, "durationMs": 0, "at": 95 }],
+          "hints": {
+            "events": [],
+            "clue": "",
+            "length": 0,
+            "exhausted": false
+          },
+          "errors": 1,
+          "durationMs": 0,
+          "focusedAt": null,
+          "focusedMsAtLastAttempt": 0,
+          "incorrect": true,
+          "composing": false,
+          "revealedFrom": 0
+        }
+      }
+    ],
+    "primary": null
   }
 }

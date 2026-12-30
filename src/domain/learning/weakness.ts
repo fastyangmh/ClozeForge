@@ -1,7 +1,7 @@
 import { canonicalKey } from "../cloze/identity";
 import { seededOrder } from "../seededOrder";
 import type { RecordedEvents } from "./history";
-import { summarize, rate, type ItemResult } from "./report";
+import { primaryEvidence, summarize, rate, type ItemResult } from "./report";
 
 export const reviewAlgorithmVersion = 1;
 export type ItemIdentity = Pick<ItemResult, "key" | "answer">;
@@ -95,7 +95,7 @@ export function rankWeakness(
   for (const candidate of candidates) get(candidate);
   for (const record of records) {
     if (record.documentId !== documentId) continue;
-    for (const result of record.results) {
+    for (const result of primaryEvidence(record.results)) {
       const row = get(result);
       if (result.outcome === "unanswered") continue;
       row.answered++;

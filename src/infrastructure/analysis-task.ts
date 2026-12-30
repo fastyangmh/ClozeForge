@@ -47,6 +47,7 @@ export function compute(job: AnalysisRequest, progress?: RuleProgress) {
             ? job.text
             : new TextDecoder("utf-8", { fatal: true }).decode(job.text),
         ),
+        progress,
       ),
     };
   if (job.kind === "candidates")

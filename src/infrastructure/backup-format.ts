@@ -1,3 +1,4 @@
+import { sourceSummary } from "../domain/document/library";
 import { backupVersion } from "./versions";
 import { clozeEngineVersion } from "../domain/cloze/selection";
 import { reviewAlgorithmVersion } from "../domain/learning/weakness";
@@ -233,7 +234,9 @@ const file = z.discriminatedUnion("formatVersion", [
   z.strictObject({
     ...common,
     formatVersion: z.literal(1),
-    documents: z.array(z.strictObject(document)),
+    documents: z.array(
+      z.strictObject({ ...document, excerpt: z.optional(text) }),
+    ),
     editorDrafts: z._default(editorDrafts, []),
     draftDraw: z.optional(draw),
     preferences: z.strictObject({ ...legacySettings, ...appearance }),
@@ -269,7 +272,17 @@ const file = z.discriminatedUnion("formatVersion", [
     ),
   }),
 ]);
-export type Backup = z.infer<typeof file>;
-export function parseBackup(text: string): Backup {
-  return file.parse(JSON.parse(text));
+export function parseBackup(text: string) {
+  const data = file.parse(JSON.parse(text));
+  if (data.formatVersion !== 1) return data;
+  const sources = new Map(data.versions.map((v) => [v.id, v.source]));
+  return {
+    ...data,
+    documents: data.documents.map((doc) => ({
+      ...doc,
+      excerpt:
+        doc.excerpt ?? sourceSummary(sources.get(doc.versionId) ?? "").excerpt,
+    })),
+  };
 }
+export type Backup = ReturnType<typeof parseBackup>;

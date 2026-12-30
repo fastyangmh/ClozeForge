@@ -1,3 +1,5 @@
+import { sourceSummary } from "../domain/document/library";
+import type { PracticeProgress } from "../features/practice/session";
 import type { Database } from "./database";
 import {
   selectionSettings,
@@ -16,6 +18,17 @@ function completeSettings<T extends DrawSettings>(settings: T) {
   };
 }
 
+// Early snapshots could retain the occurrence of a previously focused item.
+export function restoreFocus(row: PracticeProgress) {
+  const focused = row.items[row.focus]?.progress;
+  if (focused?.outcome === "selfAssessed")
+    row.occurrence = focused.revealedFrom;
+}
+
+export function clearSubmittedDrafts(items: PracticeProgress["items"]) {
+  for (const { progress } of items) if (progress.incorrect) progress.draft = "";
+}
+
 // Run in the versionchange transaction. Keep the stored tree, item order,
 // keys and spans. A newer tokenizer must never redraw an earlier session.
 export async function upgradeLibrary(db: Database) {
@@ -23,6 +36,17 @@ export async function upgradeLibrary(db: Database) {
     Object.assign(row, completeSettings(row));
   });
   for (const table of [db.documents, db.trash]) {
+    // Early v1 summaries predate excerpts. Resolve their immutable version
+    // in the same transaction before they can be exported.
+    const missing = await table
+      .filter((entry) => entry.excerpt === undefined)
+      .toArray();
+    for (const entry of missing) {
+      const version = await db.versions.get(entry.versionId);
+      if (version?.documentId !== entry.id)
+        throw new Error("Missing Document Version");
+      await table.update(entry.id, sourceSummary(version.source));
+    }
     await table.toCollection().modify((entry) => {
       if (entry.draw) entry.draw = completeSettings(entry.draw);
     });
@@ -45,9 +69,8 @@ export async function upgradeLibrary(db: Database) {
     if (Boolean(primary) !== Boolean(row.primary))
       throw new Error("Inconsistent Retry Round");
     row.primary = primary ? fromEvents(primary) : null;
-    const focused = row.items[row.focus]?.progress;
-    if (focused?.outcome === "selfAssessed")
-      row.occurrence = focused.revealedFrom;
+    clearSubmittedDrafts(row.items);
+    restoreFocus(row);
   });
   await db.closedRounds.clear();
   await db.indexClosedRounds(records);

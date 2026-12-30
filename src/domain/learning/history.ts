@@ -1,6 +1,7 @@
 import { canonicalKey } from "../cloze/identity";
 import {
   updateForgettingCounts,
+  primaryEvidence,
   settle,
   summarize,
   type PracticeRecord,
@@ -37,10 +38,12 @@ export function summarizeDocument(
   documentId: string,
   records: readonly RecordedEvents[],
 ) {
-  const items = records.flatMap((record) => record.results);
+  const items = records.flatMap((record) => primaryEvidence(record.results));
   const { answered, selected, rates, counts } = summarize(items);
   const countsByKey = updateForgettingCounts(new Map(), items);
-  const answers = new Map(items.map(({ key, answer }) => [key, answer]));
+  const answers = new Map(
+    items.map(({ key, answer }) => [canonicalKey(key), answer]),
+  );
   const forgetting = Array.from(countsByKey, ([key, count]) => ({
     key,
     count,

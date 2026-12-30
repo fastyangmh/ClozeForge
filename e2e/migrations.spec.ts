@@ -32,10 +32,13 @@ test("upgrade an old profile, restore a pending Retry Round elsewhere and replay
             { unique: true },
           );
           versions.add(data.versions);
-          db.createObjectStore("plans", { keyPath: "id" }).add(data.plans);
+          const plans = db.createObjectStore("plans", { keyPath: "id" });
+          plans.add(data.plans);
+          plans.add({ ...data.plans, id: data.earlier.id });
           const progress = db.createObjectStore("progress", { keyPath: "id" });
           progress.createIndex("updatedAt", "updatedAt");
           progress.add(data.progress);
+          progress.add(data.earlier);
         };
         request.onsuccess = () => {
           request.result.close();
@@ -57,12 +60,32 @@ test("upgrade an old profile, restore a pending Retry Round elsewhere and replay
   expect(raw).not.toContain("old guess");
   expect(JSON.parse(raw)).toMatchObject({
     formatVersion: 2,
-    plans: [{ engineVersion: 1, items: fixture.plans.plan.items }],
+    plans: expect.arrayContaining([
+      expect.objectContaining({
+        engineVersion: 1,
+        items: fixture.plans.plan.items,
+      }),
+    ]),
+    progress: [
+      { id: "earlier", items: [{ progress: { draft: "", errors: 1 } }] },
+      { id: "session", items: [{ progress: { draft: "No" } }] },
+    ],
   });
   const copy = await browser.newPage({ viewport: page.viewportSize() });
   const secondErrors = watchForErrors(copy);
   try {
     await copy.goto(baseURL + "/#/settings");
+    const invalid = JSON.parse(raw);
+    invalid.plans[0].rules = [
+      { kind: "extract", pattern: "[", flags: "", enabled: true },
+    ];
+    await copy.getByLabel("JSON backup").setInputFiles({
+      name: "invalid.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(invalid)),
+    });
+    await expect(copy.getByRole("alert")).toContainText("Check rule 1");
+    await expect(copy.getByRole("table")).toHaveCount(0);
     await copy.getByLabel("JSON backup").setInputFiles(file);
     await expect(copy.getByText("Backup format v2")).toBeVisible();
     for (const name of ["Documents", "Completed", "Unfinished"])
@@ -70,7 +93,7 @@ test("upgrade an old profile, restore a pending Retry Round elsewhere and replay
         copy
           .getByRole("row", { name: new RegExp("^" + name) })
           .getByRole("cell"),
-      ).toHaveText(["0", "1"]);
+      ).toHaveText(["0", name === "Unfinished" ? "2" : "1"]);
     copy.once("dialog", (dialog) => dialog.accept());
     await copy.getByRole("button", { name: "Replace library" }).press("Enter");
     await expect(copy.getByRole("status")).toHaveText("Backup restored.");

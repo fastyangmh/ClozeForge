@@ -85,5 +85,52 @@ test("backup checks source spans across line endings and preserves legacy CRLF h
   )!;
   expect(review.items[0]?.answer).toBe("Producer\nsends");
   expect(history.forgetting.get(review.items[0]!.key)).toBe(1);
+  expect(history.statistics.get(doc.id)?.forgetting[0]?.answer).toBe(
+    original.answer,
+  );
   expect(history.latest?.plan.items[0]?.answer).toBe("Producer\r\nsends");
+});
+
+test("two old Sentence keys that differ only by newline keep separate replay spans and one primary forgetting per session", async () => {
+  const { rankWeakness } = await import("../domain/learning/weakness");
+  const library = new LocalLibrary(new Database());
+  const source = "Producer\r\nsends.\n\nProducer\nsends.";
+  const doc = await library.create({ name: "Book", source });
+  const current = startPractice(doc, 2, {
+    clozeType: "sentence",
+    amount: { kind: "all" },
+  })!;
+  const original = current.items[0]!;
+  const items = original.occurrences.map((occurrence, index) => {
+    const answer = index === 0 ? original.answer : "Producer\nsends";
+    return {
+      ...original,
+      key: JSON.stringify([doc.id, "sentence", answer]),
+      answer,
+      occurrences: [occurrence],
+    };
+  });
+  for (let i = 0; i < 2; i++) {
+    const session = beginPractice({ ...current, target: 2, items });
+    for (const item of session.items) session.reveal(item);
+    await library.writePractice({
+      kind: "complete",
+      report: session.finish()!,
+    });
+  }
+  const fresh = new LocalLibrary(new Database("fresh"));
+  await (await fresh.previewBackup(await library.exportBackup())).replace();
+  const history = await fresh.readHistory();
+  expect(history.latest?.plan.items).toEqual(items);
+  expect(history.latest?.results).toHaveLength(2);
+  expect(history.statistics.get(doc.id)?.forgetting).toEqual([
+    { key: original.key, count: 2, answer: original.answer },
+  ]);
+  expect(rankWeakness(doc.id, history.records, 7)).toMatchObject([
+    {
+      key: original.key,
+      forgettingCount: 2,
+      recent: ["forgotten", "forgotten"],
+    },
+  ]);
 });

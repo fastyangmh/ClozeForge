@@ -65,8 +65,9 @@ async function request(job: AnalysisRequest, signal: AbortSignal) {
         }
         running = index;
         if (
-          job.kind === "backup" ||
-          !job.input.settings.rules?.[index]?.enabled
+          !Number.isSafeInteger(index) ||
+          index < 0 ||
+          (job.kind !== "backup" && !job.input.settings.rules?.[index]?.enabled)
         ) {
           reject(new Error("Unexpected rule progress"));
           return;

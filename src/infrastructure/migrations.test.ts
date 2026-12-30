@@ -94,7 +94,7 @@ test("v2 upgrade keeps actual token boundaries, partial retry and exact replay t
     },
   });
   const exported = await library.exportBackup();
-  expect(exported).not.toContain("old guess");
+  expect(JSON.parse(exported).progress[0].items[0].progress.draft).toBe("No");
   const fresh = new LocalLibrary(new Database("fresh"));
   await (await fresh.previewBackup(exported)).replace();
   const saved = (await fresh.readPractice())!;
@@ -187,6 +187,17 @@ test("inconsistent metadata, impossible engine combinations or leaked submitted 
   const data = JSON.parse(raw);
   for (const mutate of [
     () => (data.documents[0].excerpt = "other"),
+    () =>
+      Object.assign(data.plans[0], {
+        engineVersion: 1,
+        target: 2,
+        shortfall: "context",
+      }),
+    () =>
+      Object.assign(data.plans[0], {
+        engineVersion: 1,
+        ignoredKeys: [itemKey(doc.id, "word", "other")],
+      }),
     () => (data.draftDraw = drawValues(usePreferences.getInitialState())),
     () =>
       (data.plans[0].rules = [
@@ -206,4 +217,96 @@ test("inconsistent metadata, impossible engine combinations or leaked submitted 
     await expect(library.previewBackup(JSON.stringify(data))).rejects.toThrow();
   }
   expect(await library.readDocument(doc.id)).toEqual(doc);
+});
+
+test("first schema notes without excerpts can be moved via new and legacy backups", async () => {
+  const original = new Dexie("first");
+  original.version(1).stores({
+    preferences: "",
+    documents: "id, name, openedAt, sourceLength",
+    versions: "id, documentId, &[documentId+revision]",
+  });
+  const doc = { ...fixture.documents, excerpt: undefined };
+  await original.table("documents").add(doc);
+  await original.table("versions").add(fixture.versions);
+  original.close();
+  const library = new LocalLibrary(new Database("first"));
+  expect(await library.list()).toEqual([fixture.documents]);
+  const fresh = new LocalLibrary(new Database("fresh"));
+  const data = JSON.parse(await library.exportBackup());
+  await (await fresh.previewBackup(JSON.stringify(data))).replace();
+  expect(await fresh.list()).toEqual([fixture.documents]);
+  data.documents = [doc];
+  const legacyData = {
+    ...data,
+    formatVersion: 1,
+    schemaVersion: undefined,
+    reviewAlgorithmVersion: undefined,
+    clozeEngineVersion: undefined,
+  };
+  await (await fresh.previewBackup(JSON.stringify(legacyData))).replace();
+  expect(await fresh.list()).toEqual([fixture.documents]);
+  await expect(fresh.previewBackup(JSON.stringify(data))).rejects.toThrow();
+});
+
+test("early schema 2 incorrect drafts lose submitted text but preserve attempts and another session's unfinished draft", async () => {
+  const { old } = await legacy("early");
+  await old.open();
+  const progress = fixture.earlier;
+  await old.table("plans").add({ ...fixture.plans, id: progress.id });
+  await old.table("progress").add(progress);
+  old.close();
+  const db = new Database(old.name);
+  const library = new LocalLibrary(db);
+  expect((await db.progress.get("earlier"))?.items[0]?.progress).toMatchObject({
+    incorrect: true,
+    draft: "",
+    errors: 1,
+  });
+  const result = await library.exportBackup();
+  expect(result).not.toContain("old guess");
+  const fresh = new Database("fresh");
+  await (await new LocalLibrary(fresh).previewBackup(result)).replace();
+  expect(
+    (await fresh.progress.get("earlier"))?.items[0]?.progress.attempts,
+  ).toHaveLength(1);
+  expect((await fresh.progress.get("session"))?.items[0]?.progress.draft).toBe(
+    "No",
+  );
+});
+
+test("an early backup with a submitted draft is sanitized before an upgraded re-export", async () => {
+  const { old } = await legacy("archive");
+  await old.open();
+  await old.table("plans").add({ ...fixture.plans, id: "earlier" });
+  await old.table("progress").add(fixture.earlier);
+  old.close();
+  const source = new LocalLibrary(new Database("archive"));
+  const data = JSON.parse(await source.exportBackup());
+  data.progress[0].items[0].progress.draft = "old guess";
+  const legacyData = {
+    ...data,
+    formatVersion: 1,
+    schemaVersion: undefined,
+    reviewAlgorithmVersion: undefined,
+    clozeEngineVersion: undefined,
+  };
+  const fresh = new LocalLibrary(new Database("fresh"));
+  await (await fresh.previewBackup(JSON.stringify(legacyData))).replace();
+  expect(await fresh.exportBackup()).not.toContain("old guess");
+});
+
+test("a paste edited after preview cannot be lost during replacement", async () => {
+  const { createWorkspace } = await import("../app/workspace");
+  const local = new LocalLibrary(new Database("local"));
+  const workspace = createWorkspace(local);
+  await workspace.load();
+  workspace.edit("First note");
+  const preview = await workspace.previewBackup(await local.exportBackup());
+  expect(preview.current.pasted).toBe(1);
+  workspace.edit("Changed note");
+  await expect(workspace.replaceBackup(preview)).rejects.toThrow(
+    "Paste changed",
+  );
+  expect(workspace.state.getState().note).toBe("Changed note");
 });

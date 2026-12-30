@@ -1,3 +1,4 @@
+import { RuleFailure } from "../../infrastructure/analysis";
 import { AnalysisProgress } from "../practice/Analysis";
 import { useRef, useState, useLayoutEffect } from "react";
 import { Download, HardDrive, Upload } from "lucide-react";
@@ -13,16 +14,19 @@ export function Backup({ workspace, t }: { workspace: Workspace; t: Labels }) {
   const file = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<BackupPreview>();
   const [message, setMessage] = useState<Message>();
+  const [invalidRule, setInvalidRule] = useState<number>();
   const [busy, setBusy] = useState(false);
   const active = useRef<AbortController | null>(null);
   const [checking, setChecking] = useState(false);
   useLayoutEffect(() => () => active.current?.abort(), []);
   async function run(action: () => Promise<void>, failure: Message) {
     setMessage(undefined);
+    setInvalidRule(undefined);
     setBusy(true);
     try {
       await action();
-    } catch {
+    } catch (error) {
+      if (error instanceof RuleFailure) setInvalidRule(error.index + 1);
       setMessage(failure);
     } finally {
       setBusy(false);
@@ -121,7 +125,7 @@ export function Backup({ workspace, t }: { workspace: Workspace; t: Labels }) {
           role={message === "restored" ? "status" : "alert"}
           className="rounded-lg bg-accent p-3 text-sm"
         >
-          {t[message]}
+          {t[message]} {invalidRule !== undefined && t.badRule(invalidRule)}
         </p>
       )}
       {preview && (
