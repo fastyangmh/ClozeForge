@@ -1,3 +1,4 @@
+import { defaultGrading, type Grading } from "../domain/learning/grade";
 import { defaultStopWords, type StopWords } from "../domain/cloze/words";
 import { useEffect, useSyncExternalStore } from "react";
 import {
@@ -10,6 +11,8 @@ type Language = "system" | "en" | "zh-TW";
 type Theme = "system" | "dark" | "light";
 
 export const usePreferences = create<{
+  grading: Grading;
+  setGrading: (next: Grading) => void;
   stopWords: StopWords;
   setStopWords: (filter: StopWords) => void;
   eligibility: Eligibility;
@@ -19,6 +22,8 @@ export const usePreferences = create<{
   setTheme: (theme: Theme) => void;
   setLanguage: (language: Language) => void;
 }>((set) => ({
+  grading: defaultGrading,
+  setGrading: (grading) => set({ grading }),
   stopWords: defaultStopWords,
   setStopWords: (stopWords) => set({ stopWords }),
   eligibility: defaultEligibility,
@@ -54,6 +59,15 @@ const messages = {
     start: "Start practice",
     noWords:
       "No eligible words. Check your selection and Word filters, or add more text.",
+    matching: "Answer matching",
+    strict: "Strict matching",
+    exact: "Match the original answer exactly.",
+    normalized: "Normalized matching",
+    ignoreCase: "Ignore case",
+    trim: "Trim leading and trailing spaces",
+    collapseWhitespace: "Collapse whitespace",
+    foldWidth: "Accept full-width letters and digits",
+    terminalPunctuation: "Allow optional sentence endings (. ? ! 。？！)",
     filters: "Word filters",
     english: "Skip common English words",
     chinese: "Skip common Chinese words",
@@ -113,6 +127,15 @@ const messages = {
     empty: "請先在文件庫開啟筆記。",
     start: "開始練習",
     noWords: "找不到可練習的單詞。請確認挖空範圍和單詞篩選，或加入更多文字。",
+    matching: "答案比對",
+    strict: "嚴格比對",
+    exact: "答案須與原文完全相同。",
+    normalized: "正規化比對",
+    ignoreCase: "忽略大小寫",
+    trim: "忽略首尾空白",
+    collapseWhitespace: "合併連續空白",
+    foldWidth: "接受全形英文字母與數字",
+    terminalPunctuation: "允許省略句尾標點（。？！. ? !）",
     filters: "單詞篩選",
     english: "略過常見英文停用詞",
     chinese: "略過常見中文停用詞",

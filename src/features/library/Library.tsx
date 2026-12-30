@@ -21,8 +21,14 @@ export function Library({
   t: Labels;
   onStart: (session: PracticeSession) => void;
 }) {
-  const { eligibility, setEligibility, stopWords, setStopWords } =
-    usePreferences();
+  const {
+    eligibility,
+    setEligibility,
+    stopWords,
+    setStopWords,
+    grading,
+    setGrading,
+  } = usePreferences();
   const note = useStore(draft);
   const [reader] = useState(() => new FileReader());
   const fileInput = useRef<HTMLInputElement>(null);
@@ -52,7 +58,11 @@ export function Library({
       crypto.getRandomValues(new Uint32Array(4)).join("-"),
       note,
     );
-    const session = startPractice(document, seed, eligibility, stopWords);
+    const session = startPractice(document, seed, {
+      eligibility,
+      stopWords,
+      grading,
+    });
     if (!session) {
       setNoWords(true);
       return;
@@ -153,6 +163,36 @@ export function Library({
               }}
             />
           </div>
+        </details>
+        <details className="border-t border-line px-5 text-sm">
+          <summary className="cursor-pointer py-3 font-medium text-primary">
+            {t.matching}
+          </summary>
+          <FilterOptions
+            keys={["strict"]}
+            value={grading}
+            onChange={setGrading}
+            t={t}
+          />
+          {grading.strict && <p className="text-muted">{t.exact}</p>}
+          <fieldset
+            disabled={grading.strict}
+            className="mt-4 grid pb-5 disabled:text-muted sm:grid-cols-2"
+          >
+            <legend className="mb-1 font-medium">{t.normalized}</legend>
+            <FilterOptions
+              keys={[
+                "ignoreCase",
+                "trim",
+                "collapseWhitespace",
+                "foldWidth",
+                "terminalPunctuation",
+              ]}
+              value={grading}
+              onChange={setGrading}
+              t={t}
+            />
+          </fieldset>
         </details>
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line p-4 sm:px-6">
           <span className="text-xs text-muted">

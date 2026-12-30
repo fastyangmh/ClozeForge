@@ -1,7 +1,8 @@
 import { defaultEligibility } from "../document/eligibility";
 import { expect, test } from "vitest";
 import { createDocument } from "../document/document";
-import { startPractice } from "./practice";
+import { defaultGrading } from "../learning/grade";
+import { startPractice, redrawPractice } from "./practice";
 
 test("a seeded Word is tied to visible prose in an immutable Document Version", () => {
   const source =
@@ -43,8 +44,7 @@ test("one Word may span emphasized text but its mapped pieces never include deli
 
 test("Word spans can include enabled inline code without consuming backticks", () => {
   const item = startPractice(createDocument("one", "Re`dis`"), 0, {
-    ...defaultEligibility,
-    inlineCode: true,
+    eligibility: { ...defaultEligibility, inlineCode: true },
   })?.items[0];
   expect(item?.answer).toBe("Redis");
   expect(item?.occurrences[0]?.spans).toEqual([
@@ -73,12 +73,10 @@ test("technical punctuation maps back to visible leaf spans in mixed-language Ma
 test("the session keeps its filter settings if the next draw changes", () => {
   const eligibility = { ...defaultEligibility };
   const filters = { chinese: true, english: true };
-  const session = startPractice(
-    createDocument("cache", "Redis"),
-    3,
+  const session = startPractice(createDocument("cache", "Redis"), 3, {
     eligibility,
-    filters,
-  );
+    stopWords: filters,
+  });
   filters.english = false;
   eligibility.plain = false;
   expect(session?.stopWords.english).toBe(true);
@@ -144,4 +142,17 @@ test("sampling does not systematically favor the last item in a 24-item note", (
   expect(counts.size).toBe(words.length);
   expect(Math.max(...counts.values())).toBeLessThan(expected * 1.25);
   expect(Math.min(...counts.values())).toBeGreaterThan(expected * 0.75);
+});
+
+test("grading settings stay with the selected Practice Items without changing identity", () => {
+  const document = createDocument("doc", "Kafka kafka Ｋａｆｋａ Kafka");
+  const settings = { ...defaultGrading, strict: true };
+  const normalized = startPractice(document, 0)!;
+  const strict = startPractice(document, 0, { grading: settings })!;
+  settings.strict = false;
+  expect(normalized.grading.strict).toBe(false);
+  expect(strict.grading.strict).toBe(true);
+  expect(strict.items).toEqual(normalized.items);
+  expect(strict.items[0]?.occurrences).toHaveLength(2);
+  expect(redrawPractice(strict, 1)?.grading).toEqual(strict.grading);
 });

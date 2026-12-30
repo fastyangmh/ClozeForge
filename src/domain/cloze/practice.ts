@@ -1,12 +1,14 @@
+import { defaultGrading, type Grading } from "../learning/grade";
 import { parseDocument, type Document } from "../document/document";
 
 import {
   eligibleRuns,
   defaultEligibility,
+  type Eligibility,
   mapOccurrence,
 } from "../document/eligibility";
 
-import { wordCandidates, defaultStopWords } from "./words";
+import { wordCandidates, defaultStopWords, type StopWords } from "./words";
 
 type PracticeItem = {
   key: string;
@@ -15,11 +17,20 @@ type PracticeItem = {
   occurrences: ReturnType<typeof mapOccurrence>[];
 };
 
+type PracticeSettings = {
+  eligibility?: Eligibility;
+  stopWords?: StopWords;
+  grading?: Grading;
+};
+
 export function startPractice(
   document: Document,
   seed: number,
-  eligibility = defaultEligibility,
-  stopWords = defaultStopWords,
+  {
+    eligibility = defaultEligibility,
+    stopWords = defaultStopWords,
+    grading = defaultGrading,
+  }: PracticeSettings = {},
 ) {
   const { version } = document;
   const tree = parseDocument(version);
@@ -45,6 +56,7 @@ export function startPractice(
     seed,
     tree,
     percentage,
+    grading: Object.freeze({ ...grading }),
     engineVersion: 1,
     items: [...groups.values()].filter((_, index) => selected.has(index)),
     eligibility: Object.freeze({ ...eligibility }),
@@ -76,7 +88,6 @@ export function redrawPractice(plan: PracticeSession, seed: number) {
   return startPractice(
     { id: plan.version.documentId, version: plan.version },
     seed,
-    plan.eligibility,
-    plan.stopWords,
+    plan,
   );
 }

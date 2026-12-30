@@ -60,7 +60,7 @@ export function beginPractice(plan: PracticeSession) {
     const { progress, answer } = item;
     const { result, errors } = progress.getState();
     if (result === "correct") return false;
-    if (grade(answer, draft)) {
+    if (grade(answer, draft, plan.grading)) {
       progress.setState({ result: "correct", draft: "" });
       completed.setState((n) => n + 1);
       return true;
