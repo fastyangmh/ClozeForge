@@ -362,3 +362,55 @@ test("strict matching overrides tolerances for inline and explicit checks, inclu
     expect(screen.getByRole("status").textContent).toBe("Correct!");
   }
 });
+
+test("a hint beside a repeated blank keeps focus and the full draft while the keyboard advances only the clue", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await user.type(screen.getByRole("textbox"), "Consumer Consumer");
+  await user.click(screen.getByRole("button", { name: "Start practice" }));
+  const [first, second] = await screen.findAllByRole("textbox");
+  const hints = screen.getAllByRole("button", { name: "Hint" });
+  await user.type(second!, "Co");
+  await user.click(hints[1]!);
+  expect(document.activeElement).toBe(second);
+  expect(screen.getAllByText("________")).toHaveLength(2);
+  await user.keyboard("{Alt>}h{/Alt}");
+  expect(screen.getAllByText("C_______")).toHaveLength(2);
+  expect(first).toHaveProperty("value", "Co");
+  expect(second).toHaveProperty("value", "Co");
+  expect(screen.getByRole("progressbar")).toHaveProperty("value", 0);
+  expect(screen.getByRole("status").textContent).not.toMatch(/incorrect/i);
+  await user.keyboard("nsumer");
+  expect(screen.getByRole("status").textContent).toMatch(/assisted/i);
+  expect(screen.getByRole("progressbar")).toHaveProperty("value", 1);
+  expect(screen.queryByRole("button", { name: "Hint" })).toBeNull();
+});
+
+test("a native dead key on the H key and IME composition do not request a hint", async () => {
+  const { user, first } = await twoItems();
+  await user.click(first);
+  expect(
+    fireEvent.keyDown(first, { key: "Dead", code: "KeyH", altKey: true }),
+  ).toBe(true);
+  expect(
+    fireEvent.keyDown(first, {
+      key: "h",
+      code: "KeyH",
+      altKey: true,
+      isComposing: true,
+    }),
+  ).toBe(true);
+  await user.type(first, "Redis");
+  expect(screen.queryByLabelText("Correct! Assisted recall.")).toBeNull();
+});
+
+test("a short Word distinguishes the number of Hint Events from the highest level", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await user.type(screen.getByRole("textbox"), "API");
+  await user.click(screen.getByRole("button", { name: "Start practice" }));
+  const hint = await screen.findByRole("button", { name: "Hint" });
+  for (let n = 0; n < 3; n++) await user.click(hint);
+  expect(hint).toHaveProperty("disabled", true);
+  expect(screen.getByText("3 characters · Hints 3 · Level 4")).toBeTruthy();
+});

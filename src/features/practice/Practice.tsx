@@ -3,168 +3,24 @@ import {
   redrawPractice,
   type PracticeSession,
 } from "../../domain/cloze/practice";
-import {
-  RotateCcw,
-  Shuffle,
-  Check,
-  CircleDashed,
-  Pencil,
-  CircleX,
-  ChevronLeft,
-  ChevronRight,
-} from "lucide-react";
+import { RotateCcw, Shuffle, ChevronLeft, ChevronRight } from "lucide-react";
+import { InlineAnswer, move } from "./InlineAnswer";
 import { Fragment, useLayoutEffect, useRef } from "react";
 import { useStore } from "zustand";
 import type { Labels } from "../../app/preferences";
 import { Button } from "../../app/ui/Button";
 import { renderMarkdown } from "./Markdown";
-import type { ActivePractice, Piece } from "./session";
+import type { ActivePractice } from "./session";
 
 type Props = { session: ActivePractice; t: Labels };
-
-function Answer({
-  piece,
-  text,
-  session,
-  t,
-}: Props & { piece: Piece; text: string }) {
-  const { item, isFirstSpan } = piece;
-
-  const state = useStore(item.progress, (value) =>
-    isFirstSpan || value.result === "correct" ? value : null,
-  );
-  if (!state) return null;
-  const { draft, result } = state;
-  if (result === "correct")
-    return (
-      <mark className="rounded bg-accent font-medium text-primary">
-        {text}
-        {piece.isLastSpan && <Check className="inline" aria-hidden size={16} />}
-      </mark>
-    );
-
-  function accept(field: HTMLInputElement, explicit = false) {
-    if (
-      session.check(item, field.value, explicit) &&
-      field === document.activeElement
-    )
-      move(field, item.number, 1, true);
-  }
-  return (
-    <span className="group relative mx-1 my-1.5 inline-flex w-36 max-w-full items-center align-middle">
-      <input
-        data-item={item.number}
-        tabIndex={piece.isFirstOccurrence ? 0 : -1}
-        aria-label={
-          session.items.length === 1 ? t.answer : t.answer + " " + item.number
-        }
-        aria-invalid={result === "retry"}
-        aria-describedby={result === "retry" ? "retry-description" : undefined}
-        value={draft}
-        autoComplete="off"
-        spellCheck={false}
-        autoCapitalize="off"
-        className="scroll-mb-52 w-full min-w-0 rounded-md border border-primary bg-background pr-8 pl-2 py-1 font-normal aria-invalid:border-red-500"
-        onFocus={() => session.active.setState(item, true)}
-        onBlur={() => {
-          if (item.progress.getState().composing)
-            item.progress.setState({ composing: false });
-        }}
-        onCompositionStart={() => {
-          item.progress.setState({ composing: true });
-        }}
-        onCompositionEnd={(event) => {
-          item.progress.setState({ composing: false });
-          accept(event.currentTarget);
-        }}
-        onKeyDown={(event) => {
-          if (
-            item.progress.getState().composing ||
-            event.nativeEvent.isComposing ||
-            event.keyCode === 229
-          )
-            return;
-          if (event.key === "Escape") {
-            event.currentTarget.blur();
-          } else if (
-            event.key === "Tab" &&
-            move(
-              event.currentTarget,
-              item.number,
-              event.shiftKey ? -1 : 1,
-              false,
-            )
-          ) {
-            event.preventDefault();
-          } else if (event.key === "Enter") {
-            event.preventDefault();
-            accept(event.currentTarget, true);
-          }
-        }}
-        onChange={(event) => {
-          if (
-            item.progress.getState().composing ||
-            (event.nativeEvent as InputEvent).isComposing
-          ) {
-            item.progress.setState({
-              draft: event.currentTarget.value,
-              result: null,
-            });
-          } else accept(event.currentTarget);
-        }}
-      />
-      <span
-        aria-hidden
-        className="pointer-events-none absolute right-2 text-muted"
-      >
-        {result === "retry" ? (
-          <CircleX size={16} />
-        ) : (
-          <>
-            <CircleDashed size={16} className="group-focus-within:hidden" />
-            <Pencil size={16} className="hidden group-focus-within:block" />
-          </>
-        )}
-      </span>
-    </span>
-  );
-}
-
-function move(
-  origin: HTMLElement,
-  current: number,
-  direction: 1 | -1,
-  wrap: boolean,
-) {
-  const root = origin.closest("[data-practice]");
-  if (!root) return false;
-  const fields = [
-    ...root.querySelectorAll<HTMLInputElement>(
-      'input[data-item][tabindex="0"]',
-    ),
-  ];
-  if (direction === -1) fields.reverse();
-  const target =
-    fields.find(
-      (field) => (Number(field.dataset.item) - current) * direction > 0,
-    ) ??
-    (wrap
-      ? fields.find((field) => Number(field.dataset.item) !== current)
-      : undefined);
-  if (!target) return false;
-  target.focus({ preventScroll: true });
-  // Resolving repeated Occurrences can shrink the note above the next input.
-  queueMicrotask(() => {
-    if (target === document.activeElement)
-      target.scrollIntoView?.({ block: "center" });
-  });
-  return true;
-}
 
 function Feedback({ session, t }: Props) {
   const completed = useStore(session.completed);
   const { progress, number } = useStore(session.active);
   const canNavigate = session.items.length - completed > 1;
+  const hints = useStore(progress, (state) => state.hints);
+  const outcome = useStore(progress, (state) => state.outcome);
+  const last = hints.events.at(-1);
   const errors = useStore(progress, (state) => state.errors);
   const result = useStore(progress, (state) => state.result);
   const disabled = useStore(
@@ -180,12 +36,16 @@ function Feedback({ session, t }: Props) {
       !bar.current.parentElement?.contains(input)
     )
       return;
-    const overlap =
-      input.getBoundingClientRect().bottom +
-      8 -
-      bar.current.getBoundingClientRect().top;
+    const blank = input.closest("[data-blank]") ?? input;
+    const limit = bar.current.getBoundingClientRect().top;
+    const rect = blank.getBoundingClientRect();
+    const bottom =
+      rect.height + 16 < limit
+        ? rect.bottom
+        : input.getBoundingClientRect().bottom;
+    const overlap = bottom + 8 - limit;
     if (overlap > 0) window.scrollBy(0, overlap);
-  }, [result, number, completed, errors, t]);
+  }, [result, number, completed, errors, hints, t]);
   return (
     <footer
       ref={bar}
@@ -225,8 +85,17 @@ function Feedback({ session, t }: Props) {
       </span>
       <div className="text-sm">
         <span role="status" className="font-medium">
-          {result && t[result]}
+          {outcome === "assisted" ? t.assisted : result && t[result]}
         </span>
+        {last && (
+          <div className="text-xs text-muted" aria-live="polite">
+            {t.hintInfo({
+              count: hints.events.length,
+              level: last.level,
+              length: hints.length,
+            })}
+          </div>
+        )}
         {result === "retry" && (
           <div className="text-xs text-muted">
             {t.errors} {errors}
@@ -285,7 +154,7 @@ export function Practice({
               return (
                 <Fragment key={piece.start}>
                   {before}
-                  <Answer
+                  <InlineAnswer
                     session={session}
                     t={t}
                     piece={piece}

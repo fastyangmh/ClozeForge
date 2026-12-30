@@ -7,6 +7,7 @@ import {
 } from "../domain/document/eligibility";
 import { create } from "zustand";
 
+type HintInfo = { count: number; level: number; length: number };
 type Language = "system" | "en" | "zh-TW";
 type Theme = "system" | "dark" | "light";
 
@@ -86,6 +87,16 @@ const messages = {
     link: "Link labels",
     deleted: "Strikethrough",
     task: "Task status",
+    hint: "Hint",
+    hintKey: "Hint (Alt+H)",
+    hintInfo: ({ count, level, length }: HintInfo) =>
+      length +
+      (length === 1 ? " character" : " characters") +
+      " · Hints " +
+      count +
+      " · Level " +
+      level,
+    assisted: "Correct! Assisted recall.",
     answer: "Answer",
     replay: "Replay selection",
     redraw: "Fresh draw",
@@ -154,6 +165,11 @@ const messages = {
     link: "連結文字",
     deleted: "刪除線文字",
     task: "工作項目狀態",
+    hint: "提示",
+    hintKey: "提示（Alt+H）",
+    hintInfo: ({ count, level, length }: HintInfo) =>
+      length + " 個字元 · 提示 " + count + " 次 · 第 " + level + " 級",
+    assisted: "答對了！輔助回憶。",
     answer: "答案",
     replay: "重練原題",
     redraw: "重新抽題",
