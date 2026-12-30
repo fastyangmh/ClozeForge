@@ -17,9 +17,11 @@ type Props = { session: ActivePractice; t: Labels };
 function Feedback({ session, t }: Props) {
   const completed = useStore(session.completed);
   const { progress, number } = useStore(session.active);
-  const canNavigate = session.items.length - completed > 1;
+
   const hints = useStore(progress, (state) => state.hints);
   const outcome = useStore(progress, (state) => state.outcome);
+  const canNavigate =
+    session.items.length - completed > (outcome === "unanswered" ? 1 : 0);
   const last = hints.events.at(-1);
   const errors = useStore(progress, (state) => state.errors);
   const result = useStore(progress, (state) => state.result);
@@ -85,7 +87,11 @@ function Feedback({ session, t }: Props) {
       </span>
       <div className="text-sm">
         <span role="status" className="font-medium">
-          {outcome === "assisted" ? t.assisted : result && t[result]}
+          {outcome === "recalled"
+            ? t.correct
+            : outcome === "unanswered"
+              ? result && t[result]
+              : t[outcome]}
         </span>
         {last && (
           <div className="text-xs text-muted" aria-live="polite">
@@ -102,7 +108,7 @@ function Feedback({ session, t }: Props) {
           </div>
         )}
       </div>
-      {result !== "correct" && (
+      {outcome === "unanswered" && (
         <Button onClick={session.submit} disabled={disabled}>
           {t.check}
         </Button>

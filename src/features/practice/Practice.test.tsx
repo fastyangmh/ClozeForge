@@ -414,3 +414,28 @@ test("a short Word distinguishes the number of Hint Events from the highest leve
   expect(hint).toHaveProperty("disabled", true);
   expect(screen.getByText("3 characters · Hints 3 · Level 4")).toBeTruthy();
 });
+
+test("revealing an unanswered item restores every eligible Occurrence and offers a keyboard assessment", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(screen.getByRole("textbox"));
+  await user.paste("Re**dis** and Redis");
+  await user.click(screen.getByRole("button", { name: "Start practice" }));
+  const [first] = await screen.findAllByRole("textbox");
+  await user.click(first!);
+  await user.keyboard("{Alt>}r{/Alt}");
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(screen.getByRole("article").textContent?.match(/Redis/g)).toHaveLength(
+    2,
+  );
+  expect(screen.getByRole("status").textContent).toBe("Forgotten");
+  expect(screen.getByRole("progressbar")).toHaveProperty("value", 1);
+  const action = screen.getByRole("button", { name: "Mark my answer correct" });
+  expect(document.activeElement).toBe(action);
+  await user.keyboard("{Enter}");
+  expect(screen.getByRole("status").textContent).toBe("Self-assessed correct");
+  expect(
+    screen.queryByRole("button", { name: "Mark my answer correct" }),
+  ).toBeNull();
+  expect(screen.getByRole("progressbar")).toHaveProperty("value", 1);
+});

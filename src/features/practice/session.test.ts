@@ -38,3 +38,92 @@ test("mistakes without Hint Events still earn Recalled and a resolved item refus
   expect(item.progress.getState().outcome).toBe("recalled");
   expect(item.progress.getState().hints.events).toHaveLength(0);
 });
+
+test("only submitted Attempts and focused time count toward Recalled after two corrections", () => {
+  let at = 1000;
+  const session = beginPractice(
+    startPractice(createDocument("doc", "Redis"), 0)!,
+    () => at,
+  );
+  const item = session.items[0]!;
+  expect(item.progress.getState().outcome).toBe("unanswered");
+  session.focus(item);
+  at += 200;
+  session.check(item, "Re");
+  expect(item.progress.getState().attempts).toHaveLength(0);
+  session.submit();
+  at += 400;
+  session.check(item, "Redi", true);
+  session.blur(item);
+  at += 1000;
+  session.focus(item);
+  at += 100;
+  session.check(item, "Redis");
+  const state = item.progress.getState();
+  expect(state.outcome).toBe("recalled");
+  expect(state.durationMs).toBe(700);
+  expect(state.attempts).toEqual([
+    { at: 1200, correct: false, durationMs: 200 },
+    { at: 1600, correct: false, durationMs: 400 },
+    { at: 2700, correct: true, durationMs: 100 },
+  ]);
+  expect(state.draft).toBe("");
+  expect(state.errors).toBe(2);
+});
+
+test("a Reveal without a submission defaults to Forgotten and can be Self-assessed correct exactly once", () => {
+  let at = 700;
+  const session = beginPractice(
+    startPractice(createDocument("doc", "Redis Redis"), 0)!,
+    () => at,
+  );
+  const item = session.items[0]!;
+  session.assessCorrect(item);
+  expect(item.progress.getState().outcome).toBe("unanswered");
+  session.reveal(item);
+  expect(item.progress.getState().outcome).toBe("forgotten");
+  expect(item.progress.getState().revealedAt).toBe(700);
+  expect(session.completed.getState()).toBe(1);
+  at = 900;
+  session.assessCorrect(item);
+  at = 1200;
+  session.assessCorrect(item);
+  session.reveal(item);
+  session.requestHint(item, at);
+  session.check(item, "Redis");
+  expect(item.progress.getState()).toMatchObject({
+    outcome: "selfAssessed",
+    attempts: [],
+    revealedAt: 700,
+    assessedAt: 900,
+    hints: { events: [] },
+  });
+  expect(session.completed.getState()).toBe(1);
+});
+
+test("correcting a revealed answer preserves prior Hint Events and submitted Attempts without storing text", () => {
+  let at = 0;
+  const session = beginPractice(
+    startPractice(createDocument("doc", "Redis"), 0)!,
+    () => at,
+  );
+  const item = session.items[0]!;
+  session.focus(item);
+  session.requestHint(item, 100);
+  at = 200;
+  session.check(item, "other", true);
+  at = 300;
+  session.reveal(item);
+  at = 400;
+  session.assessCorrect(item);
+  expect(item.progress.getState()).toMatchObject({
+    outcome: "selfAssessed",
+    draft: "",
+    durationMs: 300,
+    hints: { events: [{ at: 100, level: 1 }] },
+    attempts: [{ correct: false, at: 200, durationMs: 200 }],
+    revealedAt: 300,
+    assessedAt: 400,
+  });
+  expect(JSON.stringify(item.progress.getState())).not.toContain("other");
+});

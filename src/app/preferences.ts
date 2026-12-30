@@ -87,6 +87,11 @@ const messages = {
     link: "Link labels",
     deleted: "Strikethrough",
     task: "Task status",
+    reveal: "Reveal answer",
+    revealKey: "Reveal answer (Alt+R)",
+    forgotten: "Forgotten",
+    selfAssessed: "Self-assessed correct",
+    markCorrect: "Mark my answer correct",
     hint: "Hint",
     hintKey: "Hint (Alt+H)",
     hintInfo: ({ count, level, length }: HintInfo) =>
@@ -165,6 +170,11 @@ const messages = {
     link: "連結文字",
     deleted: "刪除線文字",
     task: "工作項目狀態",
+    reveal: "公布答案",
+    revealKey: "公布答案（Alt+R）",
+    forgotten: "遺忘",
+    selfAssessed: "自評正確",
+    markCorrect: "將我的答案標為正確",
     hint: "提示",
     hintKey: "提示（Alt+H）",
     hintInfo: ({ count, level, length }: HintInfo) =>

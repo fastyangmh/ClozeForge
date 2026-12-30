@@ -1,4 +1,12 @@
-import { Check, CircleDashed, CircleX, Lightbulb, Pencil } from "lucide-react";
+import {
+  Eye,
+  BadgeCheck,
+  Check,
+  CircleDashed,
+  CircleX,
+  Lightbulb,
+  Pencil,
+} from "lucide-react";
 import { useId, useRef } from "react";
 import { useStore } from "zustand";
 import type { Labels } from "../../app/preferences";
@@ -21,10 +29,37 @@ export function InlineAnswer({
   const clueId = useId();
 
   const state = useStore(item.progress, (value) =>
-    isFirstSpan || value.result === "correct" ? value : null,
+    isFirstSpan || value.outcome !== "unanswered" ? value : null,
   );
   if (!state) return null;
   const { draft, result, hints } = state;
+  if (state.outcome === "forgotten" || state.outcome === "selfAssessed") {
+    const forgotten = state.outcome === "forgotten";
+    const Icon = forgotten ? Eye : BadgeCheck;
+    return (
+      <>
+        <mark className="rounded bg-accent font-medium text-primary">
+          {text}
+          {piece.isLastSpan && (
+            <Icon className="inline" aria-label={t[state.outcome]} size={16} />
+          )}
+        </mark>
+        {forgotten &&
+          piece.isLastSpan &&
+          piece.occurrenceIndex === state.revealedFrom && (
+            <Button
+              data-assess={item.number}
+              size="sm"
+              variant="outline"
+              className="mx-1 my-1.5 scroll-mb-52"
+              onClick={() => session.assessCorrect(item)}
+            >
+              {t.markCorrect}
+            </Button>
+          )}
+      </>
+    );
+  }
   if (result === "correct")
     return (
       <mark className="rounded bg-accent font-medium text-primary">
@@ -37,6 +72,18 @@ export function InlineAnswer({
           ))}
       </mark>
     );
+
+  function reveal() {
+    const article = input.current?.closest("article");
+    session.reveal(item, piece.occurrenceIndex);
+    queueMicrotask(() => {
+      const assessment = article?.querySelector<HTMLButtonElement>(
+        '[data-assess="' + item.number + '"]',
+      );
+      assessment?.focus();
+      assessment?.scrollIntoView?.({ block: "center" });
+    });
+  }
 
   function hint() {
     session.requestHint(item, Date.now());
@@ -52,14 +99,14 @@ export function InlineAnswer({
   return (
     <span
       data-blank
-      className="mx-1 my-1.5 inline-flex w-48 max-w-full flex-col align-middle"
+      className="mx-1 my-1.5 inline-flex w-56 max-w-full flex-col align-middle"
     >
       <span className="flex items-center gap-1">
         <span className="group relative inline-flex min-w-0 flex-1 items-center">
           <input
             ref={input}
             data-item={item.number}
-            tabIndex={piece.isFirstOccurrence ? 0 : -1}
+            tabIndex={piece.occurrenceIndex === 0 ? 0 : -1}
             aria-label={
               session.items.length === 1
                 ? t.answer
@@ -76,11 +123,8 @@ export function InlineAnswer({
             spellCheck={false}
             autoCapitalize="off"
             className="scroll-mb-52 w-full min-w-0 rounded-md border border-primary bg-background pr-8 pl-2 py-1 font-normal aria-invalid:border-red-500"
-            onFocus={() => session.active.setState(item, true)}
-            onBlur={() => {
-              if (item.progress.getState().composing)
-                item.progress.setState({ composing: false });
-            }}
+            onFocus={() => session.focus(item)}
+            onBlur={() => session.blur(item)}
             onCompositionStart={() => {
               item.progress.setState({ composing: true });
             }}
@@ -95,16 +139,20 @@ export function InlineAnswer({
                 event.keyCode === 229
               )
                 return;
+              const key = event.key.toLowerCase();
               if (
                 event.altKey &&
                 !event.ctrlKey &&
                 !event.metaKey &&
                 !event.shiftKey &&
-                event.key.toLowerCase() === "h" &&
+                (key === "h" || key === "r") &&
                 !event.getModifierState("AltGraph")
               ) {
                 event.preventDefault();
-                if (!event.repeat) hint();
+                if (!event.repeat) {
+                  if (key === "h") hint();
+                  else reveal();
+                }
               } else if (event.key === "Escape") {
                 event.currentTarget.blur();
               } else if (
@@ -154,11 +202,23 @@ export function InlineAnswer({
           aria-label={t.hint}
           title={t.hintKey}
           aria-keyshortcuts="Alt+H"
-          tabIndex={piece.isFirstOccurrence ? 0 : -1}
+          tabIndex={piece.occurrenceIndex === 0 ? 0 : -1}
           disabled={hints.exhausted || state.composing}
           onClick={hint}
         >
           <Lightbulb aria-hidden />
+        </Button>
+        <Button
+          size="icon"
+          variant="ghost"
+          aria-label={t.reveal}
+          title={t.revealKey}
+          aria-keyshortcuts="Alt+R"
+          tabIndex={piece.occurrenceIndex === 0 ? 0 : -1}
+          disabled={state.composing}
+          onClick={reveal}
+        >
+          <Eye aria-hidden />
         </Button>
       </span>
       {hints.clue && (
