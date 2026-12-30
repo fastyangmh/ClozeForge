@@ -3,7 +3,8 @@ import { watchForErrors } from "./errors";
 
 for (const locale of ["en", "zh-TW"]) {
   test(
-    "repeated items, replay and fresh draw in " + locale,
+    "repeated Occurrences of one Practice Item, replay and fresh draw in " +
+      locale,
     async ({ page }) => {
       const errors = watchForErrors(page);
       const zh = locale === "zh-TW";

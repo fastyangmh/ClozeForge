@@ -1,5 +1,6 @@
+import { practiceSeed } from "../../infrastructure/random";
 import {
-  startPractice,
+  redrawPractice,
   type PracticeSession,
 } from "../../domain/cloze/practice";
 import { RotateCcw, Shuffle } from "lucide-react";
@@ -19,19 +20,23 @@ function Answer({
   t,
 }: Props & { piece: Piece; text: string }) {
   const { item, first } = piece;
-  const { draft, result } = useStore(item.progress);
+  const state = useStore(item.progress, (value) =>
+    first || value.result === "correct" ? value : null,
+  );
+  if (!state) return null;
+  const { draft, result } = state;
   if (result === "correct")
     return (
       <mark className="rounded bg-accent font-medium text-primary">{text}</mark>
     );
-  if (!first) return null;
+
   return (
     <input
       aria-label={
         session.items.length === 1 ? t.answer : t.answer + " " + item.number
       }
       aria-invalid={result === "retry"}
-      aria-describedby="feedback"
+      aria-describedby={result === "retry" ? "retry-description" : undefined}
       value={draft}
       autoComplete="off"
       spellCheck={false}
@@ -51,7 +56,10 @@ function Feedback({ session, t }: Props) {
   const empty = useStore(progress, (state) => !state.draft.trim());
   return (
     <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-4 rounded-b-2xl border-t border-line bg-panel p-5">
-      <span id="feedback" role="status" className="font-medium">
+      <span hidden id="retry-description">
+        {t.retry}
+      </span>
+      <span role="status" className="font-medium">
         {result && t[result]}
       </span>
       {result !== "correct" && (
@@ -70,13 +78,7 @@ export function Practice({
 }: Props & { onStart: (plan: PracticeSession) => void }) {
   const { plan } = session;
   function redraw() {
-    const [seed] = crypto.getRandomValues(new Uint32Array(1));
-    const next = startPractice(
-      { id: plan.version.documentId, version: plan.version },
-      seed ?? 0,
-      plan.eligibility,
-      plan.stopWords,
-    );
+    const next = redrawPractice(plan, practiceSeed());
     if (next) onStart(next);
   }
   return (

@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, expect, test } from "vitest";
+import * as random from "../../infrastructure/random";
+import { afterEach, expect, test, vi } from "vitest";
 import { usePreferences } from "../../app/preferences";
 import { App } from "../../app/App";
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   usePreferences.setState(usePreferences.getInitialState());
   history.replaceState(null, "", "/");
 });
@@ -199,6 +201,9 @@ test("one draft and answer resolve every eligible Occurrence while heading and c
 });
 
 test("replay resets drafts on the saved selection and a fresh draw creates a new exercise", async () => {
+  vi.spyOn(random, "practiceSeed")
+    .mockReturnValueOnce(0)
+    .mockReturnValueOnce(1);
   const user = userEvent.setup();
   render(<App />);
   await user.type(
@@ -208,10 +213,27 @@ test("replay resets drafts on the saved selection and a fresh draw creates a new
   await user.click(screen.getByRole("button", { name: "Start practice" }));
   const article = await screen.findByRole("article");
   const selected = article.textContent;
+  expect(selected).not.toContain("Redis");
+  expect(selected).toContain("Kafka");
   const fields = screen.getAllByRole("textbox");
   expect(fields).toHaveLength(2);
   await user.type(fields[1]!, "X");
   expect(fields[0]).toHaveProperty("value", "");
+  await user.keyboard("{Enter}");
+  expect(fields[0]?.getAttribute("aria-describedby")).toBeNull();
+  expect(
+    screen.getByRole("textbox", {
+      name: "Answer 2",
+      description: /try again/i,
+    }),
+  ).toBe(fields[1]);
+  await user.click(fields[0]!);
+  expect(
+    screen.getByRole("textbox", {
+      name: "Answer 2",
+      description: /try again/i,
+    }),
+  ).toBe(fields[1]);
   await user.click(screen.getByRole("button", { name: "Replay selection" }));
   expect(screen.getByRole("article").textContent).toEqual(selected);
   expect(screen.getByRole("textbox", { name: "Answer 2" })).toHaveProperty(
@@ -228,4 +250,7 @@ test("replay resets drafts on the saved selection and a fresh draw creates a new
     "",
   );
   expect(screen.getByText("2 items")).toBeTruthy();
+  const fresh = screen.getByRole("article").textContent;
+  expect(fresh).toContain("Redis");
+  expect(fresh).not.toContain("Kafka");
 });
