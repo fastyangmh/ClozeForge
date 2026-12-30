@@ -65,6 +65,10 @@ export function InlineAnswer({
               size="sm"
               variant="outline"
               className="mx-1 my-1.5 scroll-mb-52"
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && event.repeat)
+                  event.preventDefault();
+              }}
               onClick={() => session.assessCorrect(item)}
             >
               {t.markCorrect}

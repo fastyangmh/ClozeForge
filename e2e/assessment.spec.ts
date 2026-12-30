@@ -60,3 +60,23 @@ for (const locale of ["en", "zh-TW"]) {
     expect(errors).toEqual([]);
   });
 }
+
+test("holding Enter on Reveal cannot self-assess the answer", async ({
+  page,
+}) => {
+  const errors = watchForErrors(page);
+  await page.goto("/");
+  await page.getByRole("textbox").fill("Redis");
+  await page.getByRole("button", { name: "Start practice" }).click();
+  await page.getByRole("button", { name: "Reveal answer" }).focus();
+  await page.keyboard.down("Enter");
+  await expect(
+    page.getByRole("button", { name: "Mark my answer correct" }),
+  ).toBeFocused();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(page.getByRole("status")).toHaveText("Forgotten");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("status")).toHaveText("Self-assessed correct");
+  expect(errors).toEqual([]);
+});
