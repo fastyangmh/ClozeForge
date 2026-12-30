@@ -77,7 +77,7 @@ MVP 後續規劃包含可重複使用的練習設定檔、跨文件複習與間�
 
 使用 Node.js 24 LTS（見 `.nvmrc`）與 pnpm 10.34.10（`npm install --global pnpm@10.34.10`）。
 首次設定或升級 Playwright 時，安裝專案套件後執行
-`pnpm exec playwright install --with-deps chromium firefox webkit`，安裝對應的 Chromium 與系統函式庫。
+`pnpm exec playwright install --with-deps chromium firefox webkit`，安裝 Chromium、Firefox、WebKit 及對應的系統函式庫。
 若已有系統函式庫，只需執行 `pnpm exec playwright install chromium firefox webkit`。
 
 使用 WSL 時，建議將專案放在 Linux 檔案系統，避免從掛載的 Windows 磁碟載入套件時發生測試程序啟動逾時。

@@ -1,9 +1,10 @@
+import { usePracticeViewport } from "./viewport";
 import type { Workspace } from "../../app/workspace";
 import { FreshDraw } from "./Analysis";
 import type { PracticeSession } from "../../domain/cloze/practice";
 import { RotateCcw, ChevronLeft, ChevronRight } from "lucide-react";
 import { InlineAnswer, move } from "./InlineAnswer";
-import { Fragment, useEffect, useLayoutEffect, useRef } from "react";
+import { Fragment, useEffect } from "react";
 import { useStore } from "zustand";
 import type { Labels } from "../../app/preferences";
 import { Button } from "../../app/ui/Button";
@@ -36,47 +37,7 @@ function Feedback({ session, t }: Props) {
     progress,
     (state) => state.composing || !state.draft.trim(),
   );
-  const bar = useRef<HTMLElement>(null);
-  useLayoutEffect(() => {
-    const footer = bar.current;
-    if (!footer) return;
-    const viewport = window.visualViewport;
-    function keepVisible() {
-      if (!footer) return;
-      const input = document.activeElement;
-      const editing =
-        (input instanceof HTMLInputElement ||
-          input instanceof HTMLTextAreaElement) &&
-        footer.parentElement?.contains(input);
-      const top = viewport?.offsetTop ?? 0;
-      const height = viewport?.height ?? window.innerHeight;
-      // A touch keyboard can shrink just the visual viewport, leaving the
-      // layout viewport and sticky footer underneath the keyboard.
-      const inset =
-        editing && viewport?.scale === 1
-          ? Math.max(0, window.innerHeight - height - top)
-          : 0;
-      footer.style.bottom = inset + "px";
-      footer.style.maxHeight = Math.floor(height * 0.45) + "px";
-      if (!editing) return;
-      const blank = input.closest("[data-blank]") ?? input;
-      const limit = Math.min(footer.getBoundingClientRect().top, top + height);
-      const frame = blank.getBoundingClientRect();
-      const rect =
-        frame.height + 16 < limit - top ? frame : input.getBoundingClientRect();
-      if (rect.bottom + 8 > limit) window.scrollBy(0, rect.bottom + 8 - limit);
-      else if (rect.top < top + 8) window.scrollBy(0, rect.top - top - 8);
-    }
-    keepVisible();
-    window.addEventListener("resize", keepVisible);
-    viewport?.addEventListener("resize", keepVisible);
-    document.addEventListener("focusin", keepVisible);
-    return () => {
-      window.removeEventListener("resize", keepVisible);
-      viewport?.removeEventListener("resize", keepVisible);
-      document.removeEventListener("focusin", keepVisible);
-    };
-  }, [incorrect, number, completed, errors, hints, t]);
+  const bar = usePracticeViewport();
   return (
     <footer
       ref={bar}

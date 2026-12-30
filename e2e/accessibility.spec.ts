@@ -3,12 +3,15 @@ import { test, expect, type Page, type Locator } from "@playwright/test";
 import { answerFields } from "./answers";
 import { watchForErrors } from "./errors";
 
-async function checkView(page: Page) {
+async function checkWidth(page: Page) {
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
+}
+async function checkView(page: Page) {
+  await checkWidth(page);
   const { violations } = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze();
@@ -26,9 +29,14 @@ async function unobstructed(field: Locator) {
     .poll(() =>
       field.evaluate((el) => {
         const box = el.getBoundingClientRect();
+        const top = visualViewport?.offsetTop ?? 0;
+        const bottom = top + (visualViewport?.height ?? innerHeight);
+        const footer = document
+          .querySelector("footer")!
+          .getBoundingClientRect();
         return (
-          box.top >= 0 &&
-          box.bottom <= innerHeight &&
+          box.top >= top &&
+          box.bottom <= Math.min(bottom, footer.top) &&
           [box.top + 4, box.bottom - 4].every(
             (y) => document.elementFromPoint(box.left + 8, y) === el,
           )
@@ -39,11 +47,11 @@ async function unobstructed(field: Locator) {
 }
 
 for (const locale of ["en", "zh-TW"]) {
+  const t = (en: string, zh: string) => (locale === "en" ? en : zh);
   test(
     "bilingual keyboard, reduced motion, labels, feedback and reflow in " +
       locale,
     async ({ page, browser }) => {
-      const t = (en: string, zh: string) => (locale === "en" ? en : zh);
       const errors = watchForErrors(page);
       await page.emulateMedia({
         reducedMotion: "reduce",
@@ -120,14 +128,10 @@ for (const locale of ["en", "zh-TW"]) {
       expect(errors).toEqual([]);
     },
   );
-}
-
-for (const locale of ["en", "zh-TW"]) {
   test(
     "touch or pointer and multiline submission survive a smaller visual viewport in " +
       locale,
     async ({ page }, info) => {
-      const t = (en: string, zh: string) => (locale === "en" ? en : zh);
       const errors = watchForErrors(page);
       const activate = (locator: Locator) =>
         info.project.use.hasTouch ? locator.tap() : locator.click();
@@ -176,14 +180,12 @@ for (const locale of ["en", "zh-TW"]) {
       await field.press(locale === "en" ? "Control+Enter" : "Meta+Enter");
       await expect(field).toHaveAttribute("aria-invalid", "true");
       // Reproduce a visual viewport resize without claiming a native keyboard.
-      await page.evaluate(() => {
-        const viewport = window.visualViewport!;
-        Object.defineProperty(viewport, "height", {
-          configurable: true,
-          value: 380,
-        });
-        viewport.dispatchEvent(new Event("resize"));
-      });
+      await simulateKeyboard(page);
+      await unobstructed(field);
+      await field.fill("Redis 是\n" + "快\n".repeat(4));
+      await unobstructed(field);
+      await field.fill("Redis 是\n");
+      await field.press("Control+Enter");
       await unobstructed(field);
       await expect
         .poll(() =>
@@ -249,11 +251,7 @@ test("200% zoom leaves answer, hint and finish controls usable with keyboard foc
   await expect(
     page.getByRole("button", { name: "Reveal answer" }),
   ).toBeVisible();
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= innerWidth,
-    ),
-  ).toBe(true);
+  await checkWidth(page);
   await answer.fill("Redis");
   await expect(answer).toHaveCount(0);
   const finish = page.getByRole("button", {
@@ -266,5 +264,73 @@ test("200% zoom leaves answer, hint and finish controls usable with keyboard foc
   await expect(
     page.getByRole("heading", { name: "Practice Report" }),
   ).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("changing zoom during an incorrect answer keeps the active field above feedback", async ({
+  page,
+}) => {
+  const errors = watchForErrors(page);
+  await page.setViewportSize({ width: 768, height: 780 });
+  await page.goto("/");
+  await page
+    .getByRole("combobox", { name: "Question amount" })
+    .selectOption("all");
+  await page
+    .getByRole("textbox")
+    .fill("Redis\n\n~~~\n" + "code\n".repeat(24) + "~~~\n\n快取");
+  await page
+    .getByRole("button", { name: "Start practice", exact: true })
+    .press("Enter");
+  const field = answerFields(page).first();
+  await field.fill("Re");
+  await field.press("Enter");
+  await expect(field).toHaveAttribute("aria-invalid", "true");
+  await page.evaluate(() => (document.documentElement.style.zoom = "2"));
+  await unobstructed(field);
+  await expect(field).toHaveValue("Re");
+  expect(errors).toEqual([]);
+});
+
+async function simulateKeyboard(page: Page) {
+  await page.evaluate(() => {
+    const viewport = window.visualViewport!;
+    Object.defineProperty(viewport, "height", {
+      configurable: true,
+      value: 380,
+    });
+    viewport.dispatchEvent(new Event("resize"));
+  });
+}
+test("floating controls, Tab and auto-advance stay above a simulated touch keyboard", async ({
+  page,
+}) => {
+  const errors = watchForErrors(page);
+  await page.setViewportSize({ width: 390, height: 890 });
+  await page.goto("/");
+  await page
+    .getByRole("combobox", { name: "Question amount" })
+    .selectOption("all");
+  const gap = "\n\n~~~\n" + "code\n".repeat(25) + "~~~\n\n";
+  await page.getByRole("textbox").fill("Redis" + gap + "快取" + gap + "Kafka");
+  await page
+    .getByRole("button", { name: "Start practice", exact: true })
+    .press("Enter");
+  const fields = answerFields(page);
+  await fields.first().focus();
+  await simulateKeyboard(page);
+  await page.keyboard.press("Tab");
+  await unobstructed(fields.nth(1));
+  const previous = page.locator("footer button").first();
+  await previous.focus();
+  await expect
+    .poll(() => previous.evaluate((el) => el.getBoundingClientRect().bottom))
+    .toBeLessThanOrEqual(380);
+  await previous.click();
+  await unobstructed(fields.first());
+  await fields.first().fill("Redis");
+  await unobstructed(fields.first());
+  await page.keyboard.press("Tab");
+  await unobstructed(fields.last());
   expect(errors).toEqual([]);
 });

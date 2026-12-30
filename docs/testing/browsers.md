@@ -20,11 +20,11 @@ On a normal Linux install use Playwright’s `--with-deps` setup.
 
 | Project    | Tested engine              | Input and viewport        | Result   |
 | ---------- | -------------------------- | ------------------------- | -------- |
-| desktop    | Chromium 161.0.8219.4      | Keyboard and pointer      | 5 passed |
-| mobile     | Chromium 161.0.8219.4      | Pixel 7 touch emulation   | 5 passed |
-| firefox    | Playwright Firefox 162.0.1 | Keyboard and pointer      | 5 passed |
-| webkit     | WebKit 27.2                | Desktop viewport          | 5 passed |
-| ios-webkit | WebKit 27.2                | iPhone 13 touch emulation | 5 passed |
+| desktop    | Chromium 161.0.8219.4      | Keyboard and pointer      | 7 passed |
+| mobile     | Chromium 161.0.8219.4      | Pixel 7 touch emulation   | 7 passed |
+| firefox    | Playwright Firefox 162.0.1 | Keyboard and pointer      | 7 passed |
+| webkit     | WebKit 27.2                | Desktop viewport          | 7 passed |
+| ios-webkit | WebKit 27.2                | iPhone 13 touch emulation | 7 passed |
 
 The Chromium projects also run the rest of the browser suite, including
 synthetic Chinese composition via the DevTools Protocol. Every project runs
@@ -33,7 +33,10 @@ flows each run in English and Traditional Chinese with opposite color schemes,
 so both themes are covered in each locale. A fifth scenario applies 200% CSS
 zoom. It checks keyboard focus, hint availability, reflow and completion.
 Viewport resizing to 320 CSS pixels and a simulated 380-pixel visual viewport
-exercise occlusion separately from zoom.
+exercise occlusion separately from zoom. The final two scenarios change zoom
+after incorrect feedback and keep a simulated keyboard open through Tab,
+floating navigation, automatic advance and the last blank. Each check measures
+the answer against the visible viewport and toolbar and hit-tests the field.
 
 The scenarios check visible focus, logical focus movement, error text and
 labels, reduced motion, document scrolling, hint and reveal, multiline submit,

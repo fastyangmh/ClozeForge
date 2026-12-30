@@ -1,5 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
+const accessibility = /accessibility\.spec\.ts$/;
 const baseURL = "http://127.0.0.1:4173";
 
 export default defineConfig({
@@ -11,17 +12,17 @@ export default defineConfig({
     {
       name: "firefox",
       use: devices["Desktop Firefox"],
-      testMatch: /accessibility\.spec\.ts$/,
+      testMatch: accessibility,
     },
     {
       name: "webkit",
       use: devices["Desktop Safari"],
-      testMatch: /accessibility\.spec\.ts$/,
+      testMatch: accessibility,
     },
     {
       name: "ios-webkit",
       use: devices["iPhone 13"],
-      testMatch: /accessibility\.spec\.ts$/,
+      testMatch: accessibility,
     },
   ],
   webServer: {
