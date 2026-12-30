@@ -17,6 +17,11 @@ export type RuleStages = {
 export type RuleProgress = (index: number | null, result?: RuleResult) => void;
 
 type Target = { answer: string };
+export function compileRule({ pattern, flags }: RegexRule) {
+  if (!pattern) throw new SyntaxError();
+  return new RegExp(pattern, flags.includes("g") ? flags : flags + "g");
+}
+
 export function applyRules<T extends Target>(
   rules: readonly RegexRule[],
   runs: ReturnType<typeof eligibleRuns>,
@@ -32,12 +37,7 @@ export function applyRules<T extends Target>(
     const rule = rules[index]!;
     progress?.(index);
     try {
-      const { pattern, flags } = rule;
-      if (!pattern) throw new SyntaxError();
-      const expression = new RegExp(
-        pattern,
-        flags.includes("g") ? flags : flags + "g",
-      );
+      const expression = compileRule(rule);
       results[index] = { count: run(expression) };
     } catch (error) {
       if (!(error instanceof SyntaxError)) throw error;

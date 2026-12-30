@@ -1,3 +1,5 @@
+import { restoreFocus, clearSubmittedDrafts } from "./migrations";
+import { compileRule, type RuleProgress } from "../domain/cloze/rules";
 import { canonicalContent, parseItemKey } from "../domain/cloze/identity";
 import { legacyPercentage } from "../domain/cloze/amount";
 import { manualMarks } from "../domain/cloze/manual";
@@ -21,7 +23,7 @@ import {
   validateResponse,
   type ItemResult,
 } from "../domain/learning/report";
-import { pastedName } from "../domain/document/library";
+import { pastedName, sourceSummary } from "../domain/document/library";
 import { itemKey } from "../domain/cloze/practice";
 import type { PracticeSession } from "../domain/cloze/practice";
 import type { PracticeProgress } from "../features/practice/session";
@@ -161,10 +163,7 @@ function checkRound(
 
 function checkProgress(items: Items, progress: PracticeProgress) {
   const focused = items[progress.focus];
-  // Earlier snapshots could retain the occurrence of a previously focused item.
-  const active = progress.items[progress.focus]?.progress;
-  if (active?.outcome === "selfAssessed")
-    progress.occurrence = active.revealedFrom;
+  restoreFocus(progress);
   check(
     focused?.occurrences[progress.occurrence] &&
       progress.items.length === items.length,
@@ -183,6 +182,7 @@ function checkProgress(items: Items, progress: PracticeProgress) {
         evidence.length === p.hints.length,
     );
     check((p.outcome === "unanswered" && !p.incorrect) || !p.draft);
+    check(!p.incorrect || (p.errors > 0 && p.outcome === "unanswered"));
     check(p.errors === p.attempts.filter((a) => !a.correct).length);
     check(p.focusedMsAtLastAttempt === evidence.attemptedMs);
   }
@@ -192,6 +192,7 @@ function restorePlan(
   { id, versionId, ...selection }: Backup["plans"][number],
   versions: Map<string, DocumentVersion>,
   trees: Map<string, PracticeSession["tree"]>,
+  report?: RuleProgress,
 ) {
   const version = versions.get(versionId);
   check(version);
@@ -206,6 +207,24 @@ function restorePlan(
     version,
     tree,
   };
+  if (plan.engineVersion === 1)
+    check(
+      plan.amount.kind === "percent" &&
+        plan.percentage === 20 &&
+        plan.target === plan.items.length &&
+        plan.shortfall === null &&
+        !plan.ignoredKeys.length &&
+        plan.mode === "random" &&
+        !plan.review,
+    );
+  // Only compiled rules can have produced a plan. Do not run user expressions
+  // or reject unfinished rules in editable settings.
+  for (const [index, rule] of plan.rules.entries()) {
+    if (!rule.enabled) continue;
+    report?.(index);
+    compileRule(rule);
+    report?.(null);
+  }
   check(plan.percentage === legacyPercentage(plan.amount));
   check(plan.amount.kind !== "count" || plan.target === plan.amount.value);
   check((plan.shortfall !== null) === plan.target > plan.items.length);
@@ -213,7 +232,8 @@ function restorePlan(
   return { id, plan };
 }
 
-export function restoreRecords(data: Backup) {
+export function restoreRecords(data: Backup, report?: RuleProgress) {
+  check(data.draft || !data.draftDraw);
   const documents = byId(data.documents);
   const versions = byId(data.versions);
   const revisions = new Set<string>();
@@ -231,7 +251,8 @@ export function restoreRecords(data: Backup) {
     const version = versions.get(doc.versionId);
     check(
       version?.documentId === doc.id &&
-        version.source.length === doc.sourceLength,
+        version.source.length === doc.sourceLength &&
+        sourceSummary(version.source).excerpt === doc.excerpt,
     );
     checkKeys(doc.id, doc.ignoredKeys ?? []);
     checkKeys(doc.id, doc.archivedKeys ?? []);
@@ -247,7 +268,7 @@ export function restoreRecords(data: Backup) {
   }
   const trees = new Map<string, PracticeSession["tree"]>();
   const plans = byId(
-    data.plans.map((row) => restorePlan(row, versions, trees)),
+    data.plans.map((row) => restorePlan(row, versions, trees, report)),
   );
   const history = byId(data.history);
   const remaining = new Map<string, Items>();
@@ -272,6 +293,7 @@ export function restoreRecords(data: Backup) {
         ...row,
         primary: prior ? fromEvents(prior) : null,
       };
+      if (data.formatVersion === 1) clearSubmittedDrafts(snapshot.items);
       checkProgress(remaining.get(row.id) ?? plan.items, snapshot);
       return snapshot;
     }),

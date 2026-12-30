@@ -1,3 +1,4 @@
+import { RuleFailure } from "../../infrastructure/analysis";
 import { AnalysisProgress } from "../practice/Analysis";
 import { useRef, useState, useLayoutEffect } from "react";
 import { Download, HardDrive, Upload } from "lucide-react";
@@ -13,16 +14,19 @@ export function Backup({ workspace, t }: { workspace: Workspace; t: Labels }) {
   const file = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<BackupPreview>();
   const [message, setMessage] = useState<Message>();
+  const [invalidRule, setInvalidRule] = useState<number>();
   const [busy, setBusy] = useState(false);
   const active = useRef<AbortController | null>(null);
   const [checking, setChecking] = useState(false);
   useLayoutEffect(() => () => active.current?.abort(), []);
   async function run(action: () => Promise<void>, failure: Message) {
     setMessage(undefined);
+    setInvalidRule(undefined);
     setBusy(true);
     try {
       await action();
-    } catch {
+    } catch (error) {
+      if (error instanceof RuleFailure) setInvalidRule(error.index + 1);
       setMessage(failure);
     } finally {
       setBusy(false);
@@ -121,7 +125,7 @@ export function Backup({ workspace, t }: { workspace: Workspace; t: Labels }) {
           role={message === "restored" ? "status" : "alert"}
           className="rounded-lg bg-accent p-3 text-sm"
         >
-          {t[message]}
+          {t[message]} {invalidRule !== undefined && t.badRule(invalidRule)}
         </p>
       )}
       {preview && (
@@ -139,6 +143,9 @@ export function Backup({ workspace, t }: { workspace: Workspace; t: Labels }) {
               )}
             </time>
           </p>
+          <p className="text-sm text-muted">
+            {t.backupFormat} v{preview.formatVersion}
+          </p>
           <table className="w-full text-left text-sm tabular-nums">
             <thead className="text-muted">
               <tr>
@@ -153,11 +160,21 @@ export function Backup({ workspace, t }: { workspace: Workspace; t: Labels }) {
             </thead>
             <tbody>
               {(
-                ["documents", "versions", "sessions", "unfinished"] as const
+                [
+                  "documents",
+                  "trashed",
+                  "versions",
+                  "archived",
+                  "ignored",
+                  "editorDrafts",
+                  "pasted",
+                  "sessions",
+                  "unfinished",
+                ] as const
               ).map((key) => (
                 <tr className="border-t border-line" key={key}>
                   <th scope="row" className="py-2 font-normal">
-                    {t.backupCounts[key]}
+                    {{ ...t.backupCounts, ...t.backupDetails }[key]}
                   </th>
                   <td className="text-right">{preview.current[key]}</td>
                   <td className="text-right font-semibold">

@@ -23,6 +23,7 @@ import {
 import { wordCandidates, defaultStopWords, type StopWords } from "./words";
 
 import {
+  clozeEngineVersion,
   hasExtraction,
   selectsTypeWithoutExtraction,
   selectionSettings,
@@ -233,7 +234,7 @@ export function analyzePractice(
     ...settings,
     rules: Object.freeze(rules.map((rule) => Object.freeze({ ...rule }))),
     grading: Object.freeze({ ...grading }),
-    engineVersion: 2,
+    engineVersion: clozeEngineVersion,
     items,
     eligibility: Object.freeze({ ...eligibility }),
     stopWords: Object.freeze({ ...stopWords }),

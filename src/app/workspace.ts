@@ -505,6 +505,10 @@ export function createWorkspace(
       return true;
     });
   }
+  function unsavedPaste() {
+    const { current, note } = state.getState();
+    return current ? "" : note;
+  }
   async function readyForBackup() {
     await editors.ready();
     practice.flushDraft();
@@ -518,7 +522,7 @@ export function createWorkspace(
       practice.failure.getState()
     )
       throw new Error("Local changes are not saved");
-    return current.current ? "" : current.note;
+    return unsavedPaste();
   }
   async function replaceBackup(preview: BackupPreview) {
     if (state.getState().restoring) throw new Error("Already replacing");
@@ -615,8 +619,17 @@ export function createWorkspace(
     exportBackup: async () =>
       storage.exportBackup(await readyForBackup(), active),
     previewBackup: async (text: string | ArrayBuffer, signal?: AbortSignal) => {
-      await readyForBackup();
-      return storage.previewBackup(text, signal);
+      const paste = await readyForBackup();
+      const preview = await storage.previewBackup(text, signal);
+      return {
+        ...preview,
+        current: { ...preview.current, pasted: paste ? 1 : 0 },
+        replace: async () => {
+          if (paste !== unsavedPaste())
+            throw new Error("Paste changed since preview");
+          return preview.replace();
+        },
+      };
     },
     replaceBackup,
     practice,

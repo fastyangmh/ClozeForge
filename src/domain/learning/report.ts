@@ -86,6 +86,25 @@ export function settle(
 }
 export type Settlement = ReturnType<typeof settle>;
 
+// Historical snapshots could select CRLF and LF as two separate targets.
+// Keep both for replay. For learning evidence, count one answer per session.
+// A Forgotten result must survive even if the other spelling was recalled.
+export function primaryEvidence(results: readonly ItemResult[]) {
+  if (!results.some((item) => item.key.includes("\\r"))) return results;
+  const unique = new Map<string, ItemResult>();
+  for (const item of results) {
+    const key = canonicalKey(item.key);
+    const prior = unique.get(key);
+    if (
+      !prior ||
+      prior.outcome === "unanswered" ||
+      (prior.outcome !== "forgotten" && item.outcome === "forgotten")
+    )
+      unique.set(key, item);
+  }
+  return [...unique.values()];
+}
+
 export function updateForgettingCounts(
   previous: ReadonlyMap<string, number>,
   results: readonly ItemResult[],

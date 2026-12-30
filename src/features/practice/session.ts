@@ -8,6 +8,7 @@ import {
   retrySummary,
   type PracticeRecord,
   updateForgettingCounts,
+  primaryEvidence,
   settle,
 } from "../../domain/learning/report";
 import { nextHint } from "../../domain/learning/hints";
@@ -363,7 +364,7 @@ function beginRound(
       latest: report,
       forgetting: original
         ? forgetting
-        : updateForgettingCounts(forgetting, record.settled),
+        : updateForgettingCounts(forgetting, primaryEvidence(record.settled)),
     });
     return report;
   }
@@ -434,7 +435,10 @@ export function restorePractice(
     history.setState({
       records: [primary],
       latest: original,
-      forgetting: updateForgettingCounts(new Map(), primary.settled),
+      forgetting: updateForgettingCounts(
+        new Map(),
+        primaryEvidence(primary.settled),
+      ),
     });
   const byKey = new Map(plan.items.map((item) => [item.key, item]));
   const items = progress.items.map(({ key }) => {

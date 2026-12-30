@@ -261,3 +261,29 @@ test.each(["random", "weakness"] as const)(
     ).rejects.toThrow();
   },
 );
+
+test("validating a saved plan rule has the same parent-owned timeout as generation", async () => {
+  const { analyzeBackup } = await import("./analysis");
+  const terminate = vi.fn();
+  vi.useFakeTimers();
+  try {
+    vi.stubGlobal(
+      "Worker",
+      class {
+        onmessage?: (event: { data: unknown }) => void;
+        postMessage() {
+          this.onmessage?.({ data: { kind: "rule", index: 2 } });
+        }
+        terminate = terminate;
+      },
+    );
+    const failure = expect(
+      analyzeBackup("{}", new AbortController().signal),
+    ).rejects.toMatchObject({ name: "RuleTimeout", index: 2 });
+    await vi.advanceTimersByTimeAsync(1600);
+    await failure;
+    expect(terminate).toHaveBeenCalledOnce();
+  } finally {
+    vi.useRealTimers();
+  }
+});

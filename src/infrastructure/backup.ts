@@ -1,3 +1,7 @@
+import type { DocumentSummary } from "../domain/document/library";
+import { backupVersion, schemaVersion } from "./versions";
+import { clozeEngineVersion } from "../domain/cloze/selection";
+import { reviewAlgorithmVersion } from "../domain/learning/weakness";
 import { newId } from "./random";
 import type { DrawSettings } from "../domain/cloze/practice";
 import { analyzeBackup } from "./analysis";
@@ -22,7 +26,10 @@ export async function exportBackup(
 ) {
   const snapshot = await db.transaction("r", db.tables, async () => ({
     format: "ClozeForge",
-    formatVersion: 1,
+    formatVersion: backupVersion,
+    schemaVersion,
+    clozeEngineVersion,
+    reviewAlgorithmVersion,
     appVersion,
     exportedAt: new Date().toISOString(),
     preferences:
@@ -95,14 +102,41 @@ export async function exportBackup(
   return JSON.stringify(snapshot);
 }
 
+function details(
+  documents: readonly DocumentSummary[],
+  editorDrafts: number,
+  draft: string | undefined,
+) {
+  return {
+    documents: documents.length,
+    trashed: documents.filter((doc) => "trashedAt" in doc).length,
+    archived: documents.reduce(
+      (n, doc) => n + (doc.archivedKeys?.length ?? 0),
+      0,
+    ),
+    ignored: documents.reduce(
+      (n, doc) => n + (doc.ignoredKeys?.length ?? 0),
+      0,
+    ),
+    pasted: draft ? 1 : 0,
+    editorDrafts,
+  };
+}
+
 // Compare the mutable records as well as counts. A rename or a different
 // draft can otherwise be lost even though the number of rows hasn't changed.
 async function inspectCurrent(db: Database) {
   return db.transaction("r", db.tables, async () => {
     const documents = await allDocuments(db);
     const progress = await db.progress.toArray();
+    const drafts = await db.editorDrafts.toArray();
+    const paste = await db.restoredDraft.get("current");
     const counts = {
-      documents: documents.length,
+      ...details(
+        documents,
+        drafts.filter((d) => d.source !== undefined).length,
+        paste,
+      ),
       versions: await db.versions.count(),
       sessions: await db.history.count(),
       unfinished: progress.length,
@@ -115,8 +149,8 @@ async function inspectCurrent(db: Database) {
       await db.preferences.get("draft"),
       await db.closedRounds.count(),
       await db.replacements.count(),
-      await db.restoredDraft.get("current"),
-      await db.editorDrafts.toArray(),
+      paste,
+      drafts,
     ]);
     return { counts, stamp };
   });
@@ -130,7 +164,7 @@ export async function previewBackup(
   const data = await analyzeBackup(text, signal);
   const { counts: current, stamp } = await inspectCurrent(db);
   const incoming = {
-    documents: data.documents.length,
+    ...details(data.documents, data.editorDrafts.length, data.draft),
     versions: data.versions.length,
     sessions: data.history.length,
     unfinished: data.progress.length,
@@ -139,6 +173,7 @@ export async function previewBackup(
     current,
     incoming,
     exportedAt: data.exportedAt,
+    formatVersion: data.formatVersion,
     replace: () => replace(db, data, stamp),
   };
 }

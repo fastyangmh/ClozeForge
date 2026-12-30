@@ -1,0 +1,212 @@
+{
+  "preferences": {
+    "grading": {
+      "strict": false,
+      "ignoreCase": true,
+      "trim": true,
+      "collapseWhitespace": true,
+      "foldWidth": true,
+      "terminalPunctuation": true
+    },
+    "eligibility": {
+      "paragraph": true,
+      "list": true,
+      "quote": true,
+      "cell": true,
+      "heading": false,
+      "code": false,
+      "plain": true,
+      "emphasis": true,
+      "inlineCode": false,
+      "link": false,
+      "deleted": false
+    },
+    "stopWords": { "english": true, "chinese": true },
+    "language": "en",
+    "theme": "dark"
+  },
+  "documents": {
+    "id": "sample",
+    "name": "Note",
+    "versionId": "rev1",
+    "createdAt": 1,
+    "openedAt": 2,
+    "sourceLength": 7,
+    "excerpt": "Node.js",
+    "favorite": true
+  },
+  "versions": {
+    "id": "rev1",
+    "documentId": "sample",
+    "revision": 1,
+    "source": "Node.js"
+  },
+  "plans": {
+    "id": "session",
+    "plan": {
+      "version": {
+        "id": "rev1",
+        "documentId": "sample",
+        "revision": 1,
+        "source": "Node.js"
+      },
+      "seed": 3,
+      "tree": {
+        "type": "root",
+        "children": [
+          {
+            "type": "paragraph",
+            "children": [
+              {
+                "type": "text",
+                "value": "Node.js",
+                "position": {
+                  "start": { "line": 1, "column": 1, "offset": 0 },
+                  "end": { "line": 1, "column": 8, "offset": 7 }
+                }
+              }
+            ],
+            "position": {
+              "start": { "line": 1, "column": 1, "offset": 0 },
+              "end": { "line": 1, "column": 8, "offset": 7 }
+            }
+          }
+        ],
+        "position": {
+          "start": { "line": 1, "column": 1, "offset": 0 },
+          "end": { "line": 1, "column": 8, "offset": 7 }
+        }
+      },
+      "percentage": 20,
+      "grading": {
+        "strict": false,
+        "ignoreCase": true,
+        "trim": true,
+        "collapseWhitespace": true,
+        "foldWidth": true,
+        "terminalPunctuation": true
+      },
+      "engineVersion": 1,
+      "items": [
+        {
+          "key": "[\"sample\",\"word\",\"Node\"]",
+          "type": "word",
+          "answer": "Node",
+          "occurrences": [
+            { "spans": [{ "nodeOffset": 0, "start": 0, "end": 4 }] }
+          ]
+        }
+      ],
+      "eligibility": {
+        "paragraph": true,
+        "list": true,
+        "quote": true,
+        "cell": true,
+        "heading": false,
+        "code": false,
+        "plain": true,
+        "emphasis": true,
+        "inlineCode": false,
+        "link": false,
+        "deleted": false
+      },
+      "stopWords": { "english": true, "chinese": true }
+    }
+  },
+  "progress": {
+    "id": "session",
+    "updatedAt": 150,
+    "status": "paused",
+    "durationMs": 0,
+    "focus": 0,
+    "occurrence": 0,
+    "items": [
+      {
+        "key": "[\"sample\",\"word\",\"Node\"]",
+        "progress": {
+          "draft": "No",
+          "outcome": "unanswered",
+          "revealedAt": null,
+          "assessedAt": null,
+          "attempts": [],
+          "hints": {
+            "events": [],
+            "clue": "",
+            "length": 0,
+            "exhausted": false
+          },
+          "errors": 0,
+          "durationMs": 0,
+          "focusedAt": null,
+          "focusedMsAtLastAttempt": 0,
+          "incorrect": false,
+          "composing": false,
+          "revealedFrom": 0
+        }
+      }
+    ],
+    "primary": {
+      "results": [
+        {
+          "key": "[\"sample\",\"word\",\"Node\"]",
+          "answer": "Node",
+          "outcome": "forgotten",
+          "attempts": [{ "at": 100, "correct": false, "durationMs": 0 }],
+          "revealedAt": 100,
+          "assessedAt": null,
+          "durationMs": 0,
+          "hints": []
+        }
+      ],
+      "durationMs": 0,
+      "completedAt": 100,
+      "settled": [
+        {
+          "key": "[\"sample\",\"word\",\"Node\"]",
+          "answer": "Node",
+          "outcome": "forgotten",
+          "attempts": [{ "at": 100, "correct": false, "durationMs": 0 }],
+          "revealedAt": 100,
+          "assessedAt": null,
+          "durationMs": 0,
+          "hints": []
+        }
+      ],
+      "retries": []
+    }
+  },
+  "earlier": {
+    "id": "earlier",
+    "updatedAt": 95,
+    "status": "paused",
+    "durationMs": 0,
+    "focus": 0,
+    "occurrence": 0,
+    "items": [
+      {
+        "key": "[\"sample\",\"word\",\"Node\"]",
+        "progress": {
+          "draft": "old guess",
+          "outcome": "unanswered",
+          "revealedAt": null,
+          "assessedAt": null,
+          "attempts": [{ "correct": false, "durationMs": 0, "at": 95 }],
+          "hints": {
+            "events": [],
+            "clue": "",
+            "length": 0,
+            "exhausted": false
+          },
+          "errors": 1,
+          "durationMs": 0,
+          "focusedAt": null,
+          "focusedMsAtLastAttempt": 0,
+          "incorrect": true,
+          "composing": false,
+          "revealedFrom": 0
+        }
+      }
+    ],
+    "primary": null
+  }
+}
