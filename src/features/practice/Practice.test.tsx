@@ -362,3 +362,26 @@ test("strict matching overrides tolerances for inline and explicit checks, inclu
     expect(screen.getByRole("status").textContent).toBe("Correct!");
   }
 });
+
+test("a hint beside a repeated blank keeps focus and the full draft while the keyboard advances only the clue", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await user.type(screen.getByRole("textbox"), "Consumer Consumer");
+  await user.click(screen.getByRole("button", { name: "Start practice" }));
+  const [first, second] = await screen.findAllByRole("textbox");
+  const hints = screen.getAllByRole("button", { name: "Hint" });
+  await user.type(second!, "Co");
+  await user.click(hints[1]!);
+  expect(document.activeElement).toBe(second);
+  expect(screen.getAllByText("________")).toHaveLength(2);
+  await user.keyboard("{Alt>}h{/Alt}");
+  expect(screen.getAllByText("C_______")).toHaveLength(2);
+  expect(first).toHaveProperty("value", "Co");
+  expect(second).toHaveProperty("value", "Co");
+  expect(screen.getByRole("progressbar")).toHaveProperty("value", 0);
+  expect(screen.getByRole("status").textContent).not.toMatch(/incorrect/i);
+  await user.keyboard("nsumer");
+  expect(screen.getByRole("status").textContent).toMatch(/assisted/i);
+  expect(screen.getByRole("progressbar")).toHaveProperty("value", 1);
+  expect(screen.queryByRole("button", { name: "Hint" })).toBeNull();
+});

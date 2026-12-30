@@ -1,8 +1,11 @@
+import { nextHint, type HintHistory } from "../../domain/learning/hints";
 import { createStore, type StoreApi } from "zustand";
 import type { PracticeSession } from "../../domain/cloze/practice";
 import { grade } from "../../domain/learning/grade";
 
 type Progress = {
+  outcome: "recalled" | "assisted" | null;
+  hints: HintHistory;
   composing: boolean;
   errors: number;
   draft: string;
@@ -28,6 +31,8 @@ export function beginPractice(plan: PracticeSession) {
   const items = plan.items.map(({ answer, occurrences }, index) => {
     const progress = createStore<Progress>(() => ({
       draft: "",
+      outcome: null,
+      hints: { events: [], clue: "", length: 0, exhausted: false },
       result: null,
       errors: 0,
       composing: false,
@@ -56,12 +61,21 @@ export function beginPractice(plan: PracticeSession) {
   const active = createStore<SessionItem>(() => first);
 
   const completed = createStore<number>(() => 0);
+  function requestHint(item: SessionItem, at: number) {
+    const { result, hints, composing } = item.progress.getState();
+    if (result === "correct" || composing || hints.exhausted) return;
+    item.progress.setState({ hints: nextHint(item.answer, hints, at) });
+  }
   function check(item: SessionItem, draft: string, explicit = false) {
     const { progress, answer } = item;
-    const { result, errors } = progress.getState();
+    const { result, errors, hints } = progress.getState();
     if (result === "correct") return false;
     if (grade(answer, draft, plan.grading)) {
-      progress.setState({ result: "correct", draft: "" });
+      progress.setState({
+        result: "correct",
+        outcome: hints.events.length ? "assisted" : "recalled",
+        draft: "",
+      });
       completed.setState((n) => n + 1);
       return true;
     }
@@ -74,7 +88,17 @@ export function beginPractice(plan: PracticeSession) {
     const item = active.getState();
     return check(item, item.progress.getState().draft, true);
   }
-  return { plan, items, positions, pieces, active, completed, check, submit };
+  return {
+    plan,
+    items,
+    positions,
+    pieces,
+    active,
+    completed,
+    check,
+    submit,
+    requestHint,
+  };
 }
 
 export type ActivePractice = ReturnType<typeof beginPractice>;
