@@ -10,9 +10,8 @@ import {
   TextCursorInput,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { type PracticeSession } from "../domain/cloze/practice";
 import { Library } from "../features/library/Library";
-import { Practice } from "../features/practice/Practice";
+import { Practice, beginPractice } from "../features/practice/Practice";
 import { Appearance } from "./Appearance";
 import { routes, useCompactLayout, useRoute } from "./navigation";
 import { useLanguage, usePreferences } from "./preferences";
@@ -39,7 +38,9 @@ export function App() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const open = compact ? drawerOpen : desktopOpen;
   const setOpen = compact ? setDrawerOpen : setDesktopOpen;
-  const [session, setSession] = useState<PracticeSession | null>(null);
+  const [session, setSession] = useState<ReturnType<
+    typeof beginPractice
+  > | null>(null);
   const [draft] = useState(() => createStore<string>(() => ""));
   const note = useStore(draft, (text) => (route === "document" ? text : ""));
   const t = useLanguage();
@@ -110,7 +111,11 @@ export function App() {
             {t[route]}
           </h2>
           {route === "library" && (
-            <Library draft={draft} t={t} onStart={setSession} />
+            <Library
+              draft={draft}
+              t={t}
+              onStart={(plan) => setSession(beginPractice(plan))}
+            />
           )}
           {route === "document" &&
             (note.trim() ? (

@@ -86,3 +86,23 @@ test("practice keeps Markdown structure and treats links, images and code as ine
   expect(screen.queryByRole("img")).toBeNull();
   expect(screen.getByRole("textbox", { name: "Answer" })).toBeTruthy();
 });
+
+test("returning to the in-memory Practice Session keeps the outcome on its original version", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await user.type(screen.getByRole("textbox"), "Redis");
+  await user.click(screen.getByRole("button", { name: "Start practice" }));
+  await user.type(
+    await screen.findByRole("textbox", { name: "Answer" }),
+    "Redis{Enter}",
+  );
+  await user.click(screen.getByRole("button", { name: "Toggle navigation" }));
+  await user.click(screen.getByRole("link", { name: "Library" }));
+  await user.clear(
+    await screen.findByRole("textbox", { name: "Markdown note" }),
+  );
+  await user.type(screen.getByRole("textbox"), "Cache");
+  await user.click(screen.getByRole("link", { name: "Practice" }));
+  expect((await screen.findByRole("article")).textContent).toBe("Redis");
+  expect(screen.getByRole("status").textContent).toBe("Correct!");
+});
