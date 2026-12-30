@@ -1,3 +1,4 @@
+import { privateInput } from "../../app/ui/privateInput";
 import { RevisionAction } from "./RevisionAction";
 import type { ProposedRevision } from "../../domain/document/document";
 import { useEffect, useState, useMemo } from "react";
@@ -96,9 +97,7 @@ function Source({
       {editing ? (
         <>
           <textarea
-            autoComplete="off"
-            spellCheck={false}
-            autoCorrect="off"
+            {...privateInput}
             autoCapitalize="off"
             autoFocus
             aria-label={t.documentSource}

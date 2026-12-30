@@ -780,7 +780,7 @@ test("safe destinations keep context and wait for a learner decision per referen
   expect(article.textContent).toMatch(/Unsafe.*Unsupported/);
   expect(screen.getAllByRole("button", { name: /Load image/ })).toHaveLength(2);
   const image = screen.getByRole("button", {
-    name: /Load image.*Diagram.*images\.example\.invalid/,
+    name: /Load image · images\.example\.invalid.*Diagram/,
   });
   const open = vi.spyOn(window, "open").mockReturnValue(null);
   const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);

@@ -17,7 +17,7 @@ test("image permission is limited to an anonymous request for this destination a
   );
   expect(timeout).toHaveBeenCalledOnce();
   expect(request).toHaveBeenCalledWith(
-    url,
+    url.href,
     expect.objectContaining({
       credentials: "omit",
       cache: "no-store",
@@ -44,5 +44,28 @@ test("failed and non-image responses never reach the renderer", async () => {
       ),
     ).rejects.toThrow();
     expect(response.bodyUsed).toBe(false);
+  }
+});
+
+test("a damaged saved destination cannot bypass validation at the browser boundary", async () => {
+  const open = vi.fn();
+  vi.stubGlobal("window", { open });
+  try {
+    const request = vi
+      .spyOn(globalThis, "fetch")
+      .mockRejectedValue(new Error("No network"));
+    const address = {
+      host: "example.invalid",
+      href: "javascript:void",
+      protocol: "https:",
+    };
+    references.visit(address);
+    await expect(
+      references.requestImage(address, new AbortController().signal),
+    ).rejects.toThrow();
+    expect(open).not.toHaveBeenCalled();
+    expect(request).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
   }
 });

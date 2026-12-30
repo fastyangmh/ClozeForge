@@ -1,3 +1,4 @@
+import type { WebDestination } from "../../domain/document/destinations";
 import { useEffect, useState, useRef } from "react";
 import type { Workspace } from "../../app/workspace";
 import { ExternalLink, ImageOff } from "lucide-react";
@@ -5,7 +6,7 @@ import type { Labels } from "../../app/preferences";
 
 type Props = {
   references: Workspace["references"];
-  url: URL;
+  url: WebDestination;
   t: Labels["reference"];
 };
 
@@ -81,7 +82,7 @@ export function ReferenceImage({
       </span>
       <button
         type="button"
-        aria-label={t.load + " " + alt + " · " + url.host}
+        aria-label={t.load + " · " + url.host + " — " + alt}
         className="min-h-9 max-w-full px-1 text-left focus-visible:-outline-offset-2 font-semibold text-primary underline underline-offset-4"
         disabled={state === "loading"}
         onClick={load}

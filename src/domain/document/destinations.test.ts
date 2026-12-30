@@ -1,11 +1,10 @@
 import { expect, test } from "vitest";
-import { destinations } from "./destinations";
+import { destinations, webDestination } from "./destinations";
 import { createDocument } from "./document";
 import { parseDocument } from "./parse";
 
 test("only fully qualified web references without embedded credentials can be offered", () => {
-  const resolve = destinations({ type: "root", children: [] });
-  const target = (url: string) => resolve({ type: "image", url });
+  const target = webDestination;
   expect(target("HTTPS://EXAMPLE.INVALID/path")?.href).toBe(
     "https://example.invalid/path",
   );
@@ -45,4 +44,45 @@ test("an earlier reference definition cannot be overridden by a later one", () =
       children: [],
     }),
   ).toBeUndefined();
+});
+
+test("one parsed reference definition serves repeated links and images across the worker boundary", () => {
+  const tree = structuredClone(
+    parseDocument(
+      createDocument(
+        "Fixture",
+        "![Diagram][ref] [Guide][ref]\n\n[ref]: https://site.example.invalid/guide",
+      ).version,
+    ),
+  );
+  const resolve = destinations(tree);
+  expect(tree.destinations?.size).toBe(1);
+  const first = resolve({
+    type: "imageReference",
+    identifier: "ref",
+    referenceType: "full",
+  });
+  expect(first?.href).toBe("https://site.example.invalid/guide");
+  expect(
+    resolve({
+      type: "linkReference",
+      identifier: "ref",
+      referenceType: "full",
+      children: [],
+    }),
+  ).toBe(first);
+});
+
+test("legacy trees without a usable reference index still support consent", () => {
+  const original = parseDocument(
+    createDocument("Old", "[Manual](https://example.invalid)").version,
+  );
+  const legacy = JSON.parse(JSON.stringify(original));
+  expect(
+    destinations(legacy)({
+      type: "link",
+      url: "https://example.invalid",
+      children: [],
+    })?.host,
+  ).toBe("example.invalid");
 });

@@ -3,6 +3,7 @@ import {
   test,
   type BrowserContext,
   type Request,
+  type Page,
 } from "@playwright/test";
 import { answerFields } from "./answers";
 import { watchForErrors } from "./errors";
@@ -32,7 +33,10 @@ async function observe(context: BrowserContext, origin: string) {
   const remote: Request[] = [];
   const local: Request[] = [];
   const sockets: string[] = [];
-  context.on("page", (p) => p.on("websocket", (s) => sockets.push(s.url())));
+  const watchSockets = (page: Page) =>
+    page.on("websocket", (socket) => sockets.push(socket.url()));
+  context.pages().forEach(watchSockets);
+  context.on("page", watchSockets);
   context.on("request", (request) => {
     const url = new URL(request.url());
     if (url.protocol === "blob:" || url.protocol === "data:") return;
@@ -104,7 +108,14 @@ for (const locale of ["en", "zh-TW"]) {
       const t = (en: string, zh: string) => (locale === "en" ? en : zh);
       const errors = watchForErrors(page);
       const traffic = await observe(context, baseURL!);
-      page.on("websocket", (socket) => errors.push(socket.url()));
+      const inert = async () => {
+        await expect(page).toHaveTitle("ClozeForge");
+        await expect(
+          page.locator(
+            "main script,main iframe,main object,main embed,main img[src*=third]",
+          ),
+        ).toHaveCount(0);
+      };
       const press = (name: string) =>
         page.getByRole("button", { name, exact: true }).press("Enter");
       await page.goto("/");
@@ -124,10 +135,12 @@ for (const locale of ["en", "zh-TW"]) {
       );
       await note.press("Control+v");
       await expect(note).toHaveValue(source);
+      await inert();
       await press(t("Preview count", "預覽題數"));
       await expect(
         page.getByRole("region", { name: t("Draw preview", "出題預覽") }),
       ).toBeVisible();
+      await inert();
       await note.fill("");
       await page.locator("input[type=file]").setInputFiles({
         name: "SyntheticNote847.md",
@@ -135,14 +148,17 @@ for (const locale of ["en", "zh-TW"]) {
         mimeType: "text/markdown",
       });
       await expect(note).toHaveValue(source);
+      await inert();
       await page
         .getByRole("link", { name: t("Open document", "開啟文件") })
         .press("Enter");
       await expect(page.locator("pre")).toContainText("Raw markup ran");
+      await inert();
       await press(t("Edit Markdown", "編輯 Markdown"));
       await expect(
         page.getByRole("textbox", { name: t("Document source", "文件原文") }),
       ).toHaveValue(source);
+      await inert();
       await page.goto("/#/library");
       await press(t("Start practice", "開始練習"));
       const article = page.getByRole("article");
@@ -160,6 +176,7 @@ for (const locale of ["en", "zh-TW"]) {
           name: new RegExp(t("Open link", "開啟連結")),
         }),
       ).toHaveCount(1);
+      await inert();
       await answerFields(page).fill("PrivateGuess573");
       await answerFields(page).press("Enter");
       await answerFields(page).press("Alt+r");
@@ -170,6 +187,7 @@ for (const locale of ["en", "zh-TW"]) {
       await expect(
         page.getByText("Redis", { exact: true }).first(),
       ).toBeVisible();
+      await inert();
       await page.evaluate(async () => {
         await (await navigator.serviceWorker.ready).update();
       });

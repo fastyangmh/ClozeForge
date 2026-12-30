@@ -1,10 +1,20 @@
+import {
+  supportedImage,
+  webDestination,
+  type WebDestination,
+} from "../domain/document/destinations";
+function verified(url: WebDestination) {
+  const checked = webDestination(url.href);
+  return checked && checked.host === url.host && checked.href === url.href;
+}
 // Called only after confirmation for this specific occurrence and destination.
 export const references = {
-  visit(url: URL) {
-    window.open(url.href, "_blank", "noopener,noreferrer");
+  visit(url: WebDestination) {
+    if (verified(url)) window.open(url.href, "_blank", "noopener,noreferrer");
   },
-  async requestImage(url: URL, signal: AbortSignal) {
-    const response = await fetch(url, {
+  async requestImage(url: WebDestination, signal: AbortSignal) {
+    if (!verified(url)) throw new Error("Invalid image address");
+    const response = await fetch(url.href, {
       signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
       credentials: "omit",
       cache: "no-store",
@@ -14,8 +24,7 @@ export const references = {
     if (!response.ok) throw new Error("Unavailable image");
     const mime =
       response.headers.get("content-type")?.split(";")[0]?.trim() ?? "";
-    if (!/^image\/(png|jpeg|webp|gif|avif|bmp|apng)$/i.test(mime))
-      throw new Error("Unsupported image");
+    if (!supportedImage(mime)) throw new Error("Unsupported image");
     return response.blob();
   },
 };
