@@ -371,11 +371,10 @@ export function Library({
           retry={retry}
         />
       </section>
-      {preferences === "saved" && (
-        <p className="mt-4 text-center text-sm text-primary">
-          {t.savedPreferences}
-        </p>
-      )}
+      {/* Keep the action buttons still while a rule field commits on blur. */}
+      <p className="mt-4 min-h-5 text-center text-sm text-primary">
+        {preferences === "saved" ? t.savedPreferences : null}
+      </p>
       <p className="mt-5 flex items-center justify-center gap-2 text-sm text-muted">
         <LockKeyhole size={15} aria-hidden />
         {t.privacy}
