@@ -112,6 +112,7 @@ export function InlineAnswer({
           <input
             ref={input}
             data-item={item.number}
+            data-occurrence={piece.occurrenceIndex}
             tabIndex={tabIndex}
             aria-label={
               session.items.length === 1
@@ -129,7 +130,7 @@ export function InlineAnswer({
             spellCheck={false}
             autoCapitalize="off"
             className="scroll-mb-52 w-full min-w-0 rounded-md border border-primary bg-background pr-8 pl-2 py-1 font-normal aria-invalid:border-red-500"
-            onFocus={() => session.focus(item)}
+            onFocus={() => session.focus(item, piece.occurrenceIndex)}
             onBlur={() => session.blur(item)}
             onCompositionStart={() => {
               item.progress.setState({ composing: true });
