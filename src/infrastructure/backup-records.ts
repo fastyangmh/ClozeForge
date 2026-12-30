@@ -1,5 +1,9 @@
 import { manualMarks } from "../domain/cloze/manual";
-import { acceptsType, includesType } from "../domain/cloze/selection";
+import {
+  hasExtraction,
+  canProduceType,
+  selectsTypeWithoutExtraction,
+} from "../domain/cloze/selection";
 import type { Backup } from "./backup-format";
 import { parseDocument } from "../domain/document/parse";
 import type { DocumentVersion } from "../domain/document/document";
@@ -36,7 +40,7 @@ type Items = PracticeSession["items"];
 function checkSelection(plan: PracticeSession) {
   const { items, tree, eligibility, version } = plan;
   const marks = new Map<string, string>();
-  if (includesType(plan, "custom"))
+  if (selectsTypeWithoutExtraction(plan, "custom"))
     for (const { answer, occurrence } of manualMarks(tree, eligibility)) {
       marks.set(JSON.stringify(occurrence), answer);
     }
@@ -60,7 +64,7 @@ function checkSelection(plan: PracticeSession) {
   const spans: TextSpan[] = [];
   for (const item of items) {
     check(
-      acceptsType(plan, item.type) &&
+      canProduceType(plan, item.type) &&
         !keys.has(item.key) &&
         item.key === itemKey(version.documentId, item.type, item.answer),
     );
@@ -76,10 +80,7 @@ function checkSelection(plan: PracticeSession) {
         continue;
       }
       check(!occurrence.delimiters);
-      if (item.type === "custom")
-        check(
-          plan.rules.some((rule) => rule.enabled && rule.kind === "extract"),
-        );
+      if (item.type === "custom") check(hasExtraction(plan.rules));
       const first = occurrence.spans[0]!;
       check(
         locations.get(first.nodeOffset)?.some((find) => {

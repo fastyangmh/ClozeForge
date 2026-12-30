@@ -15,7 +15,7 @@ export function selectionSettings({
 }: Partial<SelectionSettings>): SelectionSettings {
   return { clozeType, mixedTypes, parseMarks };
 }
-export function includesType(
+export function selectsTypeWithoutExtraction(
   { clozeType, mixedTypes, parseMarks }: SelectionSettings,
   type: ClozeType,
 ) {
@@ -27,13 +27,16 @@ export function includesType(
   );
 }
 
-export function acceptsType(
+export function canProduceType(
   settings: SelectionSettings & { rules: readonly RegexRule[] },
   type: ClozeType,
 ) {
   return (
-    includesType(settings, type) ||
-    (type === "custom" &&
-      settings.rules.some((rule) => rule.enabled && rule.kind === "extract"))
+    selectsTypeWithoutExtraction(settings, type) ||
+    (type === "custom" && hasExtraction(settings.rules))
   );
+}
+
+export function hasExtraction(rules: readonly RegexRule[]) {
+  return rules.some((rule) => rule.enabled && rule.kind === "extract");
 }

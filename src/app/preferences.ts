@@ -170,6 +170,16 @@ const messages = {
     clozeType: "Cloze type",
     word: "Word",
     sentence: "Sentence",
+    ruleStages: (before: number, included: number, retained: number) =>
+      before +
+      (before === 1 ? " candidate" : " candidates") +
+      " · " +
+      included +
+      " after Include · " +
+      retained +
+      " after Exclude",
+    ruleFailed: (n: number) =>
+      "Rule " + n + " failed. Edit or disable it, or retry.",
     regexRules: "Regex rules",
     rule: "Rule",
     enableRule: "Enable rule",
@@ -413,6 +423,14 @@ const messages = {
     clozeType: "挖空類型",
     word: "單詞",
     sentence: "句子",
+    ruleStages: (before: number, included: number, retained: number) =>
+      before +
+      " 個候選項目 · 包含後 " +
+      included +
+      " 個 · 排除後 " +
+      retained +
+      " 個",
+    ruleFailed: (n: number) => "規則 " + n + " 執行失敗。請編輯、停用或重試。",
     regexRules: "正規表示式規則",
     rule: "規則",
     enableRule: "啟用規則",

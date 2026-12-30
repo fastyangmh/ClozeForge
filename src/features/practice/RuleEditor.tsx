@@ -1,4 +1,10 @@
-import { useEffect, useRef } from "react";
+import {
+  type ComponentProps,
+  useEffectEvent,
+  useState,
+  useEffect,
+  useRef,
+} from "react";
 import { Plus, Trash2 } from "lucide-react";
 import type { Labels } from "../../app/preferences";
 import { Button } from "../../app/ui/Button";
@@ -8,12 +14,60 @@ import type { RegexRule } from "../../domain/cloze/rules";
 const kinds = ["include", "exclude", "extract"] as const;
 const fieldStyle =
   "block w-full min-w-0 rounded-md border border-line bg-panel px-2 py-2 text-foreground";
+function RuleInput({
+  value,
+  commit,
+  onEdit,
+  ...props
+}: {
+  value: string;
+  commit: (value: string) => void;
+  onEdit: () => void;
+} & ComponentProps<"input">) {
+  const [draft, setDraft] = useState<string | null>(null);
+  function flush() {
+    if (draft === null) return;
+    if (draft !== value) commit(draft);
+    setDraft(null);
+  }
+  const save = useEffectEvent(flush);
+  useEffect(() => {
+    if (draft === null) return;
+    const saveDraft = () => save();
+    const timer = setTimeout(saveDraft, 500);
+    window.addEventListener("pagehide", saveDraft);
+    window.addEventListener("hashchange", saveDraft);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("pagehide", saveDraft);
+      window.removeEventListener("hashchange", saveDraft);
+    };
+  }, [draft]);
+  return (
+    <input
+      {...props}
+      type="text"
+      className={fieldStyle + " font-mono"}
+      autoComplete="off"
+      autoCapitalize="off"
+      spellCheck={false}
+      value={draft ?? value}
+      onChange={(event) => {
+        onEdit();
+        setDraft(event.currentTarget.value);
+      }}
+      onBlur={flush}
+    />
+  );
+}
+
 export function RuleEditor({
   rules,
   onChange,
   t,
   analysis,
   onTest,
+  onDraft,
   retry,
   disabled = false,
 }: {
@@ -22,11 +76,18 @@ export function RuleEditor({
   t: Labels;
   analysis: ReturnType<typeof useAnalysis>;
   onTest?: () => void;
+  onDraft?: () => void;
   retry: () => void;
   disabled?: boolean;
 }) {
   const panel = useRef<HTMLDetailsElement>(null);
-  const { issue, results } = analysis;
+  const { issue, results, stages } = analysis;
+  function invalidate() {
+    if (issue || results.length || analysis.status !== "idle") {
+      onDraft?.();
+      analysis.cancel();
+    }
+  }
   useEffect(() => {
     if (issue && panel.current) panel.current.open = true;
   }, [issue]);
@@ -110,30 +171,23 @@ export function RuleEditor({
                 </label>
                 <label className="min-w-0">
                   {t.pattern}
-                  <input
+                  <RuleInput
                     data-pattern={index}
-                    type="text"
-                    className={fieldStyle + " font-mono"}
                     aria-label={t.pattern + " " + number}
-                    autoComplete="off"
-                    autoCapitalize="off"
-                    spellCheck={false}
                     aria-invalid={!!result?.error}
                     value={rule.pattern}
-                    onChange={(e) => change(index, { pattern: e.target.value })}
+                    commit={(pattern) => change(index, { pattern })}
+                    onEdit={invalidate}
                   />
                 </label>
                 <label>
                   {t.flags}
-                  <input
-                    type="text"
-                    className={fieldStyle + " font-mono"}
+                  <RuleInput
                     aria-label={t.flags + " " + number}
-                    autoComplete="off"
-                    autoCapitalize="off"
-                    spellCheck={false}
+                    aria-invalid={!!result?.error}
                     value={rule.flags}
-                    onChange={(e) => change(index, { flags: e.target.value })}
+                    commit={(flags) => change(index, { flags })}
+                    onEdit={invalidate}
                   />
                 </label>
               </div>
@@ -151,6 +205,11 @@ export function RuleEditor({
             </fieldset>
           );
         })}
+        {stages && (
+          <p className="mb-3 font-medium text-primary" aria-live="polite">
+            {t.ruleStages(stages.before, stages.included, stages.retained)}
+          </p>
+        )}
         <div className="mb-4 flex flex-wrap gap-2">
           <Button
             size="sm"
@@ -182,7 +241,9 @@ export function RuleEditor({
           <p className="mb-2 font-medium">
             {issue.kind === "timeout"
               ? t.ruleTimeout(issue.index + 1)
-              : t.badRule(issue.index + 1)}
+              : issue.kind === "execution"
+                ? t.ruleFailed(issue.index + 1)
+                : t.badRule(issue.index + 1)}
           </p>
           <div className="flex flex-wrap gap-2">
             <Button

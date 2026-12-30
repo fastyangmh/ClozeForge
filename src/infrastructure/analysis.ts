@@ -1,5 +1,5 @@
-import type { RuleResult } from "../domain/cloze/rules";
-import { acceptsType, selectionSettings } from "../domain/cloze/selection";
+import type { RuleResult, RuleStages } from "../domain/cloze/rules";
+import { canProduceType, selectionSettings } from "../domain/cloze/selection";
 import { defaultGrading } from "../domain/learning/grade";
 import { defaultStopWords } from "../domain/cloze/words";
 import { defaultEligibility } from "../domain/document/eligibility";
@@ -11,10 +11,14 @@ import type {
   PracticeInput,
 } from "./analysis-task";
 
-export class RuleTimeout extends Error {
-  override name = "RuleTimeout";
-  constructor(readonly index: number) {
-    super("Regex timed out");
+export class RuleFailure extends Error {
+  constructor(
+    readonly index: number,
+    readonly results: RuleResult[],
+    readonly kind: "timeout" | "execution",
+  ) {
+    super(kind === "timeout" ? "Regex timed out" : "Rule execution failed");
+    this.name = kind === "timeout" ? "RuleTimeout" : "RuleFailure";
   }
 }
 
@@ -29,14 +33,31 @@ async function request(job: AnalysisRequest, signal: AbortSignal) {
     return await new Promise<AnalysisReply>((resolve, reject) => {
       cancel = () => reject(signal.reason);
       signal.addEventListener("abort", cancel, { once: true });
+      let running: number | null = null;
+      const completed: RuleResult[] = [];
+      const fail = () =>
+        reject(
+          running === null
+            ? new Error("Analysis failed")
+            : new RuleFailure(running, completed, "execution"),
+        );
       worker.onmessage = ({ data }: MessageEvent<AnalysisReply>) => {
         clearTimeout(timer);
+        if (data?.kind === "failed") {
+          fail();
+          return;
+        }
         if (data?.kind !== "rule") {
           resolve(data);
           return;
         }
         const { index } = data;
-        if (index === null) return;
+        if (index === null) {
+          if (running !== null && data.result) completed[running] = data.result;
+          running = null;
+          return;
+        }
+        running = index;
         if (
           job.kind !== "practice" ||
           !job.input.settings.rules?.[index]?.enabled
@@ -44,10 +65,12 @@ async function request(job: AnalysisRequest, signal: AbortSignal) {
           reject(new Error("Unexpected rule progress"));
           return;
         }
-        timer = setTimeout(() => reject(new RuleTimeout(index)), 1500);
+        timer = setTimeout(
+          () => reject(new RuleFailure(index, completed, "timeout")),
+          1500,
+        );
       };
-      worker.onerror = worker.onmessageerror = () =>
-        reject(new Error("Analysis failed"));
+      worker.onerror = worker.onmessageerror = fail;
       if (job.kind === "backup" && typeof job.text !== "string")
         worker.postMessage(job, [job.text]);
       else worker.postMessage(job);
@@ -68,7 +91,7 @@ function sameSettings<T extends object>(expected: T, actual: T) {
 export async function analyzeDocument(
   input: PracticeInput,
   signal: AbortSignal,
-  report?: (results: RuleResult[]) => void,
+  report?: (results: RuleResult[], stages: RuleStages | null) => void,
 ) {
   const reply = await request({ kind: "practice", input }, signal);
   if (reply.kind !== "practice") throw new Error("Analysis failed");
@@ -87,7 +110,7 @@ export async function analyzeDocument(
     )
   )
     throw new Error("Incomplete rule evaluation");
-  report?.(results);
+  report?.(results, reply.stages);
   if (plan === null) return null;
   const { version } = input.document;
   if (
@@ -116,7 +139,7 @@ export async function analyzeDocument(
     !plan.items.length ||
     plan.items.some(
       (item) =>
-        !acceptsType(plan, item.type) ||
+        !canProduceType(plan, item.type) ||
         !item.key ||
         !item.answer ||
         !item.occurrences.length ||

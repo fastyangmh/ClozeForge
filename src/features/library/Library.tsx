@@ -1,7 +1,10 @@
 import { RuleEditor } from "../practice/RuleEditor";
 import { createDocument } from "../../domain/document/document";
 import { ClozeOptions } from "./ClozeOptions";
-import { includesType } from "../../domain/cloze/selection";
+import {
+  hasExtraction,
+  selectsTypeWithoutExtraction,
+} from "../../domain/cloze/selection";
 import { useAnalysis, practiceSettings } from "../../app/useAnalysis";
 import { FilterOptions } from "./FilterOptions";
 import type { Workspace } from "../../app/workspace";
@@ -274,7 +277,7 @@ export function Library({
           t={t}
           onChange={setEligibility}
         />
-        {includesType(defaults, "word") && (
+        {selectsTypeWithoutExtraction(defaults, "word") && (
           <details className="border-t border-line px-5 text-sm">
             <summary className="cursor-pointer py-3 font-medium text-primary">
               {t.filters}
@@ -349,11 +352,7 @@ export function Library({
                 !note.trim() ||
                 busy ||
                 analysis.status === "analyzing" ||
-                (clozeType === "custom" &&
-                  !parseMarks &&
-                  !rules.some(
-                    (rule) => rule.enabled && rule.kind === "extract",
-                  ))
+                (clozeType === "custom" && !parseMarks && !hasExtraction(rules))
               }
               onClick={start}
             >

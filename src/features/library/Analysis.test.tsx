@@ -179,3 +179,28 @@ test("a delayed rule on Fresh draw is recoverable without replacing an active dr
   await act(async () => job.deliver());
   expect(field).toHaveProperty("value", "Re");
 });
+
+test("pattern edits stay local until committed, and the next analysis reads the latest input", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await user.type(screen.getByRole("textbox"), "Redis Kafka Redis");
+  await user.click(screen.getByText("Regex rules"));
+  await user.click(screen.getByRole("button", { name: "Add rule" }));
+  const writes = vi.fn();
+  const unsubscribe = usePreferences.subscribe(writes);
+  try {
+    await user.type(
+      screen.getByRole("textbox", { name: "Pattern 1" }),
+      "Redis",
+    );
+    expect(writes).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Test rules" }));
+    expect(await screen.findByText("1 matching item")).toBeTruthy();
+    expect(writes).toHaveBeenCalledOnce();
+    expect(
+      screen.getByText("2 candidates · 1 after Include · 1 after Exclude"),
+    ).toBeTruthy();
+  } finally {
+    unsubscribe();
+  }
+});

@@ -1,4 +1,4 @@
-import type { RuleResult } from "../domain/cloze/rules";
+import type { RuleResult, RuleStages } from "../domain/cloze/rules";
 import { selectionSettings } from "../domain/cloze/selection";
 import { practiceSeed } from "../infrastructure/random";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
@@ -7,7 +7,7 @@ import type {
   PracticeSession,
   PracticeSettings,
 } from "../domain/cloze/practice";
-import { analyzeDocument, RuleTimeout } from "../infrastructure/analysis";
+import { analyzeDocument, RuleFailure } from "../infrastructure/analysis";
 import type { PracticeInput } from "../infrastructure/analysis-task";
 
 // Send only generation settings to the worker, leaving UI actions and saved trees behind.
@@ -22,10 +22,11 @@ export function practiceSettings(settings: Required<PracticeSettings>) {
   };
 }
 
-type RuleIssue = { kind: "syntax" | "timeout"; index: number };
+type RuleIssue = { kind: "syntax" | "timeout" | "execution"; index: number };
 type Status = "idle" | "saving" | "analyzing" | "empty" | "failed";
 export function useAnalysis(onStart: (plan: PracticeSession) => void) {
   const [status, setStatus] = useState<Status>("idle");
+  const [stages, setStages] = useState<RuleStages | null>(null);
   const [issue, setIssue] = useState<RuleIssue | null>(null);
   const [results, setResults] = useState<RuleResult[]>([]);
   const [preview, setPreview] = useState(false);
@@ -35,6 +36,7 @@ export function useAnalysis(onStart: (plan: PracticeSession) => void) {
     active.current = null;
     setIssue(null);
     setResults([]);
+    setStages(null);
     setStatus("idle");
   }, []);
   useLayoutEffect(() => {
@@ -69,7 +71,8 @@ export function useAnalysis(onStart: (plan: PracticeSession) => void) {
       plan = await analyzeDocument(
         { ...input, seed: practiceSeed() },
         signal,
-        (values) => {
+        (values, summary) => {
+          setStages(summary);
           counts = values;
         },
       );
@@ -83,8 +86,9 @@ export function useAnalysis(onStart: (plan: PracticeSession) => void) {
       }
     } catch (error) {
       if (signal.aborted) return;
-      if (error instanceof RuleTimeout) {
-        setIssue({ kind: "timeout", index: error.index });
+      if (error instanceof RuleFailure) {
+        setResults(error.results);
+        setIssue({ kind: error.kind, index: error.index });
         setStatus("idle");
       } else setStatus("failed");
       return;
@@ -95,5 +99,5 @@ export function useAnalysis(onStart: (plan: PracticeSession) => void) {
     setStatus(plan ? "idle" : "empty");
     if (plan && !testOnly) onStart(plan);
   }
-  return { status, cancel, run, results, issue, preview };
+  return { status, cancel, run, results, stages, issue, preview };
 }

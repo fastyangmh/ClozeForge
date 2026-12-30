@@ -1,4 +1,4 @@
-import { mixedChoices } from "../../domain/cloze/selection";
+import { hasExtraction, mixedChoices } from "../../domain/cloze/selection";
 import { usePreferences, type Labels } from "../../app/preferences";
 
 export function ClozeOptions({ t }: { t: Labels }) {
@@ -70,8 +70,7 @@ export function ClozeOptions({ t }: { t: Labels }) {
               ? clozeType === "custom"
                 ? t.allMarks
                 : t.reserveMarks
-              : clozeType === "custom" &&
-                  !rules.some((rule) => rule.enabled && rule.kind === "extract")
+              : clozeType === "custom" && !hasExtraction(rules)
                 ? t.disabledMarks
                 : t.literalMarks}
           </p>

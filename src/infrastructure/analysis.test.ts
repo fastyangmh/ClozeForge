@@ -151,8 +151,79 @@ test("worker reports all counts, identifies invalid syntax, and does not hand of
     report,
   );
   expect(plan).toBeNull();
-  expect(report).toHaveBeenCalledWith([
-    { count: 1 },
-    { count: null, error: "syntax" },
-  ]);
+  expect(report).toHaveBeenCalledWith(
+    [{ count: 1 }, { count: null, error: "syntax" }],
+    null,
+  );
+});
+
+test("a delayed rule preserves earlier counts and syntax diagnostics without a partial session", async () => {
+  vi.useFakeTimers();
+  try {
+    vi.stubGlobal(
+      "Worker",
+      class {
+        onmessage?: (event: { data: unknown }) => void;
+        postMessage() {
+          for (const [index, result] of [
+            { count: 1 },
+            { count: null, error: "syntax" },
+            undefined,
+          ].entries()) {
+            this.onmessage?.({ data: { kind: "rule", index } });
+            if (result)
+              this.onmessage?.({ data: { kind: "rule", index: null, result } });
+          }
+        }
+        terminate() {}
+      },
+    );
+    const rules = ["Redis", "[", "slow"].map((pattern) => ({
+      kind: "include" as const,
+      pattern,
+      flags: "u",
+      enabled: true,
+    }));
+    const result = analyzeDocument(
+      { ...input, settings: { rules } },
+      new AbortController().signal,
+    );
+    const failure = expect(result).rejects.toMatchObject({
+      name: "RuleTimeout",
+      index: 2,
+      results: [{ count: 1 }, { count: null, error: "syntax" }],
+    });
+    await vi.advanceTimersByTimeAsync(3000);
+    await failure;
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("an unexpected worker failure while executing a rule identifies it without exposing its pattern", async () => {
+  vi.stubGlobal(
+    "Worker",
+    class {
+      onmessage?: (event: { data: unknown }) => void;
+      onerror?: () => void;
+      postMessage() {
+        this.onmessage?.({ data: { kind: "rule", index: 0 } });
+        this.onerror?.();
+      }
+      terminate() {}
+    },
+  );
+  const rules = [
+    { kind: "include", pattern: "private", flags: "u", enabled: true },
+  ] as const;
+  await expect(
+    analyzeDocument(
+      { ...input, settings: { rules } },
+      new AbortController().signal,
+    ),
+  ).rejects.toMatchObject({
+    name: "RuleFailure",
+    index: 0,
+    message: "Rule execution failed",
+  });
 });

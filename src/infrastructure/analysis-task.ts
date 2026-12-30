@@ -1,4 +1,4 @@
-import type { RuleProgress } from "../domain/cloze/rules";
+import type { RuleProgress, RuleResult } from "../domain/cloze/rules";
 import { parseBackup } from "./backup-format";
 import { restoreRecords } from "./backup-records";
 import {
@@ -38,4 +38,4 @@ export function compute(job: AnalysisRequest, progress?: RuleProgress) {
 export type AnalysisReply =
   | ReturnType<typeof compute>
   | { kind: "failed" }
-  | { kind: "rule"; index: number | null };
+  | { kind: "rule"; index: number | null; result?: RuleResult };

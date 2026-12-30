@@ -16,7 +16,8 @@ import {
 import { wordCandidates, defaultStopWords, type StopWords } from "./words";
 
 import {
-  includesType,
+  hasExtraction,
+  selectsTypeWithoutExtraction,
   selectionSettings,
   type ClozeType,
   type ClozeSelection,
@@ -85,12 +86,12 @@ export function analyzePractice(
     item.occurrences.push(occurrence);
   }
   const settings = selectionSettings(options);
-  if (includesType(settings, "custom"))
+  if (selectsTypeWithoutExtraction(settings, "custom"))
     for (const mark of manualMarks(tree, eligibility))
       add("custom", mark.answer, mark.occurrence);
   const runs = eligibleRuns(tree, eligibility);
   const automatic = (["word", "sentence"] as const).filter((type) =>
-    includesType(settings, type),
+    selectsTypeWithoutExtraction(settings, type),
   );
   for (const run of runs)
     for (const type of automatic) {
@@ -101,48 +102,18 @@ export function analyzePractice(
       for (const { segment, index } of matches)
         add(type, segment, mapOccurrence(run, index, index + segment.length));
     }
-  const { results, candidates } = applyRules(
+  const { results, stages, candidates } = applyRules(
     rules,
     runs,
     groups,
     (answer, occurrence) => add("custom", answer, occurrence),
     progress,
   );
-  if (results.some((result) => result.error)) return { results, plan: null };
-  const custom = candidates.filter((item) => item.type === "custom");
-  const resolved = rules.some((rule) => rule.enabled && rule.kind === "extract")
-    ? resolveExtractions(custom)
-    : custom;
-  const reserved = reservedBy(resolved);
-  const pool = candidates
-    .filter((item) => item.type !== "custom")
-    .map((item) =>
-      resolved.length
-        ? {
-            ...item,
-            occurrences: item.occurrences.filter(
-              (occurrence) => !reserved(occurrence),
-            ),
-          }
-        : item,
-    )
-    .filter((item) => item.occurrences.length);
-  const size = pool.length + resolved.length;
-  if (!size) return { results, plan: null };
+  if (results.some((result) => result.error))
+    return { results, stages: null, plan: null };
   const percentage = 20;
-  const count = Math.max(1, Math.round((size * percentage) / 100));
-  const manual = resolved.filter((item) =>
-    item.occurrences.some((o) => o.delimiters),
-  );
-  const extracted = resolved.filter(
-    (item) => !item.occurrences.some((o) => o.delimiters),
-  );
-  const remaining = Math.max(0, count - manual.length);
-  const items = [
-    ...manual,
-    ...drawAutomatic(extracted, Math.min(remaining, extracted.length), seed),
-    ...drawAutomatic(pool, Math.max(0, remaining - extracted.length), seed),
-  ].sort(documentOrder);
+  const items = selectItems(candidates, percentage, seed, hasExtraction(rules));
+  if (!items.length) return { results, stages, plan: null };
   const plan = {
     version,
     seed,
@@ -156,7 +127,59 @@ export function analyzePractice(
     eligibility: Object.freeze({ ...eligibility }),
     stopWords: Object.freeze({ ...stopWords }),
   };
-  return { results, plan };
+  return { results, stages, plan };
+}
+
+function selectItems(
+  candidates: PracticeItem[],
+  percentage: number,
+  seed: number,
+  extracting: boolean,
+) {
+  const manual = candidates.filter((item) =>
+    item.occurrences.some((o) => o.delimiters),
+  );
+  const required = new Set(manual);
+  // Only mandatory marks own positions before the draw. A competing rule
+  // might not be selected, so it cannot remove any Occurrence at this stage.
+  const marked = reservedBy(
+    manual.map((item) => ({
+      occurrences: item.occurrences.filter((o) => o.delimiters),
+    })),
+  );
+  const remaining = candidates
+    .filter((item) => !required.has(item))
+    .map((item) =>
+      manual.length
+        ? { ...item, occurrences: item.occurrences.filter((o) => !marked(o)) }
+        : item,
+    )
+    .filter((item) => item.occurrences.length);
+  if (manual.length || extracting) remaining.sort(documentOrder);
+  const size = manual.length + remaining.length;
+  if (!size) return [];
+  const target = Math.max(1, Math.round((size * percentage) / 100));
+  const available = Math.max(0, target - manual.length);
+  const extracted = remaining.filter((item) => item.type === "custom");
+  const chosen = drawAutomatic(
+    extracted,
+    Math.min(available, extracted.length),
+    seed,
+  );
+  const custom = extracting
+    ? resolveExtractions([...manual, ...chosen])
+    : manual;
+  const reserved = reservedBy(custom);
+  const pool = remaining
+    .filter((item) => item.type !== "custom")
+    .map((item) =>
+      extracting
+        ? { ...item, occurrences: item.occurrences.filter((o) => !reserved(o)) }
+        : item,
+    )
+    .filter((item) => item.occurrences.length);
+  const drawn = drawAutomatic(pool, Math.max(0, target - custom.length), seed);
+  return [...custom, ...drawn].sort(documentOrder);
 }
 
 function drawAutomatic(

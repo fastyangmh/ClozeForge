@@ -100,3 +100,35 @@ test("Extraction overlaps prefer manual, then longer, then earlier matches witho
   });
   expect(ties?.items.map((i) => i.answer)).toEqual(["abcd"]);
 });
+
+test("only selected extractions can hide a competing Occurrence", () => {
+  const document = createDocument("d", "port 6379 and 6379");
+  const draws = [0, 1].map(
+    (seed) =>
+      startPractice(document, seed, {
+        clozeType: "custom",
+        rules: [rule("extract", "\\d+"), rule("extract", "port \\d+")],
+      })!.items[0]!,
+  );
+  const digits = draws.find((i) => i.answer === "6379");
+  expect(digits?.occurrences).toHaveLength(2);
+  expect(draws.find((i) => i.answer === "port 6379")?.occurrences).toHaveLength(
+    1,
+  );
+});
+
+test("a seeded Mixed draw keeps the original first eligible automatic occurrence order", () => {
+  const plan = startPractice(
+    createDocument("d", "{{Redis}} Kafka Redis Delta Echo Foxtrot Gamma Hotel"),
+    0,
+    { clozeType: "mixed" },
+  );
+  expect(plan?.items.map((i) => i.answer)).toEqual(["Redis", "Kafka"]);
+});
+
+test("rule stages count distinct items retained at each step even when matches overlap", () => {
+  const result = analyzePractice(createDocument("d", "Redis Kafka Redis"), 0, {
+    rules: [rule("include", "Redis"), rule("exclude", "Kafka")],
+  });
+  expect(result.stages).toEqual({ before: 2, included: 1, retained: 1 });
+});

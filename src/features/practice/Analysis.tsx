@@ -99,6 +99,7 @@ export function FreshDraw({
         <RuleEditor
           t={t}
           rules={rules}
+          onDraft={() => setOverride(rules)}
           onChange={(next) => {
             analysis.cancel();
             setOverride(next);

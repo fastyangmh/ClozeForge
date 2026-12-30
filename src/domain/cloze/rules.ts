@@ -8,7 +8,8 @@ export type RegexRule = {
   enabled: boolean;
 };
 export type RuleResult = { count: number | null; error?: "syntax" };
-export type RuleProgress = (index: number | null) => void;
+export type RuleStages = { before: number; included: number; retained: number };
+export type RuleProgress = (index: number | null, result?: RuleResult) => void;
 
 type Target = { answer: string };
 export function applyRules<T extends Target>(
@@ -36,9 +37,8 @@ export function applyRules<T extends Target>(
     } catch (error) {
       if (!(error instanceof SyntaxError)) throw error;
       results[index] = { count: null, error: "syntax" };
-    } finally {
-      progress?.(null);
     }
+    progress?.(null, results[index]);
   }
 
   rules.forEach((rule, index) => {
@@ -75,10 +75,13 @@ export function applyRules<T extends Target>(
       return count;
     });
   });
-  return {
-    results,
-    candidates: [...groups.values()].filter(
-      (item) => (!requireInclude || allowed.has(item)) && !excluded.has(item),
-    ),
+  const candidates = [...groups.values()].filter(
+    (item) => (!requireInclude || allowed.has(item)) && !excluded.has(item),
+  );
+  const stages: RuleStages = {
+    before: groups.size,
+    included: requireInclude ? allowed.size : groups.size,
+    retained: candidates.length,
   };
+  return { results, stages, candidates };
 }
