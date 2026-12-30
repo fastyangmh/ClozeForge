@@ -1,3 +1,4 @@
+import { createStore, useStore } from "zustand";
 import { clsx } from "clsx";
 import {
   BookOpen,
@@ -8,7 +9,7 @@ import {
   Settings,
   TextCursorInput,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Library } from "../features/library/Library";
 import { Appearance } from "./Appearance";
 import { routes, useCompactLayout, useRoute } from "./navigation";
@@ -25,12 +26,19 @@ const icons = {
 
 export function App() {
   const route = useRoute();
-  const compact = useCompactLayout();
+  const compact = useCompactLayout() || route === "practice";
+  const heading = useRef<HTMLHeadingElement>(null);
+  const lastRoute = useRef(route);
+  useEffect(() => {
+    if (lastRoute.current !== route) heading.current?.focus();
+    lastRoute.current = route;
+  }, [route]);
   const [desktopOpen, setDesktopOpen] = useState(true);
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const open = compact ? mobileOpen : desktopOpen;
-  const setOpen = compact ? setMobileOpen : setDesktopOpen;
-  const [note, setNote] = useState("");
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const open = compact ? drawerOpen : desktopOpen;
+  const setOpen = compact ? setDrawerOpen : setDesktopOpen;
+  const [draft] = useState(() => createStore<string>(() => ""));
+  const note = useStore(draft, (text) => (route === "document" ? text : ""));
   const t = useLanguage();
   const theme = usePreferences((state) => state.theme);
   useEffect(() => {
@@ -79,7 +87,10 @@ export function App() {
                 )}
                 aria-current={route === key ? "page" : undefined}
                 href={"#/" + key}
-                onClick={() => setMobileOpen(false)}
+                onClick={() => {
+                  setDrawerOpen(false);
+                  if (key === route) heading.current?.focus();
+                }}
               >
                 <Icon aria-hidden size={19} />
                 {t[key]}
@@ -88,12 +99,14 @@ export function App() {
           })}
         </nav>
         <main className="mx-auto min-w-0 max-w-[58rem] flex-1 px-5 py-10 sm:px-10 md:py-16 lg:px-14 lg:py-20">
-          <h2 className="text-[2rem] font-semibold tracking-tight sm:text-[2.5rem]">
+          <h2
+            ref={heading}
+            tabIndex={-1}
+            className="text-[2rem] font-semibold tracking-tight sm:text-[2.5rem]"
+          >
             {t[route]}
           </h2>
-          {route === "library" && (
-            <Library note={note} setNote={setNote} t={t} />
-          )}
+          {route === "library" && <Library draft={draft} t={t} />}
           {route === "document" &&
             (note.trim() ? (
               <pre className="mt-6 whitespace-pre-wrap wrap-anywhere">
@@ -102,7 +115,7 @@ export function App() {
             ) : (
               <p>{t.empty}</p>
             ))}
-          {route === "practice" && <p>{t.empty}</p>}
+          {route === "practice" && <p>{t.emptyPractice}</p>}
           {route === "report" && <p>{t.emptyReport}</p>}
           {route === "settings" && <Appearance t={t} detailed />}
         </main>

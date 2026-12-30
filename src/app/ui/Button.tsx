@@ -1,7 +1,6 @@
 // Adapted from shadcn/ui's Button. See public/licenses/shadcn.txt.
 import { cva, type VariantProps } from "class-variance-authority";
 import type { ComponentProps } from "react";
-import { twMerge } from "tailwind-merge";
 
 export const buttonVariants = cva(
   "inline-flex shrink-0 items-center justify-center gap-2 rounded-lg text-sm font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-60 [&_svg]:size-[18px]",
@@ -32,7 +31,7 @@ export function Button({
     <button
       type="button"
       data-slot="button"
-      className={twMerge(buttonVariants({ variant, size }), className)}
+      className={buttonVariants({ variant, size, className })}
       {...props}
     />
   );

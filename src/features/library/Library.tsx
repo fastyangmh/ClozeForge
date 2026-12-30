@@ -1,20 +1,31 @@
-import { useRef, useState } from "react";
+import { useStore, type StoreApi } from "zustand";
+import { useEffect, useRef, useState } from "react";
 import { ArrowRight, FileText, LockKeyhole, Upload } from "lucide-react";
 import { Button, buttonVariants } from "../../app/ui/Button";
 import type { Labels } from "../../app/preferences";
 
-export function Library({
-  note,
-  setNote,
-  t,
-}: {
-  note: string;
-  setNote: (source: string) => void;
-  t: Labels;
-}) {
+export function Library({ draft, t }: { draft: StoreApi<string>; t: Labels }) {
+  const note = useStore(draft);
+  const [reader] = useState(() => new FileReader());
   const fileInput = useRef<HTMLInputElement>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const options = { signal: controller.signal };
+    reader.addEventListener(
+      "load",
+      () => draft.setState(String(reader.result)),
+      options,
+    );
+    reader.addEventListener("error", () => setFailed(true), options);
+    reader.addEventListener("loadend", () => setBusy(false), options);
+    return () => {
+      controller.abort();
+      reader.abort();
+    };
+  }, [draft, reader]);
 
   function importNote(file: File) {
     if (!/\.md$/i.test(file.name)) {
@@ -22,12 +33,8 @@ export function Library({
       return;
     }
     if (note && !window.confirm(t.replace)) return;
-    const reader = new FileReader();
     setFailed(false);
     setBusy(true);
-    reader.onload = () => setNote(String(reader.result));
-    reader.onerror = () => setFailed(true);
-    reader.onloadend = () => setBusy(false);
     reader.readAsText(file);
   }
 
@@ -83,7 +90,7 @@ export function Library({
           readOnly={busy}
           placeholder={t.placeholder}
           value={note}
-          onChange={(event) => setNote(event.target.value)}
+          onChange={(event) => draft.setState(event.target.value)}
         />
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line p-4 sm:px-6">
           <span className="text-xs text-muted">

@@ -25,6 +25,13 @@ test("navigation collapses and reaches all five screens without losing the note"
     await user.click(link);
     expect(await screen.findByRole("heading", { name })).toBeTruthy();
     expect(link.getAttribute("aria-current")).toBe("page");
+    if (name === "Practice") {
+      expect(toggle.getAttribute("aria-expanded")).toBe("false");
+      expect(
+        screen.queryByText("Open a note in the Library first."),
+      ).toBeNull();
+      await user.click(toggle);
+    }
   }
   expect(screen.getByRole("textbox")).toHaveProperty("value", "## HTTP");
 });

@@ -4,6 +4,7 @@ import { clsx } from "clsx";
 
 export function Appearance({ t, detailed }: { t: Labels; detailed: boolean }) {
   const { language, setLanguage, theme, setTheme } = usePreferences();
+  const languages = { system: t.system, en: "English", "zh-TW": "繁體中文" };
   const ThemeIcon = { system: Monitor, light: Sun, dark: Moon }[theme];
   const control = clsx(
     "relative flex min-h-10 items-center gap-2 rounded-lg text-sm font-medium hover:bg-accent",
@@ -20,9 +21,7 @@ export function Appearance({ t, detailed }: { t: Labels; detailed: boolean }) {
       <label className={control} title={t.language}>
         <Languages size={18} aria-hidden />
         {detailed && t.language}
-        <span className={value}>
-          {{ system: t.system, en: "English", "zh-TW": "繁體中文" }[language]}
-        </span>
+        <span className={value}>{languages[language]}</span>
         <ChevronDown size={14} className="hidden sm:block" aria-hidden />
         <select
           className={input}
@@ -32,13 +31,15 @@ export function Appearance({ t, detailed }: { t: Labels; detailed: boolean }) {
             setLanguage(event.target.value as typeof language)
           }
         >
-          <option value="system">{t.system}</option>
-          <option value="en" lang="en">
-            English
-          </option>
-          <option value="zh-TW" lang="zh-TW">
-            繁體中文
-          </option>
+          {Object.entries(languages).map(([code, name]) => (
+            <option
+              key={code}
+              value={code}
+              lang={code === "system" ? undefined : code}
+            >
+              {name}
+            </option>
+          ))}
         </select>
       </label>
       <label className={control} title={t.theme}>

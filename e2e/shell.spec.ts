@@ -19,11 +19,12 @@ test("the static build opens without browser errors", async ({ page }) => {
 
 test("keyboard navigation, locale and theme work across screen sizes", async ({
   page,
+  baseURL,
 }) => {
   const errors = watchForErrors(page);
   const external: string[] = [];
   page.on("request", (req) => {
-    if (new URL(req.url()).hostname !== "127.0.0.1") external.push(req.url());
+    if (new URL(req.url()).origin !== baseURL) external.push(req.url());
   });
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/");
@@ -48,6 +49,7 @@ test("keyboard navigation, locale and theme work across screen sizes", async ({
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "Document" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Document" })).toBeFocused();
   await page.reload();
   await expect(page.getByRole("heading", { name: "Document" })).toBeVisible();
   await page.goBack();
@@ -76,6 +78,11 @@ test("keyboard navigation, locale and theme work across screen sizes", async ({
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(width);
   }
+  await page
+    .getByRole("textbox")
+    .fill("![test](https://example.invalid/pixel.png)");
+  await page.getByRole("link", { name: "Open document" }).click();
+  await expect(page.getByRole("heading", { name: "Document" })).toBeVisible();
   expect(errors).toEqual([]);
   expect(external).toEqual([]);
 });
