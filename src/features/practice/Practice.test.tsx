@@ -173,3 +173,59 @@ test("turning off only the Chinese stop words makes 的 eligible while 'the' sta
   await user.type(screen.getByRole("textbox"), "的{Enter}");
   expect(article.textContent).toBe("the 的");
 });
+
+test("one draft and answer resolve every eligible Occurrence while heading and code remain visible", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(screen.getByRole("textbox"));
+  await user.paste("# Kafka\n\nKafka and Kafka. **Kaf**ka.\n\n`Kafka`");
+  await user.click(screen.getByRole("button", { name: "Start practice" }));
+  const article = await screen.findByRole("article");
+  expect(screen.getByText("1 item")).toBeTruthy();
+  expect(screen.getByText("3 positions")).toBeTruthy();
+  const fields = screen.getAllByRole("textbox");
+  expect(fields).toHaveLength(3);
+  expect(article.textContent?.match(/Kafka/g)).toHaveLength(2);
+  await user.type(fields[1]!, "Ka");
+  expect(fields.map((field) => (field as HTMLInputElement).value)).toEqual([
+    "Ka",
+    "Ka",
+    "Ka",
+  ]);
+  await user.keyboard("fka{Enter}");
+  expect(screen.queryAllByRole("textbox")).toHaveLength(0);
+  expect(article.textContent?.match(/Kafka/g)).toHaveLength(5);
+  expect(article.querySelectorAll("h1 mark,code mark")).toHaveLength(0);
+});
+
+test("replay resets drafts on the saved selection and a fresh draw creates a new exercise", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await user.type(
+    screen.getByRole("textbox"),
+    "Redis Kafka MySQL Postgres Nginx Git Java Swift Scala Rust",
+  );
+  await user.click(screen.getByRole("button", { name: "Start practice" }));
+  const article = await screen.findByRole("article");
+  const selected = article.textContent;
+  const fields = screen.getAllByRole("textbox");
+  expect(fields).toHaveLength(2);
+  await user.type(fields[1]!, "X");
+  expect(fields[0]).toHaveProperty("value", "");
+  await user.click(screen.getByRole("button", { name: "Replay selection" }));
+  expect(screen.getByRole("article").textContent).toEqual(selected);
+  expect(screen.getByRole("textbox", { name: "Answer 2" })).toHaveProperty(
+    "value",
+    "",
+  );
+  await user.type(
+    screen.getByRole("textbox", { name: "Answer 1" }),
+    "new draft",
+  );
+  await user.click(screen.getByRole("button", { name: "Fresh draw" }));
+  expect(screen.getByRole("textbox", { name: "Answer 1" })).toHaveProperty(
+    "value",
+    "",
+  );
+  expect(screen.getByText("2 items")).toBeTruthy();
+});

@@ -11,7 +11,9 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Library } from "../features/library/Library";
-import { Practice, beginPractice } from "../features/practice/Practice";
+import type { PracticeSession } from "../domain/cloze/practice";
+import { beginPractice } from "../features/practice/session";
+import { Practice } from "../features/practice/Practice";
 import { Appearance } from "./Appearance";
 import { routes, useCompactLayout, useRoute } from "./navigation";
 import { useLanguage, usePreferences } from "./preferences";
@@ -41,6 +43,7 @@ export function App() {
   const [session, setSession] = useState<ReturnType<
     typeof beginPractice
   > | null>(null);
+  const start = (plan: PracticeSession) => setSession(beginPractice(plan));
   const [draft] = useState(() => createStore<string>(() => ""));
   const note = useStore(draft, (text) => (route === "document" ? text : ""));
   const t = useLanguage();
@@ -111,11 +114,7 @@ export function App() {
             {t[route]}
           </h2>
           {route === "library" && (
-            <Library
-              draft={draft}
-              t={t}
-              onStart={(plan) => setSession(beginPractice(plan))}
-            />
+            <Library draft={draft} t={t} onStart={start} />
           )}
           {route === "document" &&
             (note.trim() ? (
@@ -127,7 +126,7 @@ export function App() {
             ))}
           {route === "practice" &&
             (session ? (
-              <Practice session={session} t={t} />
+              <Practice session={session} t={t} onStart={start} />
             ) : (
               <p>{t.emptyPractice}</p>
             ))}

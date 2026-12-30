@@ -1,4 +1,7 @@
 import type { Labels } from "../../app/preferences";
+type FilterLabel = {
+  [K in keyof Labels]: Labels[K] extends string ? K : never;
+}[keyof Labels];
 
 export function FilterOptions<T extends Record<string, boolean>>({
   keys,
@@ -6,7 +9,7 @@ export function FilterOptions<T extends Record<string, boolean>>({
   onChange,
   t,
 }: {
-  keys: readonly (keyof T & keyof Labels)[];
+  keys: readonly (keyof T & FilterLabel)[];
   value: T;
   onChange: (next: T) => void;
   t: Labels;

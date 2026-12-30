@@ -10,15 +10,17 @@ test("a seeded Word is tied to visible prose in an immutable Document Version", 
   const session = startPractice(document, 0);
   expect(session?.version.source).toBe(source);
   expect(Object.isFrozen(session?.version)).toBe(true);
-  expect(session?.item).toMatchObject({
+  expect(session?.items[0]).toMatchObject({
     type: "word",
     answer: "Redis",
-    occurrence: {
-      spans: [{ nodeOffset: source.indexOf("Redis"), start: 0, end: 5 }],
-    },
+    occurrences: [
+      {
+        spans: [{ nodeOffset: source.indexOf("Redis"), start: 0, end: 5 }],
+      },
+    ],
   });
-  expect(startPractice(document, 0)?.item).toEqual(session?.item);
-  expect(startPractice(document, 1)?.item.answer).toBe("Memcached");
+  expect(startPractice(document, 0)?.items[0]).toEqual(session?.items[0]);
+  expect(startPractice(document, 1)?.items[0]?.answer).toBe("Memcached");
 });
 
 test.each([
@@ -32,8 +34,8 @@ test.each([
 test("one Word may span emphasized text but its mapped pieces never include delimiters", () => {
   const source = "Re**dis**.\n\n# Hidden";
   const session = startPractice(createDocument("one", source), 0);
-  expect(session?.item.answer).toBe("Redis");
-  expect(session?.item.occurrence.spans).toEqual([
+  expect(session?.items[0]?.answer).toBe("Redis");
+  expect(session?.items[0]?.occurrences[0]?.spans).toEqual([
     { nodeOffset: 0, start: 0, end: 2 },
     { nodeOffset: 4, start: 0, end: 3 },
   ]);
@@ -43,9 +45,9 @@ test("Word spans can include enabled inline code without consuming backticks", (
   const item = startPractice(createDocument("one", "Re`dis`"), 0, {
     ...defaultEligibility,
     inlineCode: true,
-  })?.item;
+  })?.items[0];
   expect(item?.answer).toBe("Redis");
-  expect(item?.occurrence.spans).toEqual([
+  expect(item?.occurrences[0]?.spans).toEqual([
     { nodeOffset: 0, start: 0, end: 2 },
     { nodeOffset: 2, start: 0, end: 3 },
   ]);
@@ -53,17 +55,19 @@ test("Word spans can include enabled inline code without consuming backticks", (
 
 test("technical punctuation maps back to visible leaf spans in mixed-language Markdown", () => {
   const doc = createDocument("cache", "**C**++ 的 HTTP/2 和 6379。");
-  expect(startPractice(doc, 0)?.item).toMatchObject({
+  expect(startPractice(doc, 0)?.items[0]).toMatchObject({
     answer: "C++",
-    occurrence: {
-      spans: [
-        { nodeOffset: 2, start: 0, end: 1 },
-        { nodeOffset: 5, start: 0, end: 2 },
-      ],
-    },
+    occurrences: [
+      {
+        spans: [
+          { nodeOffset: 2, start: 0, end: 1 },
+          { nodeOffset: 5, start: 0, end: 2 },
+        ],
+      },
+    ],
   });
-  expect(startPractice(doc, 1)?.item.answer).toBe("HTTP/2");
-  expect(startPractice(doc, 2)?.item.answer).toBe("6379");
+  expect(startPractice(doc, 1)?.items[0]?.answer).toBe("HTTP/2");
+  expect(startPractice(doc, 2)?.items[0]?.answer).toBe("6379");
 });
 
 test("the session keeps its filter settings if the next draw changes", () => {
@@ -79,4 +83,48 @@ test("the session keeps its filter settings if the next draw changes", () => {
   eligibility.plain = false;
   expect(session?.stopWords.english).toBe(true);
   expect(session?.eligibility.plain).toBe(true);
+});
+
+test("20% draws one of five distinct items across fifty eligible positions", () => {
+  const source =
+    "# Kafka\n\n" + "Kafka Redis Postgres Nginx Git\n\n".repeat(10) + "`Kafka`";
+  const document = createDocument("systems", source);
+  const plan = startPractice(document, 0);
+  expect(plan?.items).toHaveLength(1);
+  expect(plan?.items[0]?.answer).toBe("Kafka");
+  expect(plan?.items[0]?.occurrences).toHaveLength(10);
+  expect(plan?.items[0]?.occurrences[0]?.spans[0]?.nodeOffset).toBe(9);
+  expect(startPractice(document, 0)?.items).toEqual(plan?.items);
+  expect(startPractice(document, 1)?.items[0]?.answer).toBe("Redis");
+});
+
+test("draws without replacement and stores the selected items in reading order", () => {
+  const source = Array.from({ length: 15 }, (_, index) => "Word" + index).join(
+    " ",
+  );
+  const doc = createDocument("doc", source);
+  const plan = startPractice(doc, 14);
+  expect(plan?.items).toHaveLength(3);
+  const offsets = plan?.items.map(
+    (item) => item.occurrences[0]?.spans[0]?.start,
+  );
+  expect(new Set(offsets).size).toBe(3);
+  expect(offsets).toEqual(offsets?.toSorted((a, b) => (a ?? 0) - (b ?? 0)));
+  expect(startPractice(doc, 14)?.items).toEqual(plan?.items);
+  expect(plan?.engineVersion).toBeGreaterThan(0);
+});
+
+test("identity follows exact content in its Document even after a move", () => {
+  const plan = startPractice(createDocument("doc", "Kafka kafka Kafka"), 0);
+  const key = plan?.items[0]?.key;
+  expect(plan?.items[0]?.occurrences).toHaveLength(2);
+  expect(
+    startPractice(createDocument("other", "Kafka"), 0)?.items[0]?.key,
+  ).not.toBe(key);
+  expect(
+    startPractice(createDocument("doc", "kafka"), 0)?.items[0]?.key,
+  ).not.toBe(key);
+  expect(
+    startPractice(createDocument("doc", "# Moved\n\nKafka"), 0)?.items[0]?.key,
+  ).toBe(key);
 });
