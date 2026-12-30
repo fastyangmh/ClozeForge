@@ -1,13 +1,27 @@
+import { createDocument } from "../../domain/document/document";
+import {
+  startPractice,
+  type PracticeSession,
+} from "../../domain/cloze/practice";
 import { useStore, type StoreApi } from "zustand";
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, FileText, LockKeyhole, Upload } from "lucide-react";
 import { Button, buttonVariants } from "../../app/ui/Button";
 import type { Labels } from "../../app/preferences";
 
-export function Library({ draft, t }: { draft: StoreApi<string>; t: Labels }) {
+export function Library({
+  draft,
+  t,
+  onStart,
+}: {
+  draft: StoreApi<string>;
+  t: Labels;
+  onStart: (session: PracticeSession) => void;
+}) {
   const note = useStore(draft);
   const [reader] = useState(() => new FileReader());
   const fileInput = useRef<HTMLInputElement>(null);
+  const [noWords, setNoWords] = useState(false);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -27,12 +41,28 @@ export function Library({ draft, t }: { draft: StoreApi<string>; t: Labels }) {
     };
   }, [draft, reader]);
 
+  function start() {
+    const [seed] = crypto.getRandomValues(new Uint32Array(1));
+    const document = createDocument(
+      crypto.getRandomValues(new Uint32Array(4)).join("-"),
+      note,
+    );
+    const session = startPractice(document, seed ?? 0);
+    if (!session) {
+      setNoWords(true);
+      return;
+    }
+    onStart(session);
+    location.hash = "/practice";
+  }
+
   function importNote(file: File) {
     if (!/\.md$/i.test(file.name)) {
       setFailed(true);
       return;
     }
     if (note && !window.confirm(t.replace)) return;
+    setNoWords(false);
     setFailed(false);
     setBusy(true);
     reader.readAsText(file);
@@ -90,24 +120,35 @@ export function Library({ draft, t }: { draft: StoreApi<string>; t: Labels }) {
           readOnly={busy}
           placeholder={t.placeholder}
           value={note}
-          onChange={(event) => draft.setState(event.target.value)}
+          onChange={(event) => {
+            setNoWords(false);
+            draft.setState(event.target.value);
+          }}
         />
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line p-4 sm:px-6">
           <span className="text-xs text-muted">
             {note.length} {t.characters}
           </span>
-          {note.trim() && !busy ? (
-            <a className={buttonVariants()} href="#/document">
-              {t.open}
-              <ArrowRight aria-hidden />
-            </a>
-          ) : (
-            <Button disabled>
-              {t.open}
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {note.trim() && !busy && (
+              <a
+                className={buttonVariants({ variant: "ghost" })}
+                href="#/document"
+              >
+                {t.open}
+              </a>
+            )}
+            <Button disabled={!note.trim() || busy} onClick={start}>
+              {t.start}
               <ArrowRight aria-hidden />
             </Button>
-          )}
+          </div>
         </div>
+        {noWords && (
+          <p className="px-6 pb-4 text-sm" role="alert">
+            {t.noWords}
+          </p>
+        )}
       </section>
       <p className="mt-5 flex items-center justify-center gap-2 text-sm text-muted">
         <LockKeyhole size={15} aria-hidden />
