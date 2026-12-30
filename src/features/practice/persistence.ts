@@ -1,3 +1,13 @@
+import { createStore } from "zustand";
+import type { PracticeSession } from "../../domain/cloze/practice";
+import {
+  beginPractice,
+  beginRetry,
+  createHistory,
+  restorePractice,
+  type ActivePractice,
+} from "./session";
+
 import type { CompletedSession, SavedPractice } from "./session";
 
 export type PracticeWrite =
@@ -10,17 +20,7 @@ export interface PracticeStorage {
   writePractice(change: PracticeWrite): Promise<void>;
 }
 
-import { createStore } from "zustand";
-import type { PracticeSession } from "../../domain/cloze/practice";
-import {
-  beginPractice,
-  beginRetry,
-  createHistory,
-  restorePractice,
-  type ActivePractice,
-} from "./session";
-
-function sessionId(change: PracticeWrite) {
+export function sessionId(change: PracticeWrite) {
   switch (change.kind) {
     case "save":
       return change.progress.id;
@@ -39,17 +39,30 @@ export function createPracticeWorkspace(storage: PracticeStorage) {
   let writes = Promise.resolve();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let subscriptions: (() => void)[] = [];
+  const pending = new Map<string, PracticeWrite>();
+  function showFailure() {
+    const activeId = current.getState()?.id;
+    const selected = activeId && failed.get(activeId);
+    failure.setState(selected || failed.values().next().value || null, true);
+  }
   function persist(change: PracticeWrite) {
-    writes = writes.then(async () => {
-      const id = sessionId(change);
-      try {
-        await storage.writePractice(change);
-        failed.delete(id);
-      } catch {
+    const id = sessionId(change);
+    pending.set(id, change);
+    if (failed.delete(id)) showFailure();
+    // Start now, even if another write has not acknowledged yet. IndexedDB serializes
+    // transactions on the same store in creation order. Only the newest result matters.
+    const write = storage.writePractice(change).then(
+      () => {
+        if (pending.get(id) === change) pending.delete(id);
+      },
+      () => {
+        if (pending.get(id) !== change) return;
+        pending.delete(id);
         failed.set(id, change);
-      }
-      failure.setState(failed.values().next().value ?? null, true);
-    });
+        showFailure();
+      },
+    );
+    writes = Promise.all([writes, write]).then(() => undefined);
   }
   function disconnect() {
     clearTimeout(timer);
@@ -70,7 +83,7 @@ export function createPracticeWorkspace(storage: PracticeStorage) {
           next.outcome !== previous.outcome ||
           next.attempts !== previous.attempts ||
           next.hints !== previous.hints ||
-          next.focusedAt !== previous.focusedAt
+          (next.focusedAt !== null && previous.focusedAt === null)
         ) {
           flush();
         } else if (next.draft !== previous.draft) {
@@ -125,7 +138,7 @@ export function createPracticeWorkspace(storage: PracticeStorage) {
     retry: () => {
       const change = recovery();
       if (change) {
-        clearTimeout(timer);
+        if (current.getState()?.id === sessionId(change)) clearTimeout(timer);
         persist(change);
       }
     },

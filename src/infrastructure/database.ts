@@ -1,8 +1,9 @@
 import type { PracticeSession } from "../domain/cloze/practice";
 import type { PracticeProgress } from "../features/practice/session";
-import type {
-  PracticeStorage,
-  PracticeWrite,
+import {
+  sessionId,
+  type PracticeStorage,
+  type PracticeWrite,
 } from "../features/practice/persistence";
 import type { SavedPreferences } from "../app/preferences";
 import {
@@ -68,6 +69,7 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
       });
       return;
     }
+    this.savedPlan = undefined;
     await this.db.transaction("rw", plans, progress, async () => {
       if (change.kind === "save") {
         const { id } = change.progress;
@@ -76,7 +78,7 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
           progress.put(change.progress),
         ]);
       } else {
-        const id = change.kind === "discard" ? change.id : change.report.id;
+        const id = sessionId(change);
         await Promise.all([progress.delete(id), plans.delete(id)]);
       }
     });

@@ -188,7 +188,12 @@ function beginRound(
           const state = progress.getState();
           return {
             key,
-            progress: { ...state, ...endFocus(state, at), composing: false },
+            progress: {
+              ...state,
+              ...endFocus(state, at),
+              composing: false,
+              draft: state.incorrect ? "" : state.draft,
+            },
           };
         }),
         primary: original ? (history.getState().records.at(-1) ?? null) : null,
@@ -255,33 +260,30 @@ function beginRound(
     active.setState(item, true);
     item.progress.setState(next);
   }
-  function setVisible(visible: boolean) {
+  function stopClock(reason: "paused" | "hidden") {
     const current = lifecycle.getState();
-    if (current.status !== "inProgress" || visible === (current.since !== null))
+    if (
+      current.status !== "inProgress" ||
+      (reason === "hidden" && current.since === null)
+    )
       return;
-    const at = now();
-    if (!visible) blur(active.getState());
+    const durationMs = elapsed(current, now());
+    blur(active.getState());
     lifecycle.setState(
-      {
-        status: "inProgress",
-        durationMs: elapsed(current, at),
-        since: visible ? at : null,
-      },
+      reason === "paused"
+        ? { status: "paused", durationMs }
+        : { status: "inProgress", durationMs, since: null },
       true,
     );
   }
-  function pause() {
+  function setVisible(visible: boolean) {
+    if (!visible) return stopClock("hidden");
     const current = lifecycle.getState();
-    if (current.status !== "inProgress") return;
-    const at = now();
-    blur(active.getState());
-    lifecycle.setState(
-      {
-        status: "paused",
-        durationMs: elapsed(current, at),
-      },
-      true,
-    );
+    if (current.status === "inProgress" && current.since === null)
+      lifecycle.setState({ ...current, since: now() }, true);
+  }
+  function pause() {
+    stopClock("paused");
   }
   function resume() {
     const current = lifecycle.getState();

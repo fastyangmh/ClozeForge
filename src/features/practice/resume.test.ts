@@ -223,3 +223,80 @@ test("failed writes expose the latest portable draft for export and can be retri
   expect(write).toHaveBeenCalledTimes(2);
   session.discard();
 });
+
+test("an earlier pending event never delays handing the navigation draft to IndexedDB", async () => {
+  const { session, workspace, storage, changes } = tracking();
+  await workspace.saved();
+  let finish!: () => void;
+  const earlier = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  vi.spyOn(storage, "writePractice").mockReturnValueOnce(earlier);
+  session.requestHint(session.items[0]!, 1);
+  session.check(session.items[0]!, "Re");
+  session.setVisible(false);
+  const saved = changes.at(-1);
+  finish();
+  await workspace.saved();
+  expect(saved).toMatchObject({
+    kind: "save",
+    progress: { items: [{ progress: { draft: "Re" } }, {}] },
+  });
+});
+
+test("a failed save can never be retried or exported once discard is confirmed", async () => {
+  const { session, workspace, storage, changes } = tracking();
+  await workspace.saved();
+  vi.spyOn(storage, "writePractice").mockRejectedValueOnce(new Error("full"));
+  session.requestHint(session.items[0]!, 10);
+  await workspace.saved();
+  session.discard();
+  const recovery = workspace.recovery();
+  workspace.retry();
+  await workspace.saved();
+  expect(changes.at(-1)?.kind).toBe("discard");
+  expect(recovery).toBeNull();
+});
+
+test("an old failed discard does not prevent export or debounce of a newer draft", async () => {
+  vi.useFakeTimers();
+  const { session, workspace, storage } = tracking();
+  await workspace.saved();
+  const write = vi
+    .spyOn(storage, "writePractice")
+    .mockRejectedValue(new Error("full"));
+  session.discard();
+  const next = workspace.start(plan());
+  await workspace.saved();
+  next.check(next.items[0]!, "Re");
+  expect(workspace.recovery()).toMatchObject({
+    kind: "save",
+    progress: { id: next.id, items: [{ progress: { draft: "Re" } }, {}] },
+  });
+  write.mockResolvedValueOnce(undefined);
+  workspace.retry();
+  await workspace.saved();
+  expect(workspace.failure.getState()?.kind).toBe("discard");
+  next.check(next.items[0]!, "Red");
+  workspace.retry();
+  await vi.advanceTimersByTimeAsync(500);
+  expect(write.mock.calls.at(-1)?.[0]).toMatchObject({
+    kind: "save",
+    progress: { id: next.id, items: [{ progress: { draft: "Red" } }, {}] },
+  });
+});
+
+test("submitted text stays out of progress and recovery but later unfinished edits are resumable", async () => {
+  const { session, workspace, storage, changes } = tracking();
+  await workspace.saved();
+  session.check(session.items[0]!, "a private guess", true);
+  await workspace.saved();
+  expect(JSON.stringify(changes.at(-1))).not.toContain("a private guess");
+  vi.spyOn(storage, "writePractice").mockRejectedValueOnce(new Error("full"));
+  session.requestHint(session.items[0]!, 1);
+  await workspace.saved();
+  expect(JSON.stringify(workspace.recovery())).not.toContain("a private guess");
+  session.check(session.items[0]!, "partial");
+  expect(session.snapshot()?.progress.items[0]?.progress.draft).toBe("partial");
+  session.discard();
+});
