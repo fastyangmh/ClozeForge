@@ -13,6 +13,7 @@ import { createStore } from "zustand";
 import type { Document } from "../domain/document/document";
 import type {
   DocumentCopy,
+  ImportMatch,
   DocumentSummary,
   LibraryStorage,
 } from "../domain/document/library";
@@ -46,7 +47,7 @@ type Storage = LibraryStorage &
 
 export type ImportProposal = {
   file: DocumentCopy;
-  kind: "both" | "name" | "source" | "new";
+  kind: Exclude<ImportMatch["kind"], "exact">;
   sameContent: string[];
 };
 type State = {
@@ -180,9 +181,13 @@ export function createWorkspace(
     if (state.getState().busy) return;
     retryAction = undefined;
     state.setState({ busy: true, failed: false });
+    let resume = action;
     try {
       await writes;
       const current = await action();
+      // Once a write commits, retry only the remaining refresh and cleanup.
+      resume = async () => current;
+      if (current && current !== true) state.setState({ proposal: null });
       const entries = await storage.list();
       if (current && current !== true) {
         await clearRestoredDraft();
@@ -201,7 +206,7 @@ export function createWorkspace(
       } else state.setState({ entries });
       return current;
     } catch {
-      retryAction = () => run(action, loadDraw);
+      retryAction = () => run(resume, loadDraw);
       state.setState({ failed: true });
     } finally {
       state.setState({ busy: false });
@@ -307,7 +312,7 @@ export function createWorkspace(
     const { file } = proposal;
     return run(async () => {
       if (!target) return storage.create(file, defaults);
-      await editors.ready();
+      await editors.ready(target.id);
       const { version } = await storage.readDocument(target.id);
       if (version.id !== target.versionId)
         throw new Error("Document changed since preview");

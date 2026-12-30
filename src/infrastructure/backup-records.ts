@@ -203,7 +203,12 @@ export function restoreRecords(data: Backup) {
   const revisions = new Set<string>();
   for (const { documentId, revision } of versions.values()) {
     const key = JSON.stringify([documentId, revision]);
-    check(documents.has(documentId) && !revisions.has(key));
+    const parent = documents.get(documentId);
+    check(
+      parent &&
+        (versions.get(parent.versionId)?.revision ?? 0) >= revision &&
+        !revisions.has(key),
+    );
     revisions.add(key);
   }
   for (const doc of documents.values()) {

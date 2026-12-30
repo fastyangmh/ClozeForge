@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { useStore } from "zustand";
 import { Download, Pencil } from "lucide-react";
 import type { Workspace } from "../../app/workspace";
@@ -55,7 +55,7 @@ function Source({
       flush();
     };
   }, [editor]);
-  const failed = status === "failed" || status === "saveFailed";
+  const fromInput = useMemo(() => lineEndings(base.source), [base.source]);
   const saving = status === "saving";
   function download(text: string) {
     if (window.confirm(t.markdownWarning)) downloadMarkdown(text, name);
@@ -85,23 +85,10 @@ function Source({
             className="block min-h-72 resize-y w-full p-5 font-mono text-base leading-7 focus-visible:-outline-offset-3"
             readOnly={saving}
             value={source}
-            onChange={(event) => {
-              const input = event.target.value;
-              // The browser exposes LF even for a CRLF file. Undo must recover the exact original.
-              const original = base.source;
-              editor.change(
-                input === original.replace(/\r\n?/g, "\n")
-                  ? original
-                  : input.replaceAll(
-                      "\n",
-                      original.match(/\r\n?|\n/)?.[0] ?? "\n",
-                    ),
-              );
-            }}
+            onChange={(event) => editor.change(fromInput(event.target.value))}
           />
           <div className="border-t border-line p-4 space-y-3">
             <p className="text-sm text-muted">{t.draftHelp}</p>
-            {failed && <p role="alert">{t.editFailed}</p>}
             <div className="flex flex-wrap items-center gap-2">
               <span role="status" className="mr-auto text-sm text-primary">
                 {status === "draft"
@@ -112,16 +99,6 @@ function Source({
                       ? t.savedNote
                       : null}
               </span>
-              {failed && (
-                <Button variant="outline" onClick={() => download(source)}>
-                  {t.exportDraft}
-                </Button>
-              )}
-              {status === "failed" && (
-                <Button variant="outline" onClick={editor.flush}>
-                  {t.retryStorage}
-                </Button>
-              )}
               <Button
                 disabled={saving}
                 onClick={async () => {
@@ -142,4 +119,32 @@ function Source({
       )}
     </section>
   );
+}
+
+// A textarea exposes LF for every line ending. Preserve untouched lines on each
+// side of a change and the original separators for edits within existing lines.
+function lineEndings(source: string) {
+  if (!source.includes("\r")) return (input: string) => input;
+  const endings = source.match(/\r\n?|\n/g)!;
+  const normalized = source.replace(/\r\n?/g, "\n");
+  const original = normalized.split("\n");
+  return (input: string) => {
+    if (input === normalized) return source;
+    const lines = input.split("\n");
+    const shift = lines.length - original.length;
+    let tail = lines.length;
+    if (shift)
+      while (tail > 0 && lines[tail - 1] === original[tail - 1 - shift]) tail--;
+    return lines
+      .map((line, i) => {
+        if (i === lines.length - 1) return line;
+        const index = i >= tail ? i - shift : i;
+        const separator =
+          shift > 0 && i >= tail - shift && i < tail
+            ? endings[0]
+            : endings[index];
+        return line + (separator ?? endings[0]);
+      })
+      .join("");
+  };
 }

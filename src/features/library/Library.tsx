@@ -1,3 +1,4 @@
+import { decodeMarkdown } from "../../infrastructure/files";
 import { ImportOptions } from "./ImportOptions";
 import { DrawPreview } from "./DrawPreview";
 import { AmountOptions } from "./AmountOptions";
@@ -108,10 +109,7 @@ export function Library({
 
   const onLoad = useEffectEvent((signal: AbortSignal) => {
     try {
-      const source = new TextDecoder("utf-8", {
-        fatal: true,
-        ignoreBOM: true,
-      }).decode(reader.result as ArrayBuffer);
+      const source = decodeMarkdown(reader.result as ArrayBuffer);
       void workspace.inspectImport({ name: fileName.current, source }, signal);
     } catch {
       setFailed(true);

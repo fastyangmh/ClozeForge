@@ -20,3 +20,17 @@ export function createDocument(
 }
 
 export type Document = ReturnType<typeof createDocument>;
+
+export function reviseDocument(
+  base: DocumentVersion,
+  source: string,
+  id: string,
+): DocumentVersion {
+  if (base.source === source) return base;
+  return Object.freeze({
+    id,
+    documentId: base.documentId,
+    revision: base.revision + 1,
+    source,
+  });
+}

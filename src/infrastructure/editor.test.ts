@@ -96,3 +96,12 @@ test("a replaced library rejects pending editor writes and forged draft links", 
     ).rejects.toThrow();
   expect(await library.readDraft(id)).toBeUndefined();
 });
+
+test("a backup cannot point to an old revision and block the next save", async () => {
+  const library = new LocalLibrary(new Database());
+  const { version } = await library.create({ name: "Cache", source: "Redis" });
+  await library.revise(version, undefined, "Kafka");
+  const data = JSON.parse(await library.exportBackup());
+  data.documents[0].versionId = version.id;
+  await expect(library.previewBackup(JSON.stringify(data))).rejects.toThrow();
+});

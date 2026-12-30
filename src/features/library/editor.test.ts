@@ -60,3 +60,60 @@ test("an explicit save can recover after a failed transaction and keeps the prev
   expect(await library.readDraft(first.id)).toBeUndefined();
   expect(await db.versions.count()).toBe(2);
 });
+
+test("a pagehide flush queues the final edit synchronously even while an earlier write is pending", async () => {
+  const library = new LocalLibrary(new Database());
+  const doc = await library.create({ name: "Cache", source: "Redis" });
+  const workspace = createWorkspace(library);
+  const editor = await workspace.editors.open(doc.id);
+  const spy = vi.spyOn(library, "writeDraft");
+  editor.change("a");
+  const first = editor.flush();
+  editor.change("b");
+  const last = editor.flush();
+  const started = spy.mock.calls.length;
+  await Promise.all([first, last]);
+  expect(started).toBe(2);
+  expect(await library.readDraft(doc.id)).toBe("b");
+});
+
+test("a retry after refreshing the list failed does not duplicate a confirmed import", async () => {
+  const library = new LocalLibrary(new Database());
+  await library.create({ name: "Cache", source: "Redis" });
+  const workspace = createWorkspace(library);
+  await workspace.load();
+  await workspace.inspectImport(
+    { name: "Other.md", source: "Kafka" },
+    new AbortController().signal,
+  );
+  vi.spyOn(library, "list").mockRejectedValueOnce(new Error("refresh"));
+  await workspace.confirmImport();
+  expect(workspace.state.getState().failed).toBe(true);
+  await workspace.retry();
+  expect(await library.list()).toHaveLength(2);
+  expect(workspace.state.getState().note).toBe("Kafka");
+});
+
+test("a draft conflict blocks only its own import target", async () => {
+  const library = new LocalLibrary(new Database());
+  const one = await library.create({ name: "A.md", source: "Redis" });
+  const two = await library.create({ name: "B.md", source: "Kafka" });
+  const workspace = createWorkspace(library);
+  await workspace.load();
+  const editor = await workspace.editors.open(one.id);
+  await library.revise(one.version, undefined, "Other tab");
+  editor.change("local changes");
+  await editor.flush();
+  await workspace.inspectImport(
+    { name: "B.md", source: "Updated" },
+    new AbortController().signal,
+  );
+  await workspace.confirmImport(
+    workspace.state.getState().entries.find((d) => d.id === two.id),
+  );
+  expect((await library.readDocument(two.id)).version.source).toBe("Updated");
+  expect(editor.state.getState()).toMatchObject({
+    status: "failed",
+    source: "local changes",
+  });
+});

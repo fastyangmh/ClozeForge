@@ -1,6 +1,7 @@
 import { createStore } from "zustand";
 import type { Document, DocumentVersion } from "../../domain/document/document";
 import type { LocalLibrary } from "../../infrastructure/database";
+import { newId } from "../../infrastructure/random";
 
 type Storage = Pick<LocalLibrary, "readEditor" | "writeDraft" | "revise">;
 type State = {
@@ -12,7 +13,6 @@ type State = {
 function editor(
   storage: Storage,
   { version: base, draft, token }: Awaited<ReturnType<Storage["readEditor"]>>,
-  track: (pending: boolean) => void,
   saved: (doc: Document) => void,
 ) {
   const state = createStore<State>(() => ({
@@ -21,65 +21,56 @@ function editor(
     status: draft === undefined ? "saved" : "draft",
   }));
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let writing: Promise<void> | undefined;
+  let queued:
+    | { source: string; token: string | undefined; done: Promise<void> }
+    | undefined;
   function change(source: string) {
     if (state.getState().status === "saving") return;
     clearTimeout(timer);
     state.setState({ source, status: "pending" });
-    track(true);
     timer = setTimeout(flush, 1000);
   }
+
   function flush(): Promise<void> {
     clearTimeout(timer);
     const { base, source, status } = state.getState();
-    if (writing) return writing.then(flush);
+    if (queued?.source === source) return queued.done;
     if (status !== "pending" && status !== "failed") return Promise.resolve();
-    writing = storage
-      .writeDraft(base, token, source)
-      .then(
-        (next) => {
-          token = next;
-          const current = state.getState();
-          if (current.source === source && current.status !== "saving") {
-            state.setState({ status: token ? "draft" : "saved" });
-            track(false);
-          }
-        },
-        () => {
-          if (
-            state.getState().source === source &&
-            state.getState().status !== "saving"
-          )
-            state.setState({ status: "failed" });
-        },
-      )
-      .finally(() => {
-        writing = undefined;
-      });
-    return writing;
+    // IndexedDB orders transactions on the draft store. Queue the next one now
+    // even if pagehide arrives before the preceding completion callback.
+    const previous = queued ? queued.token : token;
+    const next = source === base.source ? undefined : newId();
+    const done = storage.writeDraft(base, previous, source, next).then(
+      () => {
+        token = next;
+        settle(next === undefined ? "saved" : "draft");
+      },
+      () => settle("failed"),
+    );
+    queued = { source, token: next, done };
+    function settle(status: State["status"]) {
+      if (queued?.done !== done) return;
+      queued = undefined;
+      const current = state.getState();
+      if (current.source === source && current.status !== "saving")
+        state.setState({ status });
+    }
+    return done;
   }
+
   async function save() {
-    clearTimeout(timer);
     const { source, status, base } = state.getState();
     if (status === "saving") return;
+    const pending = flush();
     state.setState({ status: "saving" });
-    track(true);
-    await writing;
+    await pending;
     try {
       const doc = await storage.revise(base, token, source);
       token = undefined;
       state.setState({ base: doc.version, status: "saved" });
       saved(doc);
-      track(false);
     } catch {
-      // A failed explicit Save should still leave a recoverable draft.
-      state.setState({ status: "pending" });
-      await flush();
-      if (
-        state.getState().status === "draft" ||
-        state.getState().status === "saved"
-      )
-        state.setState({ status: "saveFailed" });
+      state.setState({ status: "saveFailed" });
     }
   }
   return { state, change, flush, save };
@@ -91,26 +82,31 @@ export function createEditors(
   saved: (doc: Document) => void,
 ) {
   const dirty = new Map<string, Editor>();
+  const failures = createStore<Map<string, Editor>>(() => new Map());
   return {
+    failures,
     async open(id: string) {
       const pending = dirty.get(id);
       if (pending) return pending;
-      const snapshot = await storage.readEditor(id);
-      const instance = editor(
-        storage,
-        snapshot,
-        (pending) => {
-          if (pending) dirty.set(id, instance);
-          else dirty.delete(id);
-        },
-        saved,
-      );
+      const instance = editor(storage, await storage.readEditor(id), saved);
+      instance.state.subscribe(({ status }) => {
+        if (status === "saved" || status === "draft") dirty.delete(id);
+        else dirty.set(id, instance);
+        const failed = status === "failed" || status === "saveFailed";
+        if (failed === failures.getState().has(id)) return;
+        const next = new Map(failures.getState());
+        if (failed) next.set(id, instance);
+        else next.delete(id);
+        failures.setState(next, true);
+      });
       return instance;
     },
-    async ready() {
-      for (const item of dirty.values())
+    async ready(target?: string) {
+      for (const [id, item] of dirty) {
+        if (target !== undefined && id !== target) continue;
         if (item.state.getState().status === "pending") await item.flush();
-      if (dirty.size) throw new Error("Unsaved editor changes");
+        if (dirty.has(id)) throw new Error("Unsaved editor changes");
+      }
     },
   };
 }

@@ -35,3 +35,19 @@ export function readJsonFile(file: File, signal: AbortSignal) {
     reader.readAsArrayBuffer(file);
   });
 }
+
+// Keep a UTF-8 signature for byte-exact export. A BOM identifies the encoding
+// of UTF-16 input, which is converted to UTF-8 for Markdown downloads.
+export function decodeMarkdown(buffer: ArrayBuffer) {
+  const bytes = new Uint8Array(buffer, 0, Math.min(buffer.byteLength, 2));
+  const encoding =
+    bytes[0] === 255 && bytes[1] === 254
+      ? "utf-16le"
+      : bytes[0] === 254 && bytes[1] === 255
+        ? "utf-16be"
+        : "utf-8";
+  return new TextDecoder(encoding, {
+    fatal: true,
+    ignoreBOM: encoding === "utf-8",
+  }).decode(buffer);
+}

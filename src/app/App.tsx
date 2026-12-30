@@ -1,3 +1,4 @@
+import { EditorFailures } from "../features/library/EditorFailures";
 import { Backup } from "../features/settings/Backup";
 import { DocumentView } from "../features/library/DocumentView";
 import { Report } from "../features/practice/Report";
@@ -164,6 +165,7 @@ export function App({ initialWorkspace }: { initialWorkspace?: Workspace }) {
           >
             {t[route]}
           </h2>
+          <EditorFailures workspace={workspace} t={t} />
           <ProgressFailure practice={practice} t={t} />
           {route === "library" && session && (
             <ResumePractice session={session} t={t} name={name} />

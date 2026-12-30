@@ -31,6 +31,7 @@ import {
 import { Dexie, liveQuery, type Table } from "dexie";
 import {
   createDocument,
+  reviseDocument,
   type DocumentVersion,
 } from "../domain/document/document";
 import type {
@@ -539,7 +540,7 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
         await this.checkGeneration();
         const { version } = await this.readDocument(id);
         const row = await editorDrafts.get({ documentId: id });
-        return { version, draft: row?.source, token: row?.token };
+        return { version, draft: row?.source, token: row?.token || undefined };
       },
     );
   }
@@ -554,12 +555,13 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
     base: DocumentVersion,
     previousToken: string | undefined,
     source: string,
+    nextToken = source === base.source ? undefined : newId(),
   ) {
     const { editorDrafts, replacements } = this.db;
     const generation = this.generation;
     if (generation === undefined)
       throw new Error("Open the document before editing");
-    const token = source === base.source ? "" : newId();
+    const token = nextToken ?? "";
     const documentId = base.documentId;
     await new Promise<void>((resolve, reject) => {
       const tx = this.db
@@ -605,15 +607,7 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
           (slot?.token ?? "") !== (previousToken ?? "")
         )
           throw new Error("Document or draft changed");
-        const version =
-          base.source === source
-            ? base
-            : Object.freeze({
-                id: newId(),
-                documentId: id,
-                revision: base.revision + 1,
-                source,
-              });
+        const version = reviseDocument(base, source, newId());
         if (version !== base) await versions.add(version);
         await documents.update(id, {
           versionId: version.id,

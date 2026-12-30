@@ -2,7 +2,10 @@ import { useState } from "react";
 import type { Labels } from "../../app/preferences";
 import { Button } from "../../app/ui/Button";
 import type { ImportProposal, Workspace } from "../../app/workspace";
-import type { DocumentSummary } from "../../domain/document/library";
+import {
+  describeDocument,
+  type DocumentSummary,
+} from "../../domain/document/library";
 
 export function ImportOptions({
   workspace,
@@ -46,16 +49,14 @@ export function ImportOptions({
           {entries.map((entry) => (
             <option value={entry.id} key={entry.id}>
               {identical.has(entry.id) ? t.sameContent + " · " : ""}
-              {entry.name} · {entry.excerpt} · {entry.id.slice(-6)}
+              {describeDocument(entry)}
             </option>
           ))}
         </select>
       </label>
       {target && (
         <div className="space-y-1">
-          <p className="font-semibold">
-            {target.name} · {target.excerpt} · {target.id.slice(-6)}
-          </p>
+          <p className="font-semibold">{describeDocument(target)}</p>
           <p>{t.updateWarning}</p>
         </div>
       )}

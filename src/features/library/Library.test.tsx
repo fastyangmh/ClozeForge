@@ -375,3 +375,50 @@ test("reimport suggests updating the matching name, supports a chosen target, an
     "Redis",
   );
 });
+
+test("a rejected draft flush after navigation exposes recovery without returning to the editor", async () => {
+  const library = new LocalLibrary(new Database());
+  const doc = await library.create({ name: "Cache", source: "Redis" });
+  const workspace = createWorkspace(library);
+  await workspace.load();
+  history.replaceState(null, "", "/#/document/" + doc.id);
+  render(<App initialWorkspace={workspace} />);
+  const user = userEvent.setup();
+  await user.click(
+    await screen.findByRole("button", { name: "Edit Markdown" }),
+  );
+  const field = screen.getByLabelText("Document source");
+  await user.type(field, " copy");
+  vi.spyOn(library, "writeDraft").mockRejectedValueOnce(new Error("quota"));
+  await user.click(screen.getByRole("link", { name: "Settings" }));
+  await screen.findByRole("heading", { name: "Settings" });
+  expect((await screen.findByRole("alert")).textContent).toContain("Cache");
+  expect(screen.getByRole("button", { name: "Export draft" })).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Try again" }));
+  expect(await library.readDraft(doc.id)).toBe("Redis copy");
+});
+
+test("a UTF-16 file identified by its BOM opens and local edits preserve untouched line endings", async () => {
+  const library = new LocalLibrary(new Database());
+  const workspace = createWorkspace(library);
+  render(<App initialWorkspace={workspace} />);
+  const user = userEvent.setup();
+  const source = "# 文件\r\nB\nC\rD";
+  const bytes = new Uint16Array([
+    0xfeff,
+    ...Array.from(source, (c) => c.charCodeAt(0)),
+  ]);
+  await user.upload(
+    screen.getByLabelText("Markdown file"),
+    new File([bytes.buffer], "note.md"),
+  );
+  await user.click(await screen.findByRole("link", { name: "Open document" }));
+  await user.click(
+    await screen.findByRole("button", { name: "Edit Markdown" }),
+  );
+  const field = screen.getByLabelText("Document source");
+  await user.type(field, "!");
+  await user.click(screen.getByRole("button", { name: "Save changes" }));
+  await screen.findByText("Revision 2");
+  expect(workspace.state.getState().note).toBe(source + "!");
+});
