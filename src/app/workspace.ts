@@ -1,3 +1,4 @@
+import { practiceRecency } from "../domain/learning/history";
 import { practiceSeed } from "../infrastructure/random";
 import { mergeSettings, type DrawChange } from "../domain/cloze/preferences";
 import { createDocument } from "../domain/document/document";
@@ -27,6 +28,7 @@ type Storage = LibraryStorage &
   PracticeStorage &
   Pick<
     LocalLibrary,
+    | "watchIgnored"
     | "readDraw"
     | "exportBackup"
     | "previewBackup"
@@ -201,22 +203,45 @@ export function createWorkspace(
     return { before, next };
   }
 
-  async function previewDocument(signal: AbortSignal) {
+  // A new draw uses current exclusions even when the other settings
+  // come from a previous session. Replay and resume keep the saved plan.
+  async function prepareDraw(document: Document, settings: DrawSettings) {
+    const ignoredKeys = await storage.readIgnored(document.id);
+    const draw = drawValues(settings);
+    return {
+      document,
+      settings: { ...draw, ignoredKeys },
+      ...(draw.mode === "random" && {
+        recency: practiceRecency(
+          practice.history.getState().records,
+          document.id,
+        ),
+      }),
+    };
+  }
+
+  async function previewDraw(signal: AbortSignal) {
+    function newNote() {
+      return {
+        document: createDocument("preview", note),
+        settings: drawValues(usePreferences.getState()),
+      };
+    }
     const { current, note, entries } = state.getState();
-    if (current) return current;
+    if (current) return prepareDraw(current, usePreferences.getState());
     if (
       !entries.some(
         (entry) =>
           entry.sourceLength === note.length && entry.name === pastedName(note),
       )
     )
-      return createDocument("preview", note);
+      return newNote();
     const match = await storage.match({ name: pastedName(note), source: note });
     signal.throwIfAborted();
-    if (match.kind !== "exact") return createDocument("preview", note);
+    if (match.kind !== "exact") return newNote();
     const doc = await storage.readDocument(match.id);
     await pasteSettings(doc.id, signal);
-    return doc;
+    return prepareDraw(doc, usePreferences.getState());
   }
   function save(t: Labels, file?: DocumentCopy) {
     return run(async () => {
@@ -302,7 +327,8 @@ export function createWorkspace(
     save,
     edit,
     readDocument: (id: string) => storage.readDocument(id),
-    previewDocument,
+    previewDraw,
+    prepareDraw,
     documentSettings,
     practiceSeed,
     applyingDraw: () => applying,
@@ -316,6 +342,9 @@ export function createWorkspace(
         await storage.rename(id, name);
         return true as const;
       }),
+    watchIgnored: storage.watchIgnored.bind(storage),
+    setIgnored: (id: string, key: string, ignored: boolean) =>
+      run(() => storage.setIgnored(id, key, ignored)),
     favorite: (entry: DocumentSummary) =>
       run(() => storage.favorite(entry.id, !entry.favorite)),
   };

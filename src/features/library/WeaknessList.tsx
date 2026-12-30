@@ -1,9 +1,10 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect, useEffectEvent } from "react";
 import { useAnalysis } from "../../app/useAnalysis";
 import type { Labels } from "../../app/preferences";
 import { Button } from "../../app/ui/Button";
 import type { Workspace } from "../../app/workspace";
-import { itemType } from "../../domain/cloze/identity";
+import { useStore } from "zustand";
+import { parseItemKey } from "../../domain/cloze/identity";
 import type { DrawSettings } from "../../domain/cloze/practice";
 import type { HistoryEntry } from "../../domain/learning/history";
 import {
@@ -16,8 +17,22 @@ import { AnalysisStatus } from "../practice/Analysis";
 import { RuleEditor } from "../practice/RuleEditor";
 import { percent } from "../practice/Rates";
 
-function Evidence({ item, t }: { item: Weakness; t: Labels }) {
-  const type = itemType(item.key);
+function Evidence({
+  item,
+  t,
+  ignored,
+  busy,
+  toggle,
+}: {
+  item: Weakness;
+  t: Labels;
+  ignored: boolean | null;
+  busy: boolean;
+  toggle: () => void;
+}) {
+  const action = ignored ? t.undoIgnore : t.ignoreItem;
+  const { type } = parseItemKey(item.key);
+  const typeLabel = type === "custom" ? t.customType : t[type];
   const outcomes = {
     recalled: t.recalledLabel,
     assisted: t.assistedLabel,
@@ -32,15 +47,29 @@ function Evidence({ item, t }: { item: Weakness; t: Labels }) {
           <strong className="text-base whitespace-pre-wrap wrap-anywhere">
             {item.answer}
           </strong>
-          <span className="text-muted">
-            {type === "custom" ? t.customType : t[type]}
-          </span>
+          <span className="text-muted">{typeLabel}</span>
         </div>
         <span className="rounded-md bg-accent px-2 py-1 font-semibold text-primary">
           {t.levels[item.level]}
         </span>
       </div>
-      <p className="font-medium">{t.reasons[item.reason]}</p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="font-medium">{t.reasons[item.reason]}</p>
+        <div className="flex flex-wrap items-center gap-2">
+          {ignored && <span className="font-semibold">{t.ignoredItem}</span>}
+          {ignored !== null && (
+            <Button
+              size="sm"
+              variant="outline"
+              aria-label={action + " " + item.answer + " (" + typeLabel + ")"}
+              aria-disabled={busy}
+              onClick={toggle}
+            >
+              {action}
+            </Button>
+          )}
+        </div>
+      </div>
       {item.recent.length > 0 && (
         <p className="text-primary">
           {item.recent.map((outcome) => outcomes[outcome]).join(" → ")}
@@ -84,6 +113,15 @@ type Props = {
   t: Labels;
 };
 export function WeaknessList({ id, workspace, records, t }: Props) {
+  const [keys, setKeys] = useState<string[] | null>();
+  const [subscription, retrySubscription] = useState(0);
+  useEffect(
+    () => workspace.watchIgnored(id, setKeys, () => setKeys(null)),
+    [workspace, id, subscription],
+  );
+  const busy = useStore(workspace.state, (s) => s.busy);
+  const ignored = useMemo(() => new Set(keys), [keys]);
+  const [ignoredOnly, setIgnoredOnly] = useState(false);
   const [seed] = useState(workspace.practiceSeed);
   const [limit, setLimit] = useState(10);
   const [candidates, setCandidates] = useState<ItemIdentity[]>();
@@ -95,20 +133,27 @@ export function WeaknessList({ id, workspace, records, t }: Props) {
       setCandidates(items);
     },
   });
-  const ranked = useMemo(
-    () => rankWeakness(id, records, seed, candidates),
-    [id, records, seed, candidates],
-  );
+  const ranked = useMemo(() => {
+    if (!ignoredOnly) return rankWeakness(id, records, seed, candidates);
+    const saved = Array.from(ignored, (key) => parseItemKey(key, id));
+    return rankWeakness(id, records, seed, saved).filter((item) =>
+      ignored.has(item.key),
+    );
+  }, [id, records, seed, candidates, ignored, ignoredOnly]);
   function includeNew() {
     void analysis.run(async () => {
       const current = settings ?? (await workspace.documentSettings(id));
       setSettings(current);
-      return {
-        document: await workspace.readDocument(id),
-        settings: current,
-      };
+      return workspace.prepareDraw(await workspace.readDocument(id), current);
     });
   }
+  const refreshMixed = useEffectEvent(() => {
+    if (!ignoredOnly && candidates && settings?.clozeType === "mixed")
+      includeNew();
+  });
+  useEffect(() => {
+    refreshMixed();
+  }, [keys, ignoredOnly]);
   return (
     <section
       aria-labelledby="weakness-levels"
@@ -118,28 +163,53 @@ export function WeaknessList({ id, workspace, records, t }: Props) {
         <h3 id="weakness-levels" className="text-lg font-semibold">
           {t.weaknessLevels}
         </h3>
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={
-            analysis.status === "analyzing" || analysis.status === "saving"
-          }
-          onClick={
-            candidates
-              ? () => {
-                  setCandidates(undefined);
-                  setLimit(10);
-                }
-              : includeNew
-          }
-        >
-          {candidates ? t.removeNew : t.includeNew}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            size="sm"
+            variant={ignoredOnly ? "default" : "outline"}
+            aria-pressed={ignoredOnly}
+            onClick={() => {
+              analysis.cancel();
+              setLimit(10);
+              setIgnoredOnly(!ignoredOnly);
+            }}
+          >
+            {t.ignoredItems} ({keys ? ignored.size : "…"})
+          </Button>
+          {!ignoredOnly && (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={
+                analysis.status === "analyzing" || analysis.status === "saving"
+              }
+              onClick={
+                candidates
+                  ? () => {
+                      setCandidates(undefined);
+                      setLimit(10);
+                    }
+                  : includeNew
+              }
+            >
+              {candidates ? t.removeNew : t.includeNew}
+            </Button>
+          )}
+        </div>
       </div>
+      {keys === null && (
+        <div role="alert">
+          {t.storageError}{" "}
+          <Button size="sm" onClick={() => retrySubscription((n) => n + 1)}>
+            {t.retryStorage}
+          </Button>
+        </div>
+      )}
+      <p className="text-sm text-muted">{t.ignoreEffect}</p>
       <p className="text-sm text-muted">
         {t.weaknessBasis} {t.weaknessRank}
       </p>
-      {(analysis.issue || editing) && settings && (
+      {!ignoredOnly && (analysis.issue || editing) && settings && (
         <RuleEditor
           rules={settings.rules}
           t={t}
@@ -159,12 +229,28 @@ export function WeaknessList({ id, workspace, records, t }: Props) {
         clozeType={settings?.clozeType ?? "word"}
         retry={includeNew}
       />
-      {ranked.length === 0 ? (
-        <p className="text-muted">{t.noHistory}</p>
+      {ignoredOnly && !keys ? (
+        <p aria-busy />
+      ) : ranked.length === 0 ? (
+        <p className="text-muted">{ignoredOnly ? t.noIgnored : t.noHistory}</p>
       ) : (
         <ol className="divide-y divide-line border-t border-line">
           {ranked.slice(0, limit).map((item) => (
-            <Evidence key={item.key} item={item} t={t} />
+            <Evidence
+              key={item.key}
+              item={item}
+              t={t}
+              ignored={keys ? ignored.has(item.key) : null}
+              busy={busy || !keys}
+              toggle={() => {
+                if (!busy && keys)
+                  void workspace.setIgnored(
+                    id,
+                    item.key,
+                    !ignored.has(item.key),
+                  );
+              }}
+            />
           ))}
         </ol>
       )}

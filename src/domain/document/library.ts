@@ -10,6 +10,7 @@ export type DocumentSummary = {
   openedAt: number;
   sourceLength: number;
   excerpt: string;
+  ignoredKeys?: string[] | undefined;
   draw?: DrawSettings | undefined;
 };
 
@@ -38,6 +39,8 @@ export interface LibraryStorage {
   open(id: string): Promise<Document>;
   list(): Promise<DocumentSummary[]>;
   rename(id: string, name: string): Promise<void>;
+  setIgnored(id: string, key: string, ignored: boolean): Promise<void>;
+  readIgnored(id: string): Promise<string[]>;
   favorite(id: string, value: boolean): Promise<void>;
 }
 

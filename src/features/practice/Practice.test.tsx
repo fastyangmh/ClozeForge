@@ -462,8 +462,16 @@ test("leaving Practice while typing stops the item timer and retains the draft",
     startPractice(createDocument("note", "Redis"), 0)!,
     () => at,
   );
+  const workspace = createWorkspace();
   function Screen() {
-    return <Practice session={session} t={useLanguage()} onStart={vi.fn()} />;
+    return (
+      <Practice
+        prepareDraw={workspace.prepareDraw}
+        session={session}
+        t={useLanguage()}
+        onStart={vi.fn()}
+      />
+    );
   }
   const view = render(<Screen />);
   await user.type(screen.getByRole("textbox"), "Re");

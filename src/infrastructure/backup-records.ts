@@ -1,3 +1,4 @@
+import { parseItemKey } from "../domain/cloze/identity";
 import { legacyPercentage } from "../domain/cloze/amount";
 import { manualMarks } from "../domain/cloze/manual";
 import {
@@ -34,13 +35,20 @@ function byId<T extends { id: string }>(rows: T[]) {
   return map;
 }
 
+function checkIgnored(documentId: string, keys: readonly string[]) {
+  const unique = new Set(keys);
+  check(unique.size === keys.length);
+  for (const key of keys) parseItemKey(key, documentId);
+  return unique;
+}
+
 type Items = PracticeSession["items"];
 
 // Recreate trusted syntax from source. Validate the recorded spans directly
 // so that a different segmenter never gets to redraw a saved selection.
 function checkSelection(plan: PracticeSession) {
   const { items, tree, eligibility, version } = plan;
-  const ignored = new Set(plan.ignoredKeys);
+  const ignored = checkIgnored(version.documentId, plan.ignoredKeys);
   const marks = new Map<string, string>();
   if (selectsTypeWithoutExtraction(plan, "custom"))
     for (const { answer, occurrence } of manualMarks(tree, eligibility)) {
@@ -199,6 +207,7 @@ export function restoreRecords(data: Backup) {
       version?.documentId === doc.id &&
         version.source.length === doc.sourceLength,
     );
+    checkIgnored(doc.id, doc.ignoredKeys ?? []);
     if (!doc.name.trim()) doc.name = pastedName(version.source);
   }
   const trees = new Map<string, PracticeSession["tree"]>();

@@ -276,3 +276,27 @@ test("All explains a reduced count when a manual mark claims a Word", async () =
     (await screen.findByRole("region", { name: "Draw preview" })).textContent,
   ).toContain("Overlapping blanks were removed.");
 });
+
+test("a late hashchange announcing the already mounted screen does not cancel its new draw", async () => {
+  vi.stubGlobal("Worker", DeferredWorker);
+  history.replaceState(null, "", "/#/library");
+  const user = userEvent.setup();
+  render(<App />);
+  await user.type(screen.getByRole("textbox"), "Redis");
+  await user.click(screen.getByRole("button", { name: "Start practice" }));
+  await screen.findByRole("button", { name: "Cancel analysis" });
+  const job = DeferredWorker.jobs[0]!;
+  await act(async () => {
+    window.dispatchEvent(
+      new HashChangeEvent("hashchange", {
+        oldURL: location.origin + "/#/report",
+        newURL: location.href,
+      }),
+    );
+  });
+  expect(job.terminate).not.toHaveBeenCalled();
+  await act(async () => {
+    location.hash = "/settings";
+  });
+  await waitFor(() => expect(job.terminate).toHaveBeenCalledOnce());
+});

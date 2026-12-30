@@ -1,3 +1,4 @@
+import type { Workspace } from "../../app/workspace";
 import { RotateCcw } from "lucide-react";
 import type { Labels } from "../../app/preferences";
 import { Button, buttonVariants } from "../../app/ui/Button";
@@ -12,6 +13,7 @@ export function Report({
   t,
   history,
   onStart,
+  prepareDraw,
   onRetry,
   retryOpen,
 }: {
@@ -19,6 +21,7 @@ export function Report({
   onRetry: () => void;
   retryOpen: boolean;
   history: PracticeHistory;
+  prepareDraw: Workspace["prepareDraw"];
   onStart: (plan: PracticeSession) => void;
 }) {
   const report = history.latest;
@@ -129,7 +132,7 @@ export function Report({
       </section>
       <div className="flex flex-wrap gap-2">
         <FreshDraw
-          records={history.records}
+          prepareDraw={prepareDraw}
           key={report.id}
           plan={plan}
           onStart={onStart}

@@ -515,3 +515,27 @@ test("a backup keeps pending draw edits with a pasted note without changing defa
     value: 20,
   });
 });
+
+test("Ignored Items transfer independently of a frozen retry and historical results and must belong to their own Document", async () => {
+  const { doc, report } = await fixture();
+  const key = report.results[0]!.key;
+  await first.setIgnored(doc.id, key, true);
+  const raw = await first.exportBackup();
+  await (await second.previewBackup(raw)).replace();
+  expect(await second.readIgnored(doc.id)).toEqual([key]);
+  expect(await second.readPractice()).toEqual(await first.readPractice());
+  await second.setIgnored(doc.id, key, false);
+  expect((await second.readPractice())?.progress.primary?.results).toEqual(
+    report.results,
+  );
+  for (const bad of [
+    [key, key],
+    [itemKey("sibling", "word", "Redis")],
+    ["bad"],
+  ]) {
+    const data = JSON.parse(raw);
+    data.documents[0].ignoredKeys = bad;
+    await expect(second.previewBackup(JSON.stringify(data))).rejects.toThrow();
+  }
+  expect(await second.readIgnored(doc.id)).toEqual([]);
+});
