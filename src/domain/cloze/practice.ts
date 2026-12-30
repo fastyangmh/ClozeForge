@@ -58,7 +58,11 @@ function drawIndices(size: number, count: number, seed: number) {
   const selected = new Set<number>();
   let state = seed >>> 0;
   for (let remaining = size; selected.size < count; remaining--) {
-    const index = state % remaining;
+    // Keep the initial seed mapping. Use the full state for later draws to avoid correlated low bits.
+    const index =
+      remaining === size
+        ? state % remaining
+        : Math.floor((state / 2 ** 32) * remaining);
     selected.add(swaps.get(index) ?? index);
     swaps.set(index, swaps.get(remaining - 1) ?? remaining - 1);
     state = (Math.imul(1664525, state) + 1013904223) >>> 0;
@@ -67,3 +71,12 @@ function drawIndices(size: number, count: number, seed: number) {
 }
 
 export type PracticeSession = NonNullable<ReturnType<typeof startPractice>>;
+
+export function redrawPractice(plan: PracticeSession, seed: number) {
+  return startPractice(
+    { id: plan.version.documentId, version: plan.version },
+    seed,
+    plan.eligibility,
+    plan.stopWords,
+  );
+}

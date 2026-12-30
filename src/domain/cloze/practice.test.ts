@@ -128,3 +128,20 @@ test("identity follows exact content in its Document even after a move", () => {
     startPractice(createDocument("doc", "# Moved\n\nKafka"), 0)?.items[0]?.key,
   ).toBe(key);
 });
+
+test("sampling does not systematically favor the last item in a 24-item note", () => {
+  const words = Array.from({ length: 24 }, (_, i) => "Word" + i);
+  const doc = createDocument("terms", words.join(" "));
+  const runs = 1200;
+  const counts = new Map<string, number>();
+  for (let i = 0; i < runs; i++) {
+    const seed = Math.imul(i, 2654435761) >>> 0;
+    const selected = startPractice(doc, seed)!.items;
+    for (const { answer } of selected)
+      counts.set(answer, (counts.get(answer) ?? 0) + 1);
+  }
+  const expected = (runs * 5) / words.length;
+  expect(counts.size).toBe(words.length);
+  expect(Math.max(...counts.values())).toBeLessThan(expected * 1.25);
+  expect(Math.min(...counts.values())).toBeGreaterThan(expected * 0.75);
+});
