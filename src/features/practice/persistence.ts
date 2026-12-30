@@ -18,7 +18,7 @@ export type PracticeWrite =
 
 export interface PracticeStorage {
   readHistory(previous?: PracticeHistory): Promise<PracticeHistory>;
-  readPractice(): Promise<SavedPractice | null>;
+  readPractice(id?: string): Promise<SavedPractice | null>;
   writePractice(change: PracticeWrite): Promise<void>;
 }
 
@@ -149,6 +149,23 @@ export function createPracticeWorkspace(storage: PracticeStorage) {
     flushDraft: () => {
       if (timer !== undefined) flush();
     },
+    async refreshDocuments(available: ReadonlySet<string>) {
+      const active = current.getState();
+      if (active && !available.has(active.plan.version.documentId)) {
+        disconnect();
+        timer = undefined;
+        current.setState(null, true);
+      }
+      const session = current.getState();
+      if (!session) return load();
+      const status = session.lifecycle.getState().status;
+      if (status === "completed" || status === "discarded") {
+        const saved = await storage.readPractice();
+        if (saved && current.getState() === session)
+          attach(restorePractice(saved), false);
+      }
+      await refreshHistory();
+    },
     resetAfterReplace: () => {
       disconnect();
       timer = undefined;
@@ -158,7 +175,16 @@ export function createPracticeWorkspace(storage: PracticeStorage) {
       history.setState(history.getInitialState(), true);
     },
     start: (plan: PracticeSession) => attach(beginPractice(plan), true),
-    startRetry: () => {
+    startRetry: (saved?: SavedPractice | null) => {
+      if (
+        saved &&
+        saved.progress.id === history.getState().latest?.id &&
+        saved.progress.primary
+      ) {
+        const restored = attach(restorePractice(saved), false);
+        restored.resume();
+        return restored;
+      }
       const staged = createHistory();
       staged.setState(history.getState(), true);
       const session = beginRetry(staged);

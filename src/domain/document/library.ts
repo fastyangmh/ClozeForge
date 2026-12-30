@@ -15,6 +15,7 @@ export type DocumentSummary = {
   draw?: DrawSettings | undefined;
 };
 
+export type TrashedDocument = DocumentSummary & { trashedAt: number };
 export function describeDocument(entry: DocumentSummary) {
   return [entry.name, entry.excerpt, entry.id.slice(-6)].join(" · ");
 }

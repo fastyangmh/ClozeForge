@@ -1,3 +1,4 @@
+import type { Removal } from "../infrastructure/trash";
 import { analyzeRevision } from "../infrastructure/analysis";
 import {
   matchesRevision,
@@ -20,6 +21,7 @@ import type {
   DocumentCopy,
   ImportMatch,
   DocumentSummary,
+  TrashedDocument,
   LibraryStorage,
 } from "../domain/document/library";
 import type { BackupPreview } from "../infrastructure/backup";
@@ -35,6 +37,10 @@ type Storage = LibraryStorage &
   PracticeStorage &
   Pick<
     LocalLibrary,
+    | "watchTrash"
+    | "listTrash"
+    | "previewRemoval"
+    | "restoreDocument"
     | "watchIgnored"
     | "readDraw"
     | "inspectImport"
@@ -61,6 +67,7 @@ type State = {
   drawRevision: number;
   current: Document | null;
   entries: DocumentSummary[];
+  trash: TrashedDocument[];
   busy: boolean;
   loading: boolean;
   restoring: boolean;
@@ -78,6 +85,7 @@ export function createWorkspace(
     drawRevision: 0,
     current: null,
     entries: [],
+    trash: [],
     busy: false,
     loading: false,
     restoring: false,
@@ -154,13 +162,15 @@ export function createWorkspace(
   async function load() {
     if (!state.getState().restoring) state.setState({ loading: true });
     try {
-      const [entries, savedDefaults, draft, draftSettings] = await Promise.all([
-        storage.list(),
-        storage.loadPreferences(),
-        storage.readRestoredDraft(),
-        storage.loadPreferences("draft"),
-        practice.load(),
-      ]);
+      const [entries, trash, savedDefaults, draft, draftSettings] =
+        await Promise.all([
+          storage.list(),
+          storage.listTrash(),
+          storage.loadPreferences(),
+          storage.readRestoredDraft(),
+          storage.loadPreferences("draft"),
+          practice.load(),
+        ]);
       if (savedDefaults) usePreferences.setState(savedDefaults);
       previous = preferenceValues(usePreferences.getState());
       defaults = drawValues(previous);
@@ -169,7 +179,7 @@ export function createWorkspace(
       restoredDraft = draft;
       if (draft && draftSettings) applyDraw(drawValues(draftSettings));
       if (draft && !state.getState().note) state.setState({ note: draft });
-      state.setState({ entries, failed: false });
+      state.setState({ entries, trash, failed: false });
     } catch {
       state.setState({ failed: true });
     } finally {
@@ -413,6 +423,78 @@ export function createWorkspace(
       () => state.setState({ failed: true }),
     );
   });
+  async function refreshEntries() {
+    const [entries, trash] = await Promise.all([
+      storage.list(),
+      storage.listTrash(),
+    ]);
+    const active = new Set(entries.map((entry) => entry.id));
+    const current = state.getState().current;
+    if (current && !active.has(current.id)) {
+      state.setState({ current: null, note: "" });
+      draftBase = defaults;
+      applyDraw(defaults);
+    }
+    state.setState({ entries, trash });
+    await practice.refreshDocuments(active);
+  }
+  function changeAvailability(change: () => Promise<boolean>) {
+    let committed = false;
+    return run(async () => {
+      if (!committed) {
+        practice.flushDraft();
+        await practice.saved();
+        if (
+          practice.failure.getState() ||
+          state.getState().preferences === "failed"
+        )
+          throw new Error("Unsaved changes");
+        if (!(await change())) return;
+        committed = true;
+      }
+      await refreshEntries();
+    });
+  }
+  function remove(operation: Removal, t: Labels) {
+    const displayed = new Set(state.getState().trash.map((entry) => entry.id));
+    return changeAvailability(async () => {
+      await editors.ready(
+        operation.kind === "empty" ? undefined : operation.id,
+      );
+      const preview = await storage.previewRemoval(operation);
+      // Another tab may have changed the selection before we got the preview.
+      // Refresh the list and require a new action instead of confirming unseen data.
+      if (
+        operation.kind === "empty" &&
+        (displayed.size !== preview.ids.length ||
+          preview.ids.some((id) => !displayed.has(id)))
+      )
+        return true;
+      const { counts } = preview;
+      const lines = Object.entries({
+        ...t.backupCounts,
+        drafts: t.editorDrafts,
+      }).map(
+        ([key, label]) => label + " " + counts[key as keyof typeof counts],
+      );
+      const title = {
+        trash: t.moveToTrash,
+        purge: t.deleteForever,
+        empty: t.emptyTrash,
+      }[operation.kind];
+      const message = [
+        title,
+        ...lines,
+        operation.kind === "trash" ? t.trashHelp : t.purgeWarning,
+        preview.label,
+      ]
+        .filter(Boolean)
+        .join("\n");
+      if (!window.confirm(message)) return false;
+      await preview.confirm();
+      return true;
+    });
+  }
   async function readyForBackup() {
     await editors.ready();
     practice.flushDraft();
@@ -441,6 +523,7 @@ export function createWorkspace(
         note: draft,
         current: null,
         entries: [],
+        trash: [],
         preferences: "idle",
       });
       await load();
@@ -451,6 +534,39 @@ export function createWorkspace(
   return {
     state,
     editors,
+    refreshEntries,
+    watchTrash: () => {
+      const error = () => state.setState({ failed: true });
+      return storage.watchTrash((ids) => {
+        const { trash, busy, restoring, loading } = state.getState();
+        if (busy || restoring || loading) return;
+        const hidden = new Set(ids);
+        if (
+          hidden.size !== trash.length ||
+          trash.some((entry) => !hidden.has(entry.id))
+        )
+          void refreshEntries().catch(error);
+      }, error);
+    },
+    retryLatest: () =>
+      run(async () => {
+        const report = practice.history.getState().latest;
+        if (!report) return;
+        const previous = practice.current.getState();
+        const saved = await storage.readPractice(report.id);
+        if (
+          practice.history.getState().latest?.id !== report.id ||
+          previous !== practice.current.getState()
+        )
+          return;
+        if (practice.startRetry(saved)) return true as const;
+      }),
+    remove,
+    restoreDocument: (id: string) =>
+      changeAvailability(async () => {
+        await storage.restoreDocument(id);
+        return true;
+      }),
     exportBackup: async () =>
       storage.exportBackup(await readyForBackup(), active),
     previewBackup: async (text: string | ArrayBuffer, signal?: AbortSignal) => {

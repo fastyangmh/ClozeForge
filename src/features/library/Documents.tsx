@@ -1,4 +1,4 @@
-import { FileText, Pencil, Search, Star } from "lucide-react";
+import { FileText, Pencil, Search, Star, Trash2 } from "lucide-react";
 import { memo, useState } from "react";
 import { useStore } from "zustand";
 import type { Workspace } from "../../app/workspace";
@@ -96,6 +96,15 @@ function Row({
           aria-hidden
           className={entry.favorite ? "fill-primary text-primary" : ""}
         />
+      </Button>
+      <Button
+        size="icon"
+        variant="ghost"
+        aria-label={t.moveToTrash + " " + label}
+        disabled={busy}
+        onClick={() => workspace.remove({ kind: "trash", id: entry.id }, t)}
+      >
+        <Trash2 aria-hidden />
       </Button>
     </div>
   );

@@ -1,3 +1,4 @@
+import { previewRemoval, type Removal } from "./trash";
 import { canonicalKey, parseItemKey } from "../domain/cloze/identity";
 import { mergeSettings, type DrawChange } from "../domain/cloze/preferences";
 import {
@@ -38,6 +39,7 @@ import {
 } from "../domain/document/document";
 import type {
   DocumentSummary,
+  TrashedDocument,
   LibraryStorage,
 } from "../domain/document/library";
 import { newId } from "./random";
@@ -47,7 +49,8 @@ export class Database extends Dexie {
     { documentId: string; versionId: string; token: string; source?: string },
     [string, string, string]
   >;
-  declare replacements: Table<number, number>;
+  declare trash: Table<TrashedDocument, string>;
+  declare replacements: Table<number | "purge", number>;
   declare restoredDraft: Table<string, string>;
   declare closedRounds: Table<{ id: string; round: number }, [string, number]>;
   declare summaries: Table<DocumentStatistics, string>;
@@ -103,6 +106,11 @@ export class Database extends Dexie {
       editorDrafts: "[documentId+versionId+token],&documentId",
     });
     this.version(6).stores({ plans: "id,plan.version.id" });
+    this.version(7).stores({
+      trash: "id,trashedAt",
+      closedRounds: "[id+round],id",
+      plans: "id,plan.version.id,plan.version.documentId",
+    });
   }
 
   async prune(documentId: string) {
@@ -137,14 +145,69 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
   constructor(private readonly db: Database) {}
   private savedPlan: string | undefined;
   private generation: number | undefined;
+  private readonly opened = new WeakMap<DocumentVersion, number>();
   // Each successful Replace retires one generation. Older tabs must reload before writing.
   private async checkGeneration() {
     const current = await this.db.replacements.count();
     this.generation ??= current;
-    if (current !== this.generation)
+    if (current === this.generation) return;
+    // A purge invalidates the fast write path. Recheck references on the
+    // next write. Only a whole-library replacement invalidates the tab.
+    const retired = await this.db.replacements
+      .where(":id")
+      .between(this.generation, current)
+      .toArray();
+    if (
+      current < this.generation ||
+      retired.some((change) => change !== "purge")
+    )
       throw new Error("Library replaced. Reload before writing.");
+    this.generation = current;
+    this.savedPlan = undefined;
   }
 
+  watchTrash(next: (ids: string[]) => void, error: () => void) {
+    const changes = liveQuery(() =>
+      this.db.trash.toCollection().primaryKeys(),
+    ).subscribe({ next, error });
+    return () => changes.unsubscribe();
+  }
+  listTrash() {
+    return this.db.trash.orderBy("trashedAt").reverse().toArray();
+  }
+  async previewRemoval(operation: Removal) {
+    const preview = await previewRemoval(this.db, operation, () =>
+      this.checkGeneration(),
+    );
+    return {
+      ids: preview.ids,
+      counts: preview.counts,
+      label: preview.label,
+      confirm: async () => {
+        const next = await preview.confirm();
+        if (next !== undefined) this.generation = next;
+        this.savedPlan = undefined;
+      },
+    };
+  }
+  restoreDocument(id: string) {
+    const { documents, trash, replacements } = this.db;
+    return this.db.transaction(
+      "rw",
+      documents,
+      trash,
+      replacements,
+      async () => {
+        await this.checkGeneration();
+        const entry = await trash.get(id);
+        if (!entry) throw new Error("Document unavailable");
+        const restored: DocumentSummary & { trashedAt?: number } = { ...entry };
+        delete restored.trashedAt;
+        await documents.add(restored);
+        await trash.delete(id);
+      },
+    );
+  }
   readRestoredDraft() {
     return this.db.restoredDraft.get("current");
   }
@@ -165,17 +228,33 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
     );
   }
 
-  readPractice() {
+  readPractice(id?: string) {
     const { plans, progress } = this.db;
     return this.db.transaction(
       "r",
       plans,
       progress,
       this.db.replacements,
+      this.db.trash,
       async () => {
         await this.checkGeneration();
-        const saved = await progress.orderBy("updatedAt").last();
-        if (!saved) return null;
+        const hidden = await this.db.trash.toCollection().primaryKeys();
+        const unavailable = new Set(
+          hidden.length
+            ? await plans
+                .where("plan.version.documentId")
+                .anyOf(hidden)
+                .primaryKeys()
+            : [],
+        );
+        const saved = id
+          ? await progress.get(id)
+          : await progress
+              .orderBy("updatedAt")
+              .reverse()
+              .filter((p) => !unavailable.has(p.id))
+              .first();
+        if (!saved || unavailable.has(saved.id)) return null;
         const selection = await plans.get(saved.id);
         if (!selection) throw new Error("Missing Practice Session plan");
         this.savedPlan = saved.id;
@@ -222,20 +301,39 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
     return (await history.toArray()).map(fromEvents);
   }
 
+  private readonly snapshots = new WeakMap<PracticeHistory, number>();
   async readHistory(previous?: PracticeHistory): Promise<PracticeHistory> {
     const { history, plans, summaries, closedRounds } = this.db;
     return this.db.transaction(
       "r",
-      history,
-      plans,
-      summaries,
-      closedRounds,
+      [
+        history,
+        plans,
+        summaries,
+        closedRounds,
+        this.db.trash,
+        this.db.replacements,
+      ],
       async () => {
-        const records = await this.readEvents(previous);
+        const generation = await this.db.replacements.count();
+        const hidden = new Set(
+          await this.db.trash.toCollection().primaryKeys(),
+        );
+        const records = (
+          await this.readEvents(
+            previous &&
+              !hidden.size &&
+              this.snapshots.get(previous) === generation
+              ? previous
+              : undefined,
+          )
+        ).filter((r) => !hidden.has(r.documentId));
         const last = records.at(-1);
         const saved = last && (await plans.get(last.id));
         if (last && !saved) throw new Error("Missing completed plan");
-        const stats = await summaries.toArray();
+        const stats = (await summaries.toArray()).filter(
+          (row) => !hidden.has(row.documentId),
+        );
         const totals =
           stats.reduce((count, doc) => count + doc.sessions, 0) ===
             records.length &&
@@ -244,7 +342,7 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
           )
             ? stats
             : rebuildStatistics(records);
-        return {
+        const snapshot = {
           records,
           latest: last && saved ? { ...last, plan: saved.plan } : null,
           statistics: new Map(totals.map((doc) => [doc.documentId, doc])),
@@ -254,6 +352,8 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
             ),
           ),
         };
+        if (!hidden.size) this.snapshots.set(snapshot, generation);
+        return snapshot;
       },
     );
   }
@@ -262,10 +362,10 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
   // writing its successor. Restore that immutable snapshot in the same transaction.
   private async retainReference(version: DocumentVersion) {
     const { versions, documents } = this.db;
-    if (await versions.where(":id").equals(version.id).count()) return;
     if (!(await documents.get(version.documentId)))
       throw new Error("Missing Document");
-    await versions.add(version);
+    if (!(await versions.where(":id").equals(version.id).count()))
+      await versions.add(version);
   }
 
   private async complete(report: CompletedSession) {
@@ -296,11 +396,11 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
         await this.checkGeneration();
         const prior = await history.get({ id });
         if (!canSettleRound(prior, report)) return;
+        await this.retainReference(plan.version);
         await this.db.closedRounds.add({ id, round: retries.length });
         if (prior) {
           await history.where("id").equals(id).modify({ retries });
         } else {
-          await this.retainReference(plan.version);
           await plans.put({ id, plan });
           await history.add({
             id,
@@ -322,7 +422,18 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
     );
   }
 
-  async writePractice(change: PracticeWrite) {
+  // Queue a uniqueness check before native writes. Read callbacks can arrive
+  // too late once the browser starts unloading the page.
+  private guardWrite(tx: IDBTransaction, id: string, generation: number) {
+    const generations = tx.objectStore(this.db.replacements.name);
+    generations.add(generation, generation);
+    generations.delete(generation);
+    const unavailable = tx.objectStore(this.db.trash.name);
+    unavailable.add({ id });
+    unavailable.delete(id);
+  }
+
+  async writePractice(change: PracticeWrite): Promise<void> {
     if (change.kind === "complete") {
       this.savedPlan = undefined;
       return this.complete(change.report);
@@ -350,14 +461,17 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
           const tx = this.db
             .backendDB()
             .transaction(
-              [progress.name, closedRounds.name, replacements.name],
+              [
+                progress.name,
+                closedRounds.name,
+                replacements.name,
+                this.db.trash.name,
+              ],
               "readwrite",
             );
           tx.oncomplete = () => resolve();
           tx.onabort = () => reject(tx.error);
-          const generations = tx.objectStore(replacements.name);
-          generations.add(generation, generation);
-          generations.delete(generation);
+          this.guardWrite(tx, change.plan.version.documentId, generation);
           const guard = tx.objectStore(closedRounds.name);
           guard.add({ id, round: key[1] });
           guard.delete(key);
@@ -366,6 +480,7 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
         });
       } catch (error) {
         await this.checkGeneration();
+        if (generation !== this.generation) return this.writePractice(change);
         if (!(await closedRounds.get(key))) throw error;
       }
       return;
@@ -395,9 +510,14 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
           await Promise.all(writes);
           return id;
         } else {
+          const removed = await plans.get(id);
+          if (
+            removed &&
+            !(await this.db.documents.get(removed.plan.version.documentId))
+          )
+            throw new Error("Document unavailable");
           await progress.delete(id);
           if (!prior) {
-            const removed = await plans.get(id);
             await plans.delete(id);
             if (removed) await this.db.prune(removed.plan.version.documentId);
           }
@@ -584,6 +704,7 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
       async () => {
         await this.checkGeneration();
         const { version } = await this.readDocument(id);
+        this.opened.set(version, this.generation!);
         const row = await editorDrafts.get({ documentId: id });
         return { version, draft: row?.source, token: row?.token || undefined };
       },
@@ -601,22 +722,28 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
     previousToken: string | undefined,
     source: string,
     nextToken = source === base.source ? undefined : newId(),
-  ) {
+  ): Promise<string> {
     const { editorDrafts, replacements } = this.db;
     const generation = this.generation;
     if (generation === undefined)
       throw new Error("Open the document before editing");
+    if (this.opened.get(base) !== generation) {
+      const { version } = await this.readEditor(base.documentId);
+      if (version.id !== base.id) throw new Error("Missing Document Version");
+      this.opened.set(base, generation);
+    }
     const token = nextToken ?? "";
     const documentId = base.documentId;
     await new Promise<void>((resolve, reject) => {
       const tx = this.db
         .backendDB()
-        .transaction([editorDrafts.name, replacements.name], "readwrite");
+        .transaction(
+          [editorDrafts.name, replacements.name, this.db.trash.name],
+          "readwrite",
+        );
       tx.oncomplete = () => resolve();
       tx.onabort = () => reject(tx.error);
-      const guard = tx.objectStore(replacements.name);
-      guard.add(generation, generation);
-      guard.delete(generation);
+      this.guardWrite(tx, documentId, generation);
       const drafts = tx.objectStore(editorDrafts.name);
       drafts.delete([documentId, base.id, previousToken ?? ""]);
       drafts.add({
@@ -626,6 +753,10 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
         ...(token && { source }),
       });
       tx.commit?.();
+    }).catch(async (error: unknown) => {
+      await this.checkGeneration();
+      if (this.generation === generation) throw error;
+      await this.writeDraft(base, previousToken, source, nextToken);
     });
     return token;
   }
@@ -674,6 +805,7 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
           versionId: version.id,
           token: "",
         });
+        this.opened.set(version, this.generation!);
         return { id, version };
       },
     );

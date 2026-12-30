@@ -2,7 +2,7 @@ import { MarkdownEditor } from "./MarkdownEditor";
 import { Review } from "../practice/Review";
 import type { PracticeSession } from "../../domain/cloze/practice";
 import { WeaknessList } from "./WeaknessList";
-import { useMemo } from "react";
+import { useMemo, useEffect } from "react";
 import { useStore } from "zustand";
 import type { Labels } from "../../app/preferences";
 import type { Workspace } from "../../app/workspace";
@@ -32,6 +32,14 @@ export function DocumentView({
     () => history.records.filter((r) => r.documentId === id),
     [history.records, id],
   );
+  const missing = Boolean(id && !entry);
+  useEffect(() => {
+    if (missing)
+      void workspace
+        .refreshEntries()
+        .catch(() => workspace.state.setState({ failed: true }));
+  }, [workspace, id, missing]);
+  if (missing) return <p role="alert">{t.unavailable}</p>;
   if (!note.trim() && !id) return <p>{t.empty}</p>;
   const stats = id ? history.statistics.get(id) : undefined;
   const name = entry?.name;

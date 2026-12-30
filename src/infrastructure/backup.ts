@@ -11,6 +11,10 @@ import {
 } from "../app/preferences";
 import type { Database } from "./database";
 
+async function allDocuments(db: Database) {
+  return [...(await db.documents.toArray()), ...(await db.trash.toArray())];
+}
+
 export async function exportBackup(
   db: Database,
   draft?: string,
@@ -24,7 +28,7 @@ export async function exportBackup(
     preferences:
       (await db.preferences.get("defaults")) ??
       preferenceValues(usePreferences.getInitialState()),
-    documents: await db.documents.toArray(),
+    documents: await allDocuments(db),
     versions: await db.versions.toArray(),
     editorDrafts: (await db.editorDrafts.toArray()).flatMap(
       ({ documentId, versionId, source }) =>
@@ -95,7 +99,7 @@ export async function exportBackup(
 // draft can otherwise be lost even though the number of rows hasn't changed.
 async function inspectCurrent(db: Database) {
   return db.transaction("r", db.tables, async () => {
-    const documents = await db.documents.toArray();
+    const documents = await allDocuments(db);
     const progress = await db.progress.toArray();
     const counts = {
       documents: documents.length,
@@ -147,6 +151,7 @@ async function replace(
   const summaries = rebuildStatistics(data.history);
   const stores = [
     db.documents,
+    db.trash,
     db.versions,
     db.preferences,
     db.plans,
@@ -167,7 +172,16 @@ async function replace(
     await db.editorDrafts.bulkAdd(
       data.editorDrafts.map((draft) => ({ ...draft, token: newId() })),
     );
-    await db.documents.bulkAdd(data.documents);
+    await db.documents.bulkAdd(
+      data.documents.filter((doc) => doc.trashedAt === undefined),
+    );
+    await db.trash.bulkAdd(
+      data.documents.flatMap((doc) =>
+        doc.trashedAt === undefined
+          ? []
+          : [{ ...doc, trashedAt: doc.trashedAt }],
+      ),
+    );
     await db.versions.bulkAdd(data.versions);
     await db.preferences.add(data.preferences, "defaults");
     if (data.draft && data.draftDraw)
