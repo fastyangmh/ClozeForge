@@ -13,6 +13,7 @@ import {
 } from "../domain/learning/history";
 
 import type {
+  SavedPractice,
   PracticeProgress,
   PracticeHistory,
   CompletedSession,
@@ -22,6 +23,7 @@ import type { DrawSettings, PracticeSession } from "../domain/cloze/practice";
 import {
   sessionId,
   type PracticeStorage,
+  type Claim,
   type PracticeWrite,
 } from "../features/practice/persistence";
 import type { SavedPreferences } from "../app/preferences";
@@ -284,7 +286,8 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
   ) {
     return this.writers.watch(id, changed, error);
   }
-  async openRetry(id: string, rounds: number) {
+  async openRetry(fresh: SavedPractice) {
+    const { id, primary } = fresh.progress;
     const { plans, progress, writers, replacements, trash, history } = this.db;
     return this.db.transaction(
       "rw",
@@ -293,27 +296,23 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
         const prior = await history.get({ id });
         if (
           !prior ||
-          prior.retries.length !== rounds ||
+          prior.retries.length !== primary?.retries.length ||
+          prior.versionId !== fresh.plan.version.id ||
           (await trash.get(prior.documentId))
         )
           throw new Error("Practice Report changed");
         const access = await this.openPractice(id);
         if (access) return access;
-        const previous = await writers.get({ id });
-        if (
-          !(await this.writers.claim(
-            id,
-            prior.documentId,
-            previous?.token === "",
-          ))
-        )
-          throw new Error("Retry in progress");
-        return null;
+        // Discarded retries can start again, but acquiring the slot must
+        // commit with the first resumable snapshot.
+        await this.writers.restart(id, prior.documentId);
+        await progress.add(fresh.progress);
+        return { saved: fresh, writable: true };
       },
     );
   }
-  async openPractice(id?: string, takeover: boolean | string = false) {
-    if (takeover === true && id) await this.writers.requestFlush(id);
+  async openPractice(id?: string, claim: Claim = { kind: "open" }) {
+    if (claim.kind === "takeover" && id) await this.writers.requestFlush(id);
     const { plans, progress, writers, replacements, trash } = this.db;
     return this.db.transaction(
       "rw",
@@ -324,7 +323,7 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
         const writable = await this.writers.claim(
           saved.progress.id,
           saved.plan.version.documentId,
-          takeover,
+          claim,
         );
         if (writable) this.savedPlan = saved.progress.id;
         return { saved, writable };

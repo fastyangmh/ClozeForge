@@ -21,6 +21,10 @@ type State = {
     | "saveFailed";
 };
 
+function readOnly(status: State["status"]) {
+  return status === "saving" || status === "stale";
+}
+
 function editor(
   storage: Storage,
   { version: base, draft, token }: Awaited<ReturnType<Storage["readEditor"]>>,
@@ -36,11 +40,7 @@ function editor(
     | { source: string; token: string | undefined; done: Promise<void> }
     | undefined;
   function change(source: string) {
-    if (
-      state.getState().status === "saving" ||
-      state.getState().status === "stale"
-    )
-      return;
+    if (readOnly(state.getState().status)) return;
     clearTimeout(timer);
     state.setState({ source, status: "pending" });
     timer = setTimeout(flush, 1000);
@@ -67,11 +67,7 @@ function editor(
       if (queued?.done !== done) return;
       queued = undefined;
       const current = state.getState();
-      if (
-        current.source === source &&
-        current.status !== "saving" &&
-        current.status !== "stale"
-      )
+      if (current.source === source && !readOnly(current.status))
         state.setState({ status });
     }
     return done;
@@ -80,7 +76,7 @@ function editor(
   let confirmed: ProposedRevision | undefined;
   async function save(preview?: ProposedRevision) {
     const { source, status, base } = state.getState();
-    if (status === "saving" || status === "stale") return;
+    if (readOnly(status)) return;
     if (source !== base.source && !matchesRevision(preview, base, source))
       throw new Error("Preview the latest changes before saving");
     confirmed = preview;
@@ -99,9 +95,24 @@ function editor(
       state.setState({ status: "saveFailed" });
     }
   }
-  function checkRevision(version: string | undefined) {
+  async function checkRevision(version: string | undefined) {
     const { base, status } = state.getState();
-    if (!version || version === base.id || status === "saving") return;
+    if (!version || version === base.id || readOnly(status)) return;
+    if (status === "saved") {
+      const next = await storage.readEditor(base.documentId).catch(() => null);
+      const current = state.getState();
+      if (current.base !== base || readOnly(current.status)) return;
+      if (next && current.status === "saved") {
+        token = next.token;
+        state.setState({
+          base: next.version,
+          source: next.draft ?? next.version.source,
+          status: next.draft === undefined ? "saved" : "draft",
+        });
+        saved({ id: base.documentId, version: next.version });
+        return;
+      }
+    }
     clearTimeout(timer);
     state.setState({ status: "stale" });
   }
@@ -133,7 +144,7 @@ export function createEditors(
         else dirty.set(id, instance);
         const failed =
           status === "stale" || status === "failed" || status === "saveFailed";
-        if (failed === failures.getState().has(id)) return;
+        if (!failed && !failures.getState().has(id)) return;
         const next = new Map(failures.getState());
         if (failed) next.set(id, instance);
         else next.delete(id);

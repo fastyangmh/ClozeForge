@@ -127,9 +127,10 @@ afterEach(() => {
 function tracking() {
   const changes: PracticeWrite[] = [];
   const storage = {
-    readPractice: async () => null,
     openPractice: async () => null,
-    openRetry: async () => null,
+    openRetry: async () => {
+      throw new Error("No settled session");
+    },
     readHistory: async () => createHistory().getState(),
     writePractice: async (change: PracticeWrite) => {
       changes.push(change);

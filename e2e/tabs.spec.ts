@@ -1,3 +1,4 @@
+import { missTabNotifications } from "./notifications";
 import { expect, test, type Page } from "@playwright/test";
 import { watchForErrors } from "./errors";
 import { answerFields } from "./answers";
@@ -103,11 +104,21 @@ test("a stale Markdown editor preserves its local text and cannot replace a newe
   for (const tab of [page, other]) await button(tab, "Edit Markdown").click();
   const source = page.getByRole("textbox", { name: "Document source" });
   await other.getByRole("textbox", { name: "Document source" }).fill("Kafka");
+  await expect(other.getByText("Draft saved locally")).toBeVisible();
+  await source.fill("Older tab edits");
+  await expect(page.getByRole("alert")).toContainText("Could not save");
   await button(other, "Preview changes").click();
   await button(other, "Save changes").click();
   await expect(other.locator("pre")).toHaveText("Kafka");
   await expect(page.getByRole("alert")).toContainText("changed in another tab");
-  await expect(source).toHaveValue("# Cache\n\nRedis");
+  await expect(source).toHaveValue("Older tab edits");
+  page.once("dialog", (d) => d.accept());
+  const file = page.waitForEvent("download");
+  await button(page, "Export draft").click();
+  const { readFile } = await import("node:fs/promises");
+  expect(await readFile(await (await file).path(), "utf8")).toBe(
+    "Older tab edits",
+  );
   await expect(source).toHaveJSProperty("readOnly", true);
   await expect(button(page, "Save changes")).toHaveCount(0);
   await button(page, "Reload").click();
@@ -190,9 +201,7 @@ test("an isolated stale tab cannot settle a second time after a takeover", async
   context,
 }) => {
   const errors = watchForErrors(page);
-  await page.addInitScript(() =>
-    Object.defineProperty(window, "BroadcastChannel", { value: undefined }),
-  );
+  await missTabNotifications(page);
   await session(page);
   const next = await context.newPage();
   const more = watchForErrors(next);
@@ -224,4 +233,35 @@ test("an isolated stale tab cannot settle a second time after a takeover", async
   expect(data.writers).toBeUndefined();
   expect(errors.concat(more)).toEqual([]);
   await next.close();
+});
+
+test("two concurrent sessions keep their own reports through retries", async ({
+  page,
+  context,
+}) => {
+  const errors = watchForErrors(page);
+  await session(page);
+  await button(page, "Resume").click();
+  await answerFields(page).press("Alt+r");
+  await button(page, "Finish practice").click();
+  await button(page, "Retry forgotten items").click();
+  await answerFields(page).first().waitFor();
+  const second = await context.newPage();
+  const more = watchForErrors(second);
+  await second.goto("/");
+  await expect(button(second, "Take over")).toBeVisible();
+  await second
+    .getByRole("textbox", { name: "Markdown note" })
+    .fill("# Other\n\nKafka");
+  await button(second, "Start practice").click();
+  await answerFields(second).fill("Kafka");
+  await button(second, "Finish practice").click();
+  await expect(second.locator("dd").first()).toHaveText("100%");
+  await answerFields(page).press("Alt+r");
+  await button(page, "Finish round").click();
+  await expect(page.locator("dd").first()).toHaveText("0%");
+  await expect(page.getByText("Retry rounds 1")).toBeVisible();
+  await expect(second.locator("dd").first()).toHaveText("100%");
+  expect(errors.concat(more)).toEqual([]);
+  await second.close();
 });

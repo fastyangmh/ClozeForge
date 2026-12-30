@@ -564,7 +564,12 @@ export function createWorkspace(
       return storage.watchWriter(
         id,
         (expired) => {
-          void practice.synchronize(id, expired).catch(failed);
+          void practice
+            .synchronize(
+              id,
+              expired ? { kind: "recover", owner: expired } : { kind: "open" },
+            )
+            .catch(failed);
         },
         failed,
       );
@@ -587,7 +592,9 @@ export function createWorkspace(
         const report = practice.history.getState().latest;
         if (!report) return;
         const previous = practice.current.getState();
-        const saved = await storage.openRetry(report.id, report.retries.length);
+        const fresh = practice.prepareRetry();
+        if (!fresh) return;
+        const saved = await storage.openRetry(fresh);
         if (
           practice.history.getState().latest?.id !== report.id ||
           previous !== practice.current.getState()

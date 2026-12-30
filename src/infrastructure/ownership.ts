@@ -1,7 +1,9 @@
+import type { Claim } from "../features/practice/persistence";
 import { liveQuery } from "dexie";
 import { newId } from "./random";
 import type { Database } from "./database";
 
+const discardedToken = "discarded";
 export type Writer = { id: string; token: string; documentId: string };
 export class OwnershipConflict extends Error {
   constructor() {
@@ -90,7 +92,7 @@ export class SessionWriters {
         if (owner === this.token) return;
         changed();
         const locks = window.navigator.locks;
-        if (!owner || !locks) return;
+        if (!owner || owner === discardedToken || !locks) return;
         waiting = new AbortController();
         const { signal } = waiting;
         void locks
@@ -108,18 +110,23 @@ export class SessionWriters {
       waiting?.abort();
     };
   }
-  async claim(
-    id: string,
-    documentId: string,
-    takeover: boolean | string = false,
-  ) {
+  async claim(id: string, documentId: string, claim: Claim = { kind: "open" }) {
     const { writers } = this.db;
     const owner = await writers.get({ id });
     if (owner?.token === this.token) return true;
-    if (owner && takeover !== true && takeover !== owner.token) return false;
+    if (
+      owner &&
+      (claim.kind === "open" ||
+        (claim.kind === "recover" && claim.owner !== owner.token))
+    )
+      return false;
     if (owner) await writers.delete([id, owner.token]);
     await writers.add({ id, documentId, token: this.token });
     return true;
+  }
+  async restart(id: string, documentId: string) {
+    await this.db.writers.delete([id, discardedToken]);
+    await this.require(id, documentId);
   }
   async require(id: string, documentId: string) {
     if (!(await this.claim(id, documentId))) throw new OwnershipConflict();
@@ -135,6 +142,7 @@ export class SessionWriters {
     await this.require(id, documentId);
     await this.db.writers.delete([id, this.token]);
     // A discard has no Settlement. Fence out late writes from the old round.
-    if (discarded) await this.db.writers.add({ id, documentId, token: "" });
+    if (discarded)
+      await this.db.writers.add({ id, documentId, token: discardedToken });
   }
 }
