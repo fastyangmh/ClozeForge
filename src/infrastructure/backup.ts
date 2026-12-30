@@ -76,7 +76,7 @@ async function inspectCurrent(db: Database) {
 
 export async function previewBackup(
   db: Database,
-  text: string,
+  text: string | ArrayBuffer,
   signal: AbortSignal,
 ) {
   const data = await analyzeBackup(text, signal);

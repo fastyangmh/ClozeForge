@@ -1,9 +1,9 @@
-import { practiceSeed } from "../../infrastructure/random";
+import { useAnalysis } from "../../app/useAnalysis";
 import { FilterOptions } from "./FilterOptions";
 import type { Workspace } from "../../app/workspace";
 import { Documents } from "./Documents";
 import type { PracticeSession } from "../../domain/cloze/practice";
-import { useAnalysis, AnalysisStatus } from "../practice/Analysis";
+import { AnalysisStatus } from "../practice/Analysis";
 import { useStore } from "zustand";
 import {
   useCallback,
@@ -114,14 +114,18 @@ export function Library({
     [cancel, replaceDraft, workspace],
   );
 
+  function editDraft(source: string) {
+    cancel();
+    workspace.edit(source);
+    requestAnimationFrame(() => editor.current?.focus());
+  }
   function start() {
     void analysis.run(async () => {
-      const seed = practiceSeed();
       const document = await workspace.save(t);
       if (document)
         return {
           document,
-          seed,
+
           settings: { eligibility, stopWords, grading },
         };
     });
@@ -205,11 +209,7 @@ export function Library({
                 size="sm"
                 variant="outline"
                 disabled={busy}
-                onClick={() => {
-                  cancel();
-                  workspace.edit(note);
-                  requestAnimationFrame(() => editor.current?.focus());
-                }}
+                onClick={() => editDraft(note)}
               >
                 {t.editCopy}
               </Button>
@@ -217,11 +217,7 @@ export function Library({
                 size="sm"
                 variant="ghost"
                 disabled={busy}
-                onClick={() => {
-                  cancel();
-                  workspace.edit("");
-                  requestAnimationFrame(() => editor.current?.focus());
-                }}
+                onClick={() => editDraft("")}
               >
                 {t.newNote}
               </Button>
@@ -244,9 +240,7 @@ export function Library({
         <MarkdownSelection
           value={eligibility}
           t={t}
-          onChange={(next) => {
-            setEligibility(next);
-          }}
+          onChange={setEligibility}
         />
         <details className="border-t border-line px-5 text-sm">
           <summary className="cursor-pointer py-3 font-medium text-primary">
@@ -257,9 +251,7 @@ export function Library({
               keys={["english", "chinese"]}
               value={stopWords}
               t={t}
-              onChange={(next) => {
-                setStopWords(next);
-              }}
+              onChange={setStopWords}
             />
           </div>
         </details>

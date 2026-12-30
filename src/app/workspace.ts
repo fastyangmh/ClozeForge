@@ -191,7 +191,7 @@ export function createWorkspace(
   return {
     state,
     exportBackup: async () => storage.exportBackup(await readyForBackup()),
-    previewBackup: async (text: string, signal?: AbortSignal) => {
+    previewBackup: async (text: string | ArrayBuffer, signal?: AbortSignal) => {
       await readyForBackup();
       return storage.previewBackup(text, signal);
     },

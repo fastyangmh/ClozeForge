@@ -43,10 +43,10 @@ test("editing the source or practice settings cancels analysis, only the latest 
   await start();
   const cancel = await screen.findByRole("button", { name: "Cancel analysis" });
   expect(cancel).toBeTruthy();
-  const [a] = DeferredWorker.jobs;
+  const [firstJob] = DeferredWorker.jobs;
   await user.clear(editor);
   await user.type(editor, "Kafka");
-  expect(a!.terminate).toHaveBeenCalledOnce();
+  expect(firstJob!.terminate).toHaveBeenCalledOnce();
   await start();
   await screen.findByRole("button", { name: "Cancel analysis" });
   await user.click(screen.getByText("Answer matching"));
@@ -55,7 +55,7 @@ test("editing the source or practice settings cancels analysis, only the latest 
   await start();
   await waitFor(() => expect(DeferredWorker.jobs).toHaveLength(3));
   await act(async () => {
-    a!.deliver();
+    firstJob!.deliver();
     DeferredWorker.jobs[1]!.deliver();
   });
   expect(screen.queryByRole("article")).toBeNull();

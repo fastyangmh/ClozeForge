@@ -1,3 +1,4 @@
+import { AnalysisProgress } from "../practice/Analysis";
 import { useRef, useState, useLayoutEffect } from "react";
 import { Download, HardDrive, Upload } from "lucide-react";
 import { Button } from "../../app/ui/Button";
@@ -45,7 +46,7 @@ export function Backup({ workspace, t }: { workspace: Workspace; t: Labels }) {
     setChecking(true);
     void run(async () => {
       try {
-        const data = await readJsonFile(selected);
+        const data = await readJsonFile(selected, signal);
         const result = await workspace.previewBackup(data, signal);
         if (!signal.aborted) setPreview(result);
       } catch (error) {
@@ -113,16 +114,7 @@ export function Backup({ workspace, t }: { workspace: Workspace; t: Labels }) {
         </Button>
       </div>
       {checking && (
-        <div className="flex flex-wrap items-center gap-3 text-sm">
-          <span role="status">{t.analyzing}</span>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => active.current?.abort()}
-          >
-            {t.cancelAnalysis}
-          </Button>
-        </div>
+        <AnalysisProgress t={t} cancel={() => active.current?.abort()} />
       )}
       {message && (
         <p

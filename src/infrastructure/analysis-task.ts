@@ -9,13 +9,20 @@ export type PracticeInput = {
   settings: PracticeSettings;
 };
 export type AnalysisRequest =
-  { kind: "practice"; input: PracticeInput } | { kind: "backup"; text: string };
+  | { kind: "practice"; input: PracticeInput }
+  | { kind: "backup"; text: string | ArrayBuffer };
 
 export function compute(job: AnalysisRequest) {
   if (job.kind === "backup")
     return {
       kind: "backup" as const,
-      records: restoreRecords(parseBackup(job.text)),
+      records: restoreRecords(
+        parseBackup(
+          typeof job.text === "string"
+            ? job.text
+            : new TextDecoder("utf-8", { fatal: true }).decode(job.text),
+        ),
+      ),
     };
   const { input } = job;
   const { document, seed, settings } = input;

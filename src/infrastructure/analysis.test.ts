@@ -71,6 +71,13 @@ test("errors and incomplete or mismatched responses never deliver a plan", async
       plan: { ...plan, version: { ...plan.version, id: "older" } },
     },
     { kind: "practice", plan: { ...plan, seed: 1 } },
+    { kind: "practice", plan: { ...plan, eligibility: defaultEligibility } },
+    { kind: "practice", plan: { ...plan, grading: undefined } },
+    {
+      kind: "practice",
+      plan: { ...plan, items: [{ ...plan.items[0], key: "" }] },
+    },
+    { kind: "practice", plan: { ...plan, engineVersion: undefined } },
     null,
   ]) {
     vi.stubGlobal(
@@ -89,5 +96,5 @@ test("errors and incomplete or mismatched responses never deliver a plan", async
       analyzeDocument(input, new AbortController().signal),
     ).rejects.toThrow();
   }
-  expect(terminate).toHaveBeenCalledTimes(5);
+  expect(terminate).toHaveBeenCalledTimes(9);
 });

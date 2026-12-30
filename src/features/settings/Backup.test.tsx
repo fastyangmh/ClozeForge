@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { render, screen, cleanup, within } from "@testing-library/react";
+import {
+  render,
+  screen,
+  cleanup,
+  within,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, test, expect, vi } from "vitest";
 import { App } from "../../app/App";
@@ -64,10 +70,11 @@ test("canceling a backup analysis terminates its worker and cannot replace any l
   history.replaceState(null, "", "#/settings");
   render(<App initialWorkspace={workspace} />);
   const terminate = vi.fn();
+  const started = vi.fn();
   vi.stubGlobal(
     "Worker",
     class {
-      postMessage() {}
+      postMessage = started;
       terminate = terminate;
     },
   );
@@ -78,6 +85,7 @@ test("canceling a backup analysis terminates its worker and cannot replace any l
         type: "application/json",
       }),
     );
+    await waitFor(() => expect(started).toHaveBeenCalledOnce());
     await user.click(
       await screen.findByRole("button", { name: "Cancel analysis" }),
     );
@@ -88,4 +96,23 @@ test("canceling a backup analysis terminates its worker and cannot replace any l
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+test("cancel during file reading aborts the reader and permits an immediate retry", async () => {
+  const user = userEvent.setup();
+  history.replaceState(null, "", "#/settings");
+  render(<App />);
+  const read = vi
+    .spyOn(FileReader.prototype, "readAsArrayBuffer")
+    .mockImplementationOnce(() => {});
+  const abort = vi.spyOn(FileReader.prototype, "abort");
+  const input = screen.getByLabelText("JSON backup");
+  const file = new File(["{}"], "file.json", { type: "application/json" });
+  await user.upload(input, file);
+  expect(read).toHaveBeenCalledOnce();
+  await user.click(screen.getByRole("button", { name: "Cancel analysis" }));
+  expect(abort).toHaveBeenCalledOnce();
+  await user.upload(input, file);
+  expect(await screen.findByRole("alert")).toBeTruthy();
+  expect(read).toHaveBeenCalledTimes(2);
 });
