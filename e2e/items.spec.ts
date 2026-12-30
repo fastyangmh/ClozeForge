@@ -1,3 +1,4 @@
+import { acceptDiscard } from "./discard";
 import { expect, test } from "@playwright/test";
 import { watchForErrors } from "./errors";
 
@@ -38,11 +39,13 @@ for (const locale of ["en", "zh-TW"]) {
         "Kafka and Kafka, Kafka.",
       );
       await expect(article.locator("h1 mark, code mark")).toHaveCount(0);
+      acceptDiscard(page);
       await page
         .getByRole("button", { name: zh ? "重練原題" : "Replay selection" })
         .press("Enter");
       await expect(answers).toHaveCount(3);
       await answers.first().fill("wrong");
+      acceptDiscard(page);
       await page
         .getByRole("button", { name: zh ? "重新抽題" : "Fresh draw" })
         .click();

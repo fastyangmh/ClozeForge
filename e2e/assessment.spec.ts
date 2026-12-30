@@ -1,3 +1,4 @@
+import { acceptDiscard } from "./discard";
 import { expect, test } from "@playwright/test";
 import { watchForErrors } from "./errors";
 
@@ -34,6 +35,7 @@ for (const locale of ["en", "zh-TW"]) {
     await expect(assess).toHaveCount(0);
     await expect(status).toHaveText(zh ? "自評正確" : "Self-assessed correct");
     await expect(progress).toHaveAttribute("value", "1");
+    acceptDiscard(page);
     await page
       .getByRole("button", { name: zh ? "重練原題" : "Replay selection" })
       .click();

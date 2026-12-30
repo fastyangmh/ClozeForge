@@ -1,3 +1,4 @@
+import { acceptDiscard } from "./discard";
 import { expect, test } from "@playwright/test";
 import { watchForErrors } from "./errors";
 
@@ -54,6 +55,7 @@ for (const locale of ["en", "zh-TW"]) {
         zh ? "輔助回憶" : "Assisted",
       );
       await expect(page.getByRole("article")).toHaveText("Consumer");
+      acceptDiscard(page);
       await page
         .getByRole("button", { name: zh ? "重練原題" : "Replay selection" })
         .click();

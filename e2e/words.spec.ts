@@ -1,3 +1,4 @@
+import { acceptDiscard } from "./discard";
 import { expect, test } from "@playwright/test";
 import { watchForErrors } from "./errors";
 
@@ -34,6 +35,7 @@ for (const locale of ["en", "zh-TW"]) {
     });
     await expect(filter).toBeChecked();
     await filter.press("Space");
+    acceptDiscard(page);
     await start.click();
     await expect(article).toHaveText("的");
     await answer.fill("The");

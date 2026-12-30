@@ -117,13 +117,50 @@ function Feedback({ session, t }: Props) {
   );
 }
 
+export function confirmDiscard(session: ActivePractice, t: Labels) {
+  const status = session.lifecycle.getState().status;
+  if (status === "discarded" || status === "completed") return true;
+  if (!window.confirm(t.confirmDiscard)) return false;
+  session.discard();
+  return true;
+}
+
 export function Practice({
   session,
   t,
   onStart,
 }: Props & { onStart: (plan: PracticeSession) => void }) {
   const { plan } = session;
+  const status = useStore(session.lifecycle, (state) => state.status);
   useEffect(() => () => session.blur(session.active.getState()), [session]);
+  const discard = (
+    <Button
+      variant="ghost"
+      onClick={() => {
+        if (confirmDiscard(session, t)) location.hash = "/library";
+      }}
+    >
+      {t.discard}
+    </Button>
+  );
+  if (status === "discarded") return <p>{t.emptyPractice}</p>;
+  if (status === "paused")
+    return (
+      <section className="mt-6 rounded-2xl border border-line bg-panel p-6">
+        <p className="mb-4 font-medium">{t.paused}</p>
+        <Button onClick={session.resume}>{t.resume}</Button>
+        {discard}
+      </section>
+    );
+  if (status === "completed")
+    return (
+      <p>
+        {t.completed}{" "}
+        <a className="text-primary underline" href="#/report">
+          {t.report}
+        </a>
+      </p>
+    );
   function redraw() {
     const next = redrawPractice(plan, practiceSeed());
     if (next) onStart(next);
@@ -181,6 +218,21 @@ export function Practice({
         )}
       </article>
       <Feedback session={session} t={t} />
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line p-4">
+        {discard}
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={session.pause}>
+            {t.pause}
+          </Button>
+          <Button
+            onClick={() => {
+              if (session.finish()) location.hash = "/report";
+            }}
+          >
+            {t.finish}
+          </Button>
+        </div>
+      </div>
     </div>
   );
 }

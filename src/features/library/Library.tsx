@@ -68,7 +68,6 @@ export function Library({
       return;
     }
     onStart(session);
-    location.hash = "/practice";
   }
 
   function importNote(file: File) {
