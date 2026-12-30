@@ -1,11 +1,18 @@
+import type { Workspace } from "../../app/workspace";
 import type { Nodes, Text, Code, InlineCode } from "mdast";
 import { Fragment, type ReactNode } from "react";
 
-// Render only known elements. Imported HTML and destinations never become DOM props.
+import type { Labels } from "../../app/preferences";
+import { destinations } from "../../domain/document/destinations";
+import { ExternalReference, ReferenceImage } from "./Reference";
+
+// Render only known elements. Imported HTML remains text.
 export function renderMarkdown(
   node: Nodes,
   text: (node: Text | Code | InlineCode) => ReactNode,
-  taskLabel: string,
+  t: Labels,
+  references: Workspace["references"],
+  resolve = destinations(node),
 ): ReactNode {
   if (node.type === "table") {
     const rows = node.children.map((row, rowIndex) => {
@@ -18,7 +25,7 @@ export function renderMarkdown(
               className="border border-line px-3"
               style={{ textAlign: node.align?.[index] ?? "start" }}
             >
-              {renderMarkdown(cell, text, taskLabel)}
+              {renderMarkdown(cell, text, t, references, resolve)}
             </Cell>
           ))}
         </tr>
@@ -36,7 +43,9 @@ export function renderMarkdown(
   const children =
     "children" in node &&
     node.children.map((child, index) => (
-      <Fragment key={index}>{renderMarkdown(child, text, taskLabel)}</Fragment>
+      <Fragment key={index}>
+        {renderMarkdown(child, text, t, references, resolve)}
+      </Fragment>
     ));
   switch (node.type) {
     case "text":
@@ -78,7 +87,7 @@ export function renderMarkdown(
             <input
               className="mr-2"
               type="checkbox"
-              aria-label={taskLabel}
+              aria-label={t.task}
               checked={node.checked}
               disabled
             />
@@ -98,9 +107,40 @@ export function renderMarkdown(
     case "inlineMath":
     case "html":
       return node.value;
+    case "link":
+    case "linkReference": {
+      const url = resolve(node);
+      return (
+        <>
+          {children}
+          {url && (
+            <ExternalReference
+              references={references}
+              url={url}
+              t={t.reference}
+            />
+          )}
+        </>
+      );
+    }
     case "image":
-    case "imageReference":
-      return node.alt;
+    case "imageReference": {
+      const url = resolve(node);
+      const alt = node.alt?.trim() || t.reference.image;
+      return url ? (
+        <ReferenceImage
+          references={references}
+          key={url.href}
+          url={url}
+          alt={alt}
+          t={t.reference}
+        />
+      ) : (
+        <span className="text-muted">
+          [{alt} · {t.reference.blocked}]
+        </span>
+      );
+    }
     default:
       return children;
   }

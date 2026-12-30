@@ -273,6 +273,10 @@ export function Library({
           </>
         ) : (
           <textarea
+            autoComplete="off"
+            spellCheck={false}
+            autoCorrect="off"
+            autoCapitalize="off"
             className="block min-h-60 w-full resize-y p-4 font-mono text-base leading-7 placeholder:text-muted focus-visible:-outline-offset-3 sm:min-h-72 sm:p-6"
             ref={editor}
             id="markdown"

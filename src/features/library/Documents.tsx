@@ -37,6 +37,9 @@ function Row({
         }}
       >
         <input
+          autoComplete="off"
+          spellCheck={false}
+          autoCorrect="off"
           aria-label={t.documentName}
           autoFocus
           className="min-h-11 min-w-0 flex-1 basis-44 rounded-md border border-line bg-background px-3"
@@ -136,6 +139,9 @@ export const Documents = memo(function Documents(props: Props) {
         <label className="flex min-h-11 min-w-0 flex-1 basis-full items-center sm:basis-40 gap-2 rounded-lg border border-line bg-panel px-3">
           <Search aria-hidden className="size-4 text-muted" />
           <input
+            autoComplete="off"
+            spellCheck={false}
+            autoCorrect="off"
             className="w-full min-w-0 py-2"
             type="search"
             aria-label={t.search}

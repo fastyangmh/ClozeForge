@@ -281,6 +281,7 @@ export function App({ initialWorkspace }: { initialWorkspace?: Workspace }) {
             !locked &&
             (session ? (
               <Practice
+                references={workspace.references}
                 prepareDraw={workspace.prepareDraw}
                 session={session}
                 t={t}

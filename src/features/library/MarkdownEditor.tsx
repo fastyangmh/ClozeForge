@@ -96,6 +96,10 @@ function Source({
       {editing ? (
         <>
           <textarea
+            autoComplete="off"
+            spellCheck={false}
+            autoCorrect="off"
+            autoCapitalize="off"
             autoFocus
             aria-label={t.documentSource}
             className="block min-h-72 resize-y w-full p-5 font-mono text-base leading-7 focus-visible:-outline-offset-3"

@@ -51,6 +51,7 @@ function RuleInput({
       type="text"
       className={fieldStyle + " font-mono"}
       autoComplete="off"
+      autoCorrect="off"
       autoCapitalize="off"
       spellCheck={false}
       value={draft ?? value}
