@@ -215,6 +215,11 @@ export function Practice({
           </div>
         )}
       </div>
+      {!session.retry && plan.shortfall && (
+        <p className="px-6 pt-4 text-sm text-muted sm:px-10">
+          {t.shortfall(plan.items.length, plan.target)} {t[plan.shortfall]}
+        </p>
+      )}
       {plan.items.some(isMultiline) && <AnswerKeys session={session} t={t} />}
       <article className="space-y-5 p-6 leading-8 wrap-anywhere sm:p-10">
         {renderMarkdown(

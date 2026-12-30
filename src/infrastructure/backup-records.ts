@@ -39,10 +39,12 @@ type Items = PracticeSession["items"];
 // so that a different segmenter never gets to redraw a saved selection.
 function checkSelection(plan: PracticeSession) {
   const { items, tree, eligibility, version } = plan;
+  const ignored = new Set(plan.ignoredKeys);
   const marks = new Map<string, string>();
   if (selectsTypeWithoutExtraction(plan, "custom"))
     for (const { answer, occurrence } of manualMarks(tree, eligibility)) {
-      marks.set(JSON.stringify(occurrence), answer);
+      if (!ignored.has(itemKey(version.documentId, "custom", answer)))
+        marks.set(JSON.stringify(occurrence), answer);
     }
   const locations = new Map<
     number,
@@ -64,7 +66,8 @@ function checkSelection(plan: PracticeSession) {
   const spans: TextSpan[] = [];
   for (const item of items) {
     check(
-      canProduceType(plan, item.type) &&
+      !ignored.has(item.key) &&
+        canProduceType(plan, item.type) &&
         !keys.has(item.key) &&
         item.key === itemKey(version.documentId, item.type, item.answer),
     );
@@ -167,11 +170,19 @@ function restorePlan(
   check(version);
   const tree = trees.get(versionId) ?? parseDocument(version);
   trees.set(versionId, tree);
+  check(selection.engineVersion === 1 || selection.target !== undefined);
   const plan: PracticeSession = {
     ...selection,
+    target: selection.target ?? selection.items.length,
     version,
     tree,
   };
+  check(
+    plan.percentage ===
+      (plan.amount.kind === "percent" ? plan.amount.value : 20),
+  );
+  check(plan.amount.kind !== "count" || plan.target === plan.amount.value);
+  check((plan.shortfall !== null) === plan.target > plan.items.length);
   checkSelection(plan);
   return { id, plan };
 }

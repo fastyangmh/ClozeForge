@@ -1,3 +1,4 @@
+import { defaultAmount, type Amount } from "../domain/cloze/amount";
 import type { RegexRule } from "../domain/cloze/rules";
 import {
   selectionSettings,
@@ -18,6 +19,8 @@ type Language = "system" | "en" | "zh-TW";
 type Theme = "system" | "dark" | "light";
 
 export const usePreferences = create<{
+  amount: Amount;
+  setAmount: (amount: Amount) => void;
   rules: readonly RegexRule[];
   setRules: (rules: readonly RegexRule[]) => void;
   clozeType: ClozeSelection;
@@ -37,6 +40,8 @@ export const usePreferences = create<{
   setTheme: (theme: Theme) => void;
   setLanguage: (language: Language) => void;
 }>((set) => ({
+  amount: defaultAmount,
+  setAmount: (amount) => set({ amount }),
   rules: [],
   setRules: (rules) => set({ rules }),
   ...selectionSettings({}),
@@ -57,6 +62,7 @@ export const usePreferences = create<{
 
 export function preferenceValues({
   clozeType,
+  amount,
   rules,
   parseMarks,
   mixedTypes,
@@ -68,6 +74,7 @@ export function preferenceValues({
 }: ReturnType<typeof usePreferences.getState>) {
   return {
     clozeType,
+    amount,
     rules,
     parseMarks,
     mixedTypes,
@@ -167,6 +174,22 @@ const messages = {
     cancelAnalysis: "Cancel analysis",
     analysisFailed: "Could not analyze this document.",
     retryAnalysis: "Retry analysis",
+    amount: "Question amount",
+    percent: "Percentage",
+    amountCount: "Item count",
+    itemsUnit: "items",
+    fixed: "Fixed count",
+    everyItem: "All",
+    invalidPercent: "Enter a whole number from 1 to 100.",
+    invalidCount: "Enter a positive whole number.",
+    allHelp:
+      "Hide every eligible item, even in short sentences. Exclusions still apply.",
+    shortfall: (actual: number, target: number) =>
+      actual + " of " + target + " items.",
+    context:
+      "Fewer words were hidden to keep the surrounding context readable.",
+    available: "There are fewer eligible items than requested.",
+    overlap: "Overlapping blanks were removed.",
     clozeType: "Cloze type",
     word: "Word",
     sentence: "Sentence",
@@ -420,6 +443,20 @@ const messages = {
     cancelAnalysis: "取消分析",
     analysisFailed: "無法分析這份文件。",
     retryAnalysis: "重新分析",
+    amount: "出題數量",
+    percent: "百分比",
+    amountCount: "項目數",
+    itemsUnit: "題",
+    fixed: "固定題數",
+    everyItem: "全部",
+    invalidPercent: "請輸入 1 到 100 的整數。",
+    invalidCount: "請輸入正整數。",
+    allHelp: "挖空所有符合條件的項目，包含短句。仍會套用排除條件。",
+    shortfall: (actual: number, target: number) =>
+      "目標 " + target + " 題，實際選出 " + actual + " 題。",
+    context: "為保留閱讀脈絡，已減少單詞挖空數。",
+    available: "符合條件的項目少於目標題數。",
+    overlap: "已移除重疊的挖空位置。",
     clozeType: "挖空類型",
     word: "單詞",
     sentence: "句子",

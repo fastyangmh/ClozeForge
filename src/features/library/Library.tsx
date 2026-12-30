@@ -1,3 +1,4 @@
+import { AmountOptions } from "./AmountOptions";
 import { RuleEditor } from "../practice/RuleEditor";
 import { createDocument } from "../../domain/document/document";
 import { ClozeOptions } from "./ClozeOptions";
@@ -74,6 +75,7 @@ export function Library({
   const editor = useRef<HTMLTextAreaElement>(null);
   const [reader] = useState(() => new FileReader());
   const fileInput = useRef<HTMLInputElement>(null);
+  const [validAmount, setValidAmount] = useState(true);
   const analysis = useAnalysis(onStart);
   const { cancel } = analysis;
   useEffect(
@@ -81,6 +83,7 @@ export function Library({
       usePreferences.subscribe((next, previous) => {
         if (
           next.clozeType !== previous.clozeType ||
+          next.amount !== previous.amount ||
           next.rules !== previous.rules ||
           next.parseMarks !== previous.parseMarks ||
           next.mixedTypes !== previous.mixedTypes ||
@@ -263,13 +266,25 @@ export function Library({
           />
         )}
         <ClozeOptions t={t} />
+        <AmountOptions
+          t={t}
+          onValidity={(valid) => {
+            if (
+              analysis.status !== "idle" ||
+              analysis.issue ||
+              analysis.results.length
+            )
+              cancel();
+            setValidAmount(valid);
+          }}
+        />
         <RuleEditor
           t={t}
           rules={rules}
           onChange={setRules}
           analysis={analysis}
           onTest={testRules}
-          disabled={busy || !note.trim()}
+          disabled={busy || !note.trim() || !validAmount}
           retry={retry}
         />
         <MarkdownSelection
@@ -349,6 +364,7 @@ export function Library({
             )}
             <Button
               disabled={
+                !validAmount ||
                 !note.trim() ||
                 busy ||
                 analysis.status === "analyzing" ||

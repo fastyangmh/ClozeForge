@@ -1,3 +1,4 @@
+import { defaultAmount } from "../domain/cloze/amount";
 import type { RuleResult, RuleStages } from "../domain/cloze/rules";
 import { selectionSettings } from "../domain/cloze/selection";
 import { practiceSeed } from "../infrastructure/random";
@@ -11,10 +12,22 @@ import { analyzeDocument, RuleFailure } from "../infrastructure/analysis";
 import type { PracticeInput } from "../infrastructure/analysis-task";
 
 // Send only generation settings to the worker, leaving UI actions and saved trees behind.
-export function practiceSettings(settings: Required<PracticeSettings>) {
-  const { rules = [], eligibility, stopWords, grading } = settings;
+export function practiceSettings(
+  settings: Required<Omit<PracticeSettings, "ignoredKeys">> &
+    Pick<PracticeSettings, "ignoredKeys">,
+) {
+  const {
+    amount = defaultAmount,
+    ignoredKeys = [],
+    rules = [],
+    eligibility,
+    stopWords,
+    grading,
+  } = settings;
   return {
     ...selectionSettings(settings),
+    amount,
+    ignoredKeys,
     rules,
     eligibility,
     stopWords,

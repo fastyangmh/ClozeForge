@@ -8,7 +8,17 @@ const count = z.int().check(z.nonnegative());
 const instant = z.int().check(z.nonnegative(), z.maximum(8640000000000000));
 const flag = z.boolean();
 const clozeType = z.enum(["word", "sentence", "custom"]);
+const percent = z.int().check(z.minimum(1), z.maximum(100));
+const amount = z.union([
+  z.strictObject({ kind: z.literal("all") }),
+  z.strictObject({
+    kind: z.literal("count"),
+    value: z.int().check(z.positive()),
+  }),
+  z.strictObject({ kind: z.literal("percent"), value: percent }),
+]);
 const settings = {
+  amount: z._default(amount, { kind: "percent", value: 20 }),
   rules: z._default(
     z.array(
       z.strictObject({
@@ -84,9 +94,15 @@ const item = z.strictObject({
 const plan = z.strictObject({
   id,
   versionId: id,
-  engineVersion: z.literal(1),
+  engineVersion: z.literal([1, 2]),
+  ignoredKeys: z._default(z.array(nonempty), []),
+  target: z.optional(z.int().check(z.positive())),
+  shortfall: z._default(
+    z.nullable(z.enum(["available", "overlap", "context"])),
+    null,
+  ),
   seed: z.uint32(),
-  percentage: z.literal(20),
+  percentage: percent,
   items: z.array(item).check(z.minLength(1)),
   ...settings,
 });

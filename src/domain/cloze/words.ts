@@ -31,6 +31,13 @@ const technical = new RegExp(
   "gi",
 );
 
+export function isStopWord(segment: string, filters: StopWords) {
+  return (
+    (filters.chinese && chineseStops.has(segment)) ||
+    (filters.english && englishStops.has(segment.toLowerCase()))
+  );
+}
+
 export function wordCandidates(text: string, filters = defaultStopWords) {
   const candidates: { index: number; segment: string }[] = [];
   let cursor = 0;
@@ -40,8 +47,7 @@ export function wordCandidates(text: string, filters = defaultStopWords) {
     const segmenter = /\p{Script=Han}/u.test(prose) ? chinese : english;
     for (const { isWordLike, index, segment } of segmenter.segment(prose)) {
       if (!isWordLike || !/[\p{L}\p{N}]/u.test(segment)) continue;
-      if (filters.chinese && chineseStops.has(segment)) continue;
-      if (filters.english && englishStops.has(segment.toLowerCase())) continue;
+      if (isStopWord(segment, filters)) continue;
       candidates.push({ index: cursor + index, segment });
     }
   }
