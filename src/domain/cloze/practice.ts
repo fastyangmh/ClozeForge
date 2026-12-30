@@ -16,6 +16,7 @@ import { wordCandidates, defaultStopWords, type StopWords } from "./words";
 
 import {
   includesType,
+  selectionSettings,
   type ClozeType,
   type ClozeSelection,
   type MixedTypes,
@@ -49,12 +50,10 @@ export function startPractice(
   document: Document,
   seed: number,
   {
-    clozeType = "word",
-    parseMarks = true,
-    mixedTypes = "word",
     eligibility = defaultEligibility,
     stopWords = defaultStopWords,
     grading = defaultGrading,
+    ...options
   }: PracticeSettings = {},
 ) {
   const { version } = document;
@@ -73,7 +72,7 @@ export function startPractice(
     }
     item.occurrences.push(occurrence);
   }
-  const settings = { clozeType, parseMarks, mixedTypes };
+  const settings = selectionSettings(options);
   if (includesType(settings, "custom"))
     for (const mark of manualMarks(tree, eligibility))
       add("custom", mark.answer, mark.occurrence);
@@ -110,9 +109,7 @@ export function startPractice(
     seed,
     tree,
     percentage,
-    clozeType,
-    parseMarks,
-    mixedTypes,
+    ...settings,
     grading: Object.freeze({ ...grading }),
     engineVersion: 1,
     items,
@@ -148,7 +145,15 @@ function drawAutomatic(
       occurrences: item.occurrences.filter((o) => !reserved(o)),
     }))
     .filter((item) => item.occurrences.length);
-  return [...chosen, ...draw(available, count - chosen.length)];
+  const drawnWords = draw(available, count - chosen.length);
+  const missing = count - chosen.length - drawnWords.length;
+  if (!missing) return [...chosen, ...drawnWords];
+  const selected = new Set(chosen);
+  const covered = reservedBy(drawnWords);
+  const extra = sentences.filter(
+    (item) => !selected.has(item) && !item.occurrences.some(covered),
+  );
+  return [...chosen, ...drawnWords, ...draw(extra, missing)];
 }
 
 function documentOrder(a: PracticeItem, b: PracticeItem) {

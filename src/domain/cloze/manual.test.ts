@@ -110,3 +110,19 @@ test("Mixed can draw Sentence, Word or both without consuming a manual mark or p
     expect(plan.items.every((item) => !item.answer.includes("{{"))).toBe(true);
   }
 });
+
+test("Mixed fills a shortfall from remaining Sentences when the first Sentence consumes all eligible Words", () => {
+  const doc = createDocument(
+    "d",
+    "{{X}}\n\nAlpha Beta Gamma Delta Epsilon Zeta Eta Theta Iota Kappa.\n\nThis is it.",
+  );
+  const plan = startPractice(doc, 0, {
+    clozeType: "mixed",
+    mixedTypes: "both",
+  })!;
+  expect(plan.items.map((i) => i.type)).toEqual([
+    "custom",
+    "sentence",
+    "sentence",
+  ]);
+});

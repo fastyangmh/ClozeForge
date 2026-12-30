@@ -1,4 +1,8 @@
-import type { ClozeSelection, MixedTypes } from "../domain/cloze/selection";
+import {
+  selectionSettings,
+  type ClozeSelection,
+  type MixedTypes,
+} from "../domain/cloze/selection";
 import { defaultGrading, type Grading } from "../domain/learning/grade";
 import { defaultStopWords, type StopWords } from "../domain/cloze/words";
 import { useEffect, useSyncExternalStore } from "react";
@@ -30,10 +34,8 @@ export const usePreferences = create<{
   setTheme: (theme: Theme) => void;
   setLanguage: (language: Language) => void;
 }>((set) => ({
-  clozeType: "word",
-  parseMarks: true,
+  ...selectionSettings({}),
   setParseMarks: (parseMarks) => set({ parseMarks }),
-  mixedTypes: "word",
   setMixedTypes: (mixedTypes) => set({ mixedTypes }),
   setClozeType: (clozeType) => set({ clozeType }),
   grading: defaultGrading,
@@ -176,6 +178,7 @@ const messages = {
     noMixed:
       "No eligible items. Check the selected types and Markdown selection.",
 
+    wordKeys: "Enter checks your answer.",
     sentenceKeys: "Enter adds a line. Ctrl or ⌘ + Enter checks your answer.",
     noSentences:
       "No eligible sentences. Check your Markdown selection or add more text.",
@@ -388,6 +391,7 @@ const messages = {
     noMarks: "找不到可練習的標記。請確認挖空範圍，並在程式碼外加入 {{答案}}。",
     noMixed: "找不到可練習的項目。請確認挖空類型和範圍。",
 
+    wordKeys: "按 Enter 檢查答案。",
     sentenceKeys: "按 Enter 換行，按 Ctrl 或 ⌘ 搭配 Enter 檢查答案。",
     noSentences: "找不到可練習的句子。請確認挖空範圍，或加入更多文字。",
     noWords: "找不到可練習的單詞。請確認挖空範圍和單詞篩選，或加入更多文字。",

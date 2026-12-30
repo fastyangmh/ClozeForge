@@ -11,7 +11,7 @@ import { useId, useLayoutEffect, useRef } from "react";
 import { useStore } from "zustand";
 import type { Labels } from "../../app/preferences";
 import { Button } from "../../app/ui/Button";
-import type { ActivePractice, Piece } from "./session";
+import { isMultiline, type ActivePractice, type Piece } from "./session";
 
 type AnswerField = HTMLInputElement | HTMLTextAreaElement;
 const outcomeIcons = {
@@ -34,7 +34,7 @@ export function InlineAnswer({
 }) {
   const { item, isFirstSpan } = piece;
   const input = useRef<AnswerField>(null);
-  const multiline = item.type !== "word";
+  const multiline = isMultiline(item);
   const Field = multiline ? "textarea" : "input";
   const clueId = useId();
 

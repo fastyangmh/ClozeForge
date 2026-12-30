@@ -70,8 +70,12 @@ function checkSelection(plan: PracticeSession) {
         const key = JSON.stringify(occurrence);
         check(marks.get(key) === item.answer);
         marks.delete(key);
-        spans.push(...occurrence.delimiters!);
-      } else check(!occurrence.delimiters);
+        // Marks are already verified against the same eligible prose used at generation.
+        // Enabling inline code for automatic questions can change URL boundaries.
+        spans.push(...occurrence.delimiters!, ...occurrence.spans);
+        continue;
+      }
+      check(!occurrence.delimiters);
       const first = occurrence.spans[0]!;
       check(
         locations.get(first.nodeOffset)?.some((find) => {

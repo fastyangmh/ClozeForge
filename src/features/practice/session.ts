@@ -36,6 +36,9 @@ type SessionItem = {
   answer: string;
   progress: StoreApi<Progress>;
 };
+export function isMultiline({ type }: Pick<SessionItem, "type">) {
+  return type !== "word";
+}
 type Piece = {
   start: number;
   end: number;
@@ -240,8 +243,9 @@ function beginRound(
     const state = progress.getState();
     if (state.outcome !== "unanswered" || state.composing) return false;
     // Textarea values always use LF, even when the Document Version uses CRLF.
-    const expected =
-      item.type !== "word" ? answer.replace(/\r\n?/g, "\n") : answer;
+    const expected = isMultiline(item)
+      ? answer.replace(/\r\n?/g, "\n")
+      : answer;
     const correct = grade(expected, draft, plan.grading, item.type);
     if (!correct && !(explicit && draft.trim())) {
       progress.setState({ draft, incorrect: false });

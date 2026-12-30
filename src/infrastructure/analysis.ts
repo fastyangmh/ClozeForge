@@ -1,4 +1,4 @@
-import { includesType } from "../domain/cloze/selection";
+import { includesType, selectionSettings } from "../domain/cloze/selection";
 import { defaultGrading } from "../domain/learning/grade";
 import { defaultStopWords } from "../domain/cloze/words";
 import { defaultEligibility } from "../domain/document/eligibility";
@@ -52,9 +52,7 @@ export async function analyzeDocument(
     plan.version.documentId !== version.documentId ||
     plan.version.revision !== version.revision ||
     plan.version.source !== version.source ||
-    plan.clozeType !== (input.settings.clozeType ?? "word") ||
-    plan.parseMarks !== (input.settings.parseMarks ?? true) ||
-    plan.mixedTypes !== (input.settings.mixedTypes ?? "word") ||
+    !sameSettings(selectionSettings(input.settings), plan) ||
     plan.seed !== input.seed ||
     !Number.isSafeInteger(plan.engineVersion) ||
     plan.engineVersion < 1 ||

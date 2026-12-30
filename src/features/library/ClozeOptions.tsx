@@ -1,3 +1,4 @@
+import { mixedChoices } from "../../domain/cloze/selection";
 import { usePreferences, type Labels } from "../../app/preferences";
 
 export function ClozeOptions({ t }: { t: Labels }) {
@@ -40,16 +41,13 @@ export function ClozeOptions({ t }: { t: Labels }) {
                 className="rounded-md border border-line bg-panel p-2"
                 value={mixedTypes}
                 onChange={(event) => {
-                  const value = event.currentTarget.value;
-                  if (
-                    value === "word" ||
-                    value === "sentence" ||
-                    value === "both"
-                  )
-                    setMixedTypes(value);
+                  const value = mixedChoices.find(
+                    (type) => type === event.currentTarget.value,
+                  );
+                  if (value) setMixedTypes(value);
                 }}
               >
-                {(["word", "sentence", "both"] as const).map((type) => (
+                {mixedChoices.map((type) => (
                   <option key={type} value={type}>
                     {t[type]}
                   </option>

@@ -682,3 +682,23 @@ test("turning off template parsing keeps literal braces in Mixed practice", asyn
   await user.type(screen.getByRole("textbox"), "Redis");
   expect(article.textContent).toBe("{{Redis}}");
 });
+
+test("Mixed keyboard guidance follows the focused Custom or Word input", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(screen.getByRole("radio", { name: "Mixed" }));
+  await user.click(screen.getByRole("textbox"));
+  await user.paste(
+    "{{key phrase}} Alpha Beta Gamma Delta Epsilon Zeta Eta Theta Iota",
+  );
+  await user.click(screen.getByRole("button", { name: "Start practice" }));
+  const first = await screen.findByRole("textbox", { name: "Answer 1" });
+  await user.click(first);
+  expect(screen.getByText(/Enter adds a line/)).toBeTruthy();
+  await user.tab();
+  expect(screen.getByRole("textbox", { name: "Answer 2" })).toBe(
+    document.activeElement,
+  );
+  expect(screen.queryByText(/Enter adds a line/)).toBeNull();
+  expect(screen.getByText("Enter checks your answer.")).toBeTruthy();
+});

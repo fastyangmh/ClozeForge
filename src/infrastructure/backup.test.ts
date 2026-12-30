@@ -405,3 +405,23 @@ test("a Mixed backup keeps Custom marks, original syntax and drafts but rejects 
     await expect(second.previewBackup(JSON.stringify(data))).rejects.toThrow();
   }
 });
+
+test("a manual mark immediately after an enabled code URL round-trips through a complete backup", async () => {
+  const doc = await first.create({
+    name: "edge",
+    source: "`https://example.invalid/`{{Redis}}",
+  });
+  const plan = startPractice(doc, 0, {
+    clozeType: "custom",
+    eligibility: {
+      ...usePreferences.getInitialState().eligibility,
+      inlineCode: true,
+    },
+  })!;
+  expect(plan.items[0]?.answer).toBe("Redis");
+  const session = beginPractice(plan, () => 90);
+  session.pause();
+  await first.writePractice({ kind: "save", ...session.snapshot()! });
+  await (await second.previewBackup(await first.exportBackup())).replace();
+  expect(await second.readPractice()).toEqual(session.snapshot());
+});
