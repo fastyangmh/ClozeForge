@@ -100,6 +100,9 @@ Vitest 執行單元與整合測試，行、陳述式、函式及分支覆蓋率�
 詳見[瀏覽器驗證範圍與待測項目](docs/testing/browsers.md)。測試時請保留 4173 連接埠。
 `pnpm check` 會先建置再執行瀏覽器測試。
 
+瀏覽器測試完成後，`pnpm check` 會以單一 Chromium 測試程序執行[效能檢查](docs/testing/performance.md)。
+若只要重測效能，先執行 `pnpm build`，再執行 `pnpm test:performance`。
+
 專案採單一套件，`src/app` 組裝 React 應用程式，`src/features` 放置使用者操作流程，
 `src/domain` 存放獨立於框架的領域規則，`src/infrastructure` 負責串接瀏覽器功能。
 

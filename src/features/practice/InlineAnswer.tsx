@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { useId, useLayoutEffect, useRef } from "react";
 import { useStore } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import type { Labels } from "../../app/preferences";
 import { Button } from "../../app/ui/Button";
 import { isMultiline, type ActivePractice, type Piece } from "./session";
@@ -39,9 +40,39 @@ export function InlineAnswer({
   const Field = multiline ? "textarea" : "input";
   const clueId = useId();
 
-  const state = useStore(item.progress, (value) =>
-    isFirstSpan || value.outcome !== "unanswered" ? value : null,
+  const { progress } = item;
+  const state = useStore(
+    progress,
+    useShallow(
+      ({ draft, outcome, composing, incorrect, hints, revealedFrom }) =>
+        isFirstSpan || outcome !== "unanswered"
+          ? {
+              draft: multiline ? draft : undefined,
+              outcome,
+              composing,
+              incorrect,
+              hints,
+              revealedFrom,
+            }
+          : null,
+    ),
   );
+  // A Word can appear thousands of times. Sync the input values without
+  // rerendering each occurrence or moving the active caret.
+  useLayoutEffect(() => {
+    const field = input.current;
+    if (!(field instanceof HTMLInputElement)) return;
+    const mirror = (draft: string) => {
+      if (field.value !== draft) field.value = draft;
+    };
+    mirror(progress.getState().draft);
+    return progress.subscribe((next, previous) => {
+      if (next.draft !== previous.draft) mirror(next.draft);
+    });
+  }, [progress, state?.outcome]);
+
+  // Keep multiline fields controlled so their height is measured after the
+  // browser commits the value, including Firefox composition and newlines.
   useLayoutEffect(() => {
     const field = input.current;
     if (
@@ -54,7 +85,7 @@ export function InlineAnswer({
       field.scrollHeight + field.offsetHeight - field.clientHeight + "px";
   }, [state?.draft]);
   if (!state) return null;
-  const { draft, incorrect, hints } = state;
+  const { incorrect, hints } = state;
   if (state.outcome !== "unanswered") {
     const forgotten = state.outcome === "forgotten";
     const Icon = outcomeIcons[state.outcome];
@@ -151,7 +182,7 @@ export function InlineAnswer({
                 .filter(Boolean)
                 .join(" ") || undefined
             }
-            value={draft}
+            value={state.draft}
             {...privateInput}
             autoCapitalize="off"
             className="resize-none [&:is(textarea)]:[field-sizing:content] scroll-mb-52 w-full min-w-0 rounded-md border border-primary bg-background pr-8 pl-2 py-1 font-normal aria-invalid:border-red-500"

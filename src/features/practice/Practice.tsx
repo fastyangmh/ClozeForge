@@ -37,7 +37,7 @@ function Feedback({ session, t }: Props) {
     progress,
     (state) => state.composing || !state.draft.trim(),
   );
-  const bar = usePracticeViewport();
+  const bar = usePracticeViewport(incorrect);
   return (
     <footer
       ref={bar}

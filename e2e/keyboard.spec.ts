@@ -138,9 +138,20 @@ test("expanded error feedback cannot cover a directly focused blank", async ({
   });
   await page.mouse.click(...point);
   await page.keyboard.type("Re");
+  // Check the same update that adds the error, before the next animation frame.
+  await field.evaluate((node) => {
+    const observer = new MutationObserver(() => {
+      const box = node.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.left + 4, box.bottom - 2);
+      node.dataset.visibleOnError = String(hit === node);
+      observer.disconnect();
+    });
+    observer.observe(node, { attributeFilter: ["aria-invalid"] });
+  });
   await page.keyboard.press("Enter");
   await expect(field).toHaveAttribute("aria-invalid", "true");
   await expect(field).toBeFocused();
+  expect(await field.getAttribute("data-visible-on-error")).toBe("true");
   expect(
     await field.evaluate((node) => {
       const box = node.getBoundingClientRect();

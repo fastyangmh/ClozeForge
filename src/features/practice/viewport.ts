@@ -31,25 +31,33 @@ function revealField(input: Element, top: number, bottom: number) {
   else if (rect.top < top + 8) window.scrollBy(0, rect.top - top - 8);
 }
 
-export function usePracticeViewport() {
+function adjust(footer: HTMLElement) {
+  const practice = footer.parentElement;
+  if (!practice) return;
+  const { top, bottom } = fitFeedback(footer, practice);
+  const field = document.activeElement;
+  if (field?.matches("[data-item]") && practice.contains(field))
+    revealField(field, top, bottom);
+}
+
+export function usePracticeViewport(incorrect: boolean) {
   const bar = useRef<HTMLElement>(null);
+  // The error can add a row to the sticky footer. Move the field in the
+  // same commit so it remains visible even before ResizeObserver runs.
+  useLayoutEffect(() => {
+    if (incorrect && bar.current) adjust(bar.current);
+  }, [incorrect]);
   useLayoutEffect(() => {
     const footer = bar.current;
     const practice = footer?.parentElement;
     if (!footer || !practice) return;
     const viewport = window.visualViewport;
-    const adjust = () => {
-      const { top, bottom } = fitFeedback(footer, practice);
-      const field = document.activeElement;
-      if (field?.matches("[data-item]") && practice.contains(field))
-        revealField(field, top, bottom);
-    };
     // Check again after the browser scrolls on focus and the navigation code
     // centers a field. A multiline answer can also grow without changing focus.
     let frame = 0;
     const schedule = () => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(adjust);
+      frame = requestAnimationFrame(() => adjust(footer));
     };
     const observer = window.ResizeObserver && new ResizeObserver(schedule);
     const trackFocus = () => {
