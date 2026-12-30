@@ -230,6 +230,34 @@ const common = {
   history: z.array(history),
   progress: z.array(progress),
 };
+const versioned = {
+  ...common,
+  schemaVersion: z.int().check(z.positive()),
+  clozeEngineVersion: z.literal(clozeEngineVersion),
+  reviewAlgorithmVersion: z.literal(reviewAlgorithmVersion),
+  documents: z.array(
+    z.strictObject({
+      ...document,
+      draw: z.optional(z.strictObject(settings)),
+    }),
+  ),
+  editorDrafts,
+  draftDraw: z.optional(z.strictObject(settings)),
+  preferences: z.strictObject({ ...settings, ...appearance }),
+  plans: z.array(
+    z.strictObject({
+      ...selection,
+      ...settings,
+      mode: planMode,
+      review,
+      engineVersion: z.literal([1, clozeEngineVersion]),
+      percentage: percent,
+      ignoredKeys: itemKeys,
+      target,
+      shortfall,
+    }),
+  ),
+};
 const file = z.discriminatedUnion("formatVersion", [
   z.strictObject({
     ...common,
@@ -242,34 +270,11 @@ const file = z.discriminatedUnion("formatVersion", [
     preferences: z.strictObject({ ...legacySettings, ...appearance }),
     plans: z.array(plan),
   }),
+  z.strictObject({ ...versioned, formatVersion: z.literal(2) }),
   z.strictObject({
-    ...common,
+    ...versioned,
     formatVersion: z.literal(backupVersion),
-    schemaVersion: z.int().check(z.positive()),
-    clozeEngineVersion: z.literal(clozeEngineVersion),
-    reviewAlgorithmVersion: z.literal(reviewAlgorithmVersion),
-    documents: z.array(
-      z.strictObject({
-        ...document,
-        draw: z.optional(z.strictObject(settings)),
-      }),
-    ),
-    editorDrafts,
-    draftDraw: z.optional(z.strictObject(settings)),
-    preferences: z.strictObject({ ...settings, ...appearance }),
-    plans: z.array(
-      z.strictObject({
-        ...selection,
-        ...settings,
-        mode: planMode,
-        review,
-        engineVersion: z.literal([1, clozeEngineVersion]),
-        percentage: percent,
-        ignoredKeys: itemKeys,
-        target,
-        shortfall,
-      }),
-    ),
+    reminders: flag,
   }),
 ]);
 export function parseBackup(text: string) {

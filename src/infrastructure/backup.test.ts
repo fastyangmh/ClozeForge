@@ -58,7 +58,7 @@ test("a versioned plaintext export includes preferences, rule settings, snapshot
   const data = JSON.parse(text);
   expect(data).toMatchObject({
     format: "ClozeForge",
-    formatVersion: 2,
+    formatVersion: 3,
     appVersion: version,
     exportedAt: expect.any(String),
     documents: [{ id: doc.id, favorite: true }],
@@ -94,7 +94,7 @@ test("preview checks the format and nested data before exposing a Replace action
   for (const invalid of [
     "not json",
     "null",
-    JSON.stringify({ ...data, formatVersion: 3 }),
+    JSON.stringify({ ...data, formatVersion: 4 }),
     JSON.stringify({ ...data, format: "other" }),
     JSON.stringify({ ...data, preferences: { language: "unknown" } }),
     JSON.stringify({
@@ -371,6 +371,7 @@ test("Sentence settings, original spans and multiline drafts survive backup, and
   await first.writePractice({ kind: "save", ...old.snapshot()! });
   const legacy = JSON.parse(await first.exportBackup());
   legacy.formatVersion = 1;
+  delete legacy.reminders;
   delete legacy.schemaVersion;
   delete legacy.clozeEngineVersion;
   delete legacy.reviewAlgorithmVersion;

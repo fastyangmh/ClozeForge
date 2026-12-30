@@ -305,3 +305,23 @@ test("submitted text stays out of progress and recovery but later unfinished edi
   expect(session.snapshot()?.progress.items[0]?.progress.draft).toBe("partial");
   session.discard();
 });
+
+test("a quota alert stays visible until retry actually commits the latest progress", async () => {
+  const { session, workspace, storage } = tracking();
+  await workspace.saved();
+  let commit!: () => void;
+  const delayed = new Promise<void>((resolve) => {
+    commit = resolve;
+  });
+  vi.spyOn(storage, "writePractice")
+    .mockRejectedValueOnce(new Error("quota"))
+    .mockReturnValueOnce(delayed);
+  session.requestHint(session.items[0]!, 1);
+  await workspace.saved();
+  workspace.retry();
+  expect(workspace.failure.getState()?.kind).toBe("save");
+  expect(workspace.recovery()).toBeTruthy();
+  commit();
+  await workspace.saved();
+  expect(workspace.failure.getState()).toBeNull();
+});

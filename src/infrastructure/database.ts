@@ -1,3 +1,10 @@
+import {
+  newSchedule,
+  changeSchedule,
+  startSchedule,
+  type BackupSchedule,
+  type ScheduleChange,
+} from "../domain/document/backup";
 import { schemaVersion } from "./versions";
 import { upgradeLibrary } from "./migrations";
 import { SessionWriters, type Writer } from "./ownership";
@@ -52,6 +59,7 @@ import { newId } from "./random";
 
 export type Invalidation = "upgrade" | "deleted" | "replaced";
 export class Database extends Dexie {
+  declare backups: Table<BackupSchedule, string>;
   declare editorDrafts: Table<
     { documentId: string; versionId: string; token: string; source?: string },
     [string, string, string]
@@ -120,9 +128,19 @@ export class Database extends Dexie {
       plans: "id,plan.version.id,plan.version.documentId",
     });
     this.version(8).stores({ writers: "[id+token],&id,documentId" });
-    this.version(schemaVersion)
+    this.version(9)
       .stores({})
       .upgrade(() => upgradeLibrary(this));
+    this.version(schemaVersion)
+      .stores({ backups: "" })
+      .upgrade(async () => {
+        const documents = [
+          ...(await this.documents.toArray()),
+          ...(await this.trash.toArray()),
+        ];
+        if (documents.length)
+          await this.backups.put(newSchedule(documents), "schedule");
+      });
   }
 
   async prune(documentId: string) {
@@ -646,6 +664,34 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
     this.savedPlan = stored;
   }
 
+  async backupSchedule() {
+    return (await this.db.backups.get("schedule")) ?? newSchedule();
+  }
+  watchSchedule(next: (schedule: BackupSchedule) => void, error: () => void) {
+    const watcher = liveQuery(() => this.backupSchedule()).subscribe({
+      next,
+      error,
+    });
+    return () => watcher.unsubscribe();
+  }
+  changeBackupSchedule(change: ScheduleChange) {
+    return this.db.transaction(
+      "rw",
+      this.db.backups,
+      this.db.replacements,
+      async () => {
+        await this.checkGeneration();
+        const schedule = await this.backupSchedule();
+        await this.db.backups.put(changeSchedule(schedule, change), "schedule");
+      },
+    );
+  }
+
+  async previewErase() {
+    const { previewErase } = await import("./backup");
+    return previewErase(this.db, () => this.checkGeneration());
+  }
+
   async exportBackup(draft?: string, draftDraw?: DrawSettings) {
     await this.checkGeneration();
     const { exportBackup } = await import("./backup");
@@ -659,6 +705,9 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
     await this.checkGeneration();
     const { previewBackup } = await import("./backup");
     const preview = await previewBackup(this.db, text, signal);
+    // Another tab can erase the library while the worker is still parsing.
+    // Check again after capturing the preview stamp used by Replace.
+    await this.checkGeneration();
     return {
       ...preview,
       replace: async () => {
@@ -770,9 +819,13 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
       documents,
       versions,
       this.db.replacements,
+      this.db.backups,
       async () => {
         await this.checkGeneration();
         const now = Date.now();
+        const schedule = await this.backupSchedule();
+        const next = startSchedule(schedule, now);
+        if (next !== schedule) await this.db.backups.put(next, "schedule");
         await documents.add({
           ...(draw && { draw }),
           id: document.id,
