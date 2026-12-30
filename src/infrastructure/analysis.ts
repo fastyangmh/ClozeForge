@@ -1,3 +1,4 @@
+import { defaultAmount } from "../domain/cloze/amount";
 import type { RuleResult, RuleStages } from "../domain/cloze/rules";
 import { canProduceType, selectionSettings } from "../domain/cloze/selection";
 import { defaultGrading } from "../domain/learning/grade";
@@ -119,6 +120,13 @@ export async function analyzeDocument(
     plan.version.revision !== version.revision ||
     plan.version.source !== version.source ||
     !sameSettings(selectionSettings(input.settings), plan) ||
+    !sameSettings(input.settings.amount ?? defaultAmount, plan.amount) ||
+    !Number.isSafeInteger(plan.target) ||
+    plan.target < 1 ||
+    plan.ignoredKeys.length !== (input.settings.ignoredKeys?.length ?? 0) ||
+    plan.ignoredKeys.some(
+      (key, index) => key !== input.settings.ignoredKeys?.[index],
+    ) ||
     plan.rules.length !== rules.length ||
     rules.some((rule, index) => !sameSettings(rule, plan.rules[index]!)) ||
     plan.seed !== input.seed ||
@@ -149,6 +157,8 @@ export async function analyzeDocument(
     throw new Error("Incomplete or stale Practice Session");
   plan.rules.forEach((rule) => Object.freeze(rule));
   Object.freeze(plan.rules);
+  Object.freeze(plan.amount);
+  Object.freeze(plan.ignoredKeys);
   Object.freeze(plan.version);
   Object.freeze(plan.grading);
   Object.freeze(plan.stopWords);

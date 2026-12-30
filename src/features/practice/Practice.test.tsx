@@ -1,3 +1,4 @@
+import { pairedWords } from "../../../test/pairedWords";
 // @vitest-environment jsdom
 import { Database, LocalLibrary } from "../../infrastructure/database";
 import { createWorkspace } from "../../app/workspace";
@@ -701,4 +702,49 @@ test("Mixed keyboard guidance follows the focused Custom or Word input", async (
   );
   expect(screen.queryByText(/Enter adds a line/)).toBeNull();
   expect(screen.getByText("Enter checks your answer.")).toBeTruthy();
+});
+test("a learner requesting 50 items sees why 37 fit and can start a new Practice Session with All", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  const note = pairedWords;
+  await user.click(screen.getByRole("textbox"));
+  await user.paste(note);
+  await user.selectOptions(
+    screen.getByRole("combobox", { name: "Question amount" }),
+    "count",
+  );
+  const value = screen.getByRole("spinbutton", { name: "Item count" });
+  await user.clear(value);
+  await user.type(value, "50");
+  await user.click(screen.getByRole("button", { name: "Start practice" }));
+  expect(await screen.findByText("37 items")).toBeTruthy();
+  expect(screen.getByText(/37 of 50 items/).textContent).toMatch(/context/i);
+  expect(screen.getAllByRole("textbox")).toHaveLength(37);
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  await user.click(screen.getByRole("button", { name: "Discard" }));
+  await user.selectOptions(
+    await screen.findByRole("combobox", { name: "Question amount" }),
+    "all",
+  );
+  await user.click(screen.getByRole("button", { name: "Start practice" }));
+  expect(await screen.findByText("74 items")).toBeTruthy();
+  expect(screen.getAllByRole("textbox")).toHaveLength(74);
+});
+
+test("invalid amounts cannot start a Practice Session", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await user.type(screen.getByRole("textbox"), "Postgres");
+  const value = screen.getByRole("spinbutton", { name: "Percentage" });
+  for (const invalid of ["0", "101", "7.5"]) {
+    await user.clear(value);
+    await user.type(value, invalid);
+    expect(
+      screen.getByRole("button", { name: "Start practice" }),
+    ).toHaveProperty("disabled", true);
+  }
+  await user.clear(value);
+  await user.type(value, "1");
+  await user.click(screen.getByRole("button", { name: "Start practice" }));
+  expect(await screen.findByRole("article")).toBeTruthy();
 });

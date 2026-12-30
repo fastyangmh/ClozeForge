@@ -5,7 +5,7 @@ import {
   beginRetry,
   restorePractice,
 } from "../features/practice/session";
-import { startPractice } from "../domain/cloze/practice";
+import { itemKey, startPractice } from "../domain/cloze/practice";
 import { usePreferences, preferenceValues } from "../app/preferences";
 import { version } from "../../package.json";
 
@@ -68,7 +68,7 @@ test("a versioned plaintext export includes preferences, rule settings, snapshot
         id: report.id,
         versionId: doc.version.id,
         items: report.plan.items,
-        engineVersion: 1,
+        engineVersion: 2,
       },
     ],
     preferences: {
@@ -362,9 +362,17 @@ test("Sentence settings, original spans and multiline drafts survive backup, and
   const legacy = JSON.parse(await first.exportBackup());
   delete legacy.preferences.clozeType;
   delete legacy.plans[0].clozeType;
+  legacy.plans[0].engineVersion = 1;
+  delete legacy.plans[0].amount;
+  delete legacy.plans[0].ignoredKeys;
+  delete legacy.plans[0].target;
+  delete legacy.plans[0].shortfall;
   await (await second.previewBackup(JSON.stringify(legacy))).replace();
   expect((await second.loadPreferences())?.clozeType).toBe("word");
-  expect((await second.readPractice())?.plan).toEqual(old.plan);
+  expect((await second.readPractice())?.plan).toEqual({
+    ...old.plan,
+    engineVersion: 1,
+  });
 });
 test("a Mixed backup keeps Custom marks, original syntax and drafts but rejects fabricated marks and delimiters", async () => {
   const doc = await first.create({
@@ -451,4 +459,36 @@ test("backup retains disabled and active regex rules, filtered manual marks and 
   const edited = JSON.parse(exported);
   edited.plans[0].rules[0].enabled = false;
   await expect(second.previewBackup(JSON.stringify(edited))).rejects.toThrow();
+});
+test("a fixed target, shortfall reason and ignored item IDs survive transfer without changing the saved draw", async () => {
+  const doc = await first.create({
+    name: "pairs",
+    source: "Alpha Beta. Gamma Delta. Echo Foxtrot.",
+  });
+  const ignoredKeys = [itemKey(doc.id, "word", "Alpha")];
+  const amount = { kind: "count", value: 5 } as const;
+  const plan = startPractice(doc, 0, { amount, ignoredKeys })!;
+  expect(plan.shortfall).toBe("context");
+  expect(plan.items).toHaveLength(3);
+  await first.savePreferences({
+    ...preferenceValues(usePreferences.getInitialState()),
+    amount,
+  });
+  const session = beginPractice(plan, () => 120);
+  session.pause();
+  await first.writePractice({ kind: "save", ...session.snapshot()! });
+  const exported = await first.exportBackup();
+  await (await second.previewBackup(exported)).replace();
+  expect((await second.loadPreferences())?.amount).toEqual(amount);
+  expect(await second.readPractice()).toEqual(session.snapshot());
+  const changed = JSON.parse(exported);
+  for (const field of ["amount", "ignoredKeys", "target", "shortfall"]) {
+    const incomplete = JSON.parse(exported);
+    delete incomplete.plans[0][field];
+    await expect(
+      second.previewBackup(JSON.stringify(incomplete)),
+    ).rejects.toThrow();
+  }
+  changed.plans[0].ignoredKeys.push(plan.items[0]!.key);
+  await expect(second.previewBackup(JSON.stringify(changed))).rejects.toThrow();
 });
