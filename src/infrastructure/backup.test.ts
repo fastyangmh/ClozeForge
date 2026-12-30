@@ -58,7 +58,7 @@ test("a versioned plaintext export includes preferences, rule settings, snapshot
   const data = JSON.parse(text);
   expect(data).toMatchObject({
     format: "ClozeForge",
-    formatVersion: 1,
+    formatVersion: 2,
     appVersion: version,
     exportedAt: expect.any(String),
     documents: [{ id: doc.id, favorite: true }],
@@ -94,7 +94,7 @@ test("preview checks the format and nested data before exposing a Replace action
   for (const invalid of [
     "not json",
     "null",
-    JSON.stringify({ ...data, formatVersion: 2 }),
+    JSON.stringify({ ...data, formatVersion: 3 }),
     JSON.stringify({ ...data, format: "other" }),
     JSON.stringify({ ...data, preferences: { language: "unknown" } }),
     JSON.stringify({
@@ -112,12 +112,22 @@ test("preview checks the format and nested data before exposing a Replace action
   const preview = await second.previewBackup(raw);
   expect(preview.incoming).toEqual({
     documents: 1,
+    trashed: 0,
+    archived: 0,
+    ignored: 0,
+    pasted: 0,
+    editorDrafts: 0,
     versions: 1,
     sessions: 1,
     unfinished: 1,
   });
   expect(preview.current).toEqual({
     documents: 1,
+    trashed: 0,
+    archived: 0,
+    ignored: 0,
+    pasted: 0,
+    editorDrafts: 0,
     versions: 1,
     sessions: 0,
     unfinished: 0,
@@ -360,6 +370,10 @@ test("Sentence settings, original spans and multiline drafts survive backup, and
   await first.writePractice({ kind: "discard", id: session.id });
   await first.writePractice({ kind: "save", ...old.snapshot()! });
   const legacy = JSON.parse(await first.exportBackup());
+  legacy.formatVersion = 1;
+  delete legacy.schemaVersion;
+  delete legacy.clozeEngineVersion;
+  delete legacy.reviewAlgorithmVersion;
   delete legacy.preferences.clozeType;
   delete legacy.plans[0].clozeType;
   legacy.plans[0].engineVersion = 1;

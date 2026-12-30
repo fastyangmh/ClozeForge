@@ -3,6 +3,7 @@ import { seededOrder } from "../seededOrder";
 import type { RecordedEvents } from "./history";
 import { summarize, rate, type ItemResult } from "./report";
 
+export const reviewAlgorithmVersion = 1;
 export type ItemIdentity = Pick<ItemResult, "key" | "answer">;
 type Evidence = ItemIdentity & {
   recent: ItemResult[];

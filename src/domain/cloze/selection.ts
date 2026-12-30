@@ -1,4 +1,5 @@
 import type { RegexRule } from "./rules";
+export const clozeEngineVersion = 2;
 export type ClozeType = "word" | "sentence" | "custom";
 export type ClozeSelection = ClozeType | "mixed";
 export const mixedChoices = ["word", "sentence", "both"] as const;

@@ -615,8 +615,18 @@ export function createWorkspace(
     exportBackup: async () =>
       storage.exportBackup(await readyForBackup(), active),
     previewBackup: async (text: string | ArrayBuffer, signal?: AbortSignal) => {
-      await readyForBackup();
-      return storage.previewBackup(text, signal);
+      const paste = await readyForBackup();
+      const preview = await storage.previewBackup(text, signal);
+      return {
+        ...preview,
+        current: { ...preview.current, pasted: paste ? 1 : 0 },
+        replace: async () => {
+          const { current, note } = state.getState();
+          if (paste !== (current ? "" : note))
+            throw new Error("Paste changed since preview");
+          return preview.replace();
+        },
+      };
     },
     replaceBackup,
     practice,

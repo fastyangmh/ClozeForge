@@ -1,3 +1,5 @@
+import { schemaVersion } from "./versions";
+import { upgradeLibrary } from "./migrations";
 import { SessionWriters, type Writer } from "./ownership";
 import { previewRemoval, type Removal } from "./trash";
 import { canonicalKey, parseItemKey } from "../domain/cloze/identity";
@@ -28,6 +30,7 @@ import {
 } from "../features/practice/persistence";
 import type { SavedPreferences } from "../app/preferences";
 import {
+  sourceSummary,
   importMatch,
   type DocumentCopy,
   type ImportMatch,
@@ -117,6 +120,9 @@ export class Database extends Dexie {
       plans: "id,plan.version.id,plan.version.documentId",
     });
     this.version(8).stores({ writers: "[id+token],&id,documentId" });
+    this.version(schemaVersion)
+      .stores({})
+      .upgrade(() => upgradeLibrary(this));
   }
 
   async prune(documentId: string) {
@@ -947,11 +953,4 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
       },
     );
   }
-}
-
-function sourceSummary(source: string) {
-  return {
-    sourceLength: source.length,
-    excerpt: source.trim().slice(0, 48).replace(/\s+/g, " "),
-  };
 }

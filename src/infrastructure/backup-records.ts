@@ -1,3 +1,4 @@
+import { compileRule } from "../domain/cloze/rules";
 import { canonicalContent, parseItemKey } from "../domain/cloze/identity";
 import { legacyPercentage } from "../domain/cloze/amount";
 import { manualMarks } from "../domain/cloze/manual";
@@ -21,7 +22,7 @@ import {
   validateResponse,
   type ItemResult,
 } from "../domain/learning/report";
-import { pastedName } from "../domain/document/library";
+import { pastedName, sourceSummary } from "../domain/document/library";
 import { itemKey } from "../domain/cloze/practice";
 import type { PracticeSession } from "../domain/cloze/practice";
 import type { PracticeProgress } from "../features/practice/session";
@@ -183,6 +184,7 @@ function checkProgress(items: Items, progress: PracticeProgress) {
         evidence.length === p.hints.length,
     );
     check((p.outcome === "unanswered" && !p.incorrect) || !p.draft);
+    check(!p.incorrect || (p.errors > 0 && p.outcome === "unanswered"));
     check(p.errors === p.attempts.filter((a) => !a.correct).length);
     check(p.focusedMsAtLastAttempt === evidence.attemptedMs);
   }
@@ -206,6 +208,13 @@ function restorePlan(
     version,
     tree,
   };
+  if (plan.engineVersion === 1)
+    check(
+      plan.amount.kind === "percent" && plan.percentage === 20 && !plan.review,
+    );
+  // Only compiled rules can have produced a plan. Do not run user expressions
+  // or reject unfinished rules in editable settings.
+  for (const rule of plan.rules) if (rule.enabled) compileRule(rule);
   check(plan.percentage === legacyPercentage(plan.amount));
   check(plan.amount.kind !== "count" || plan.target === plan.amount.value);
   check((plan.shortfall !== null) === plan.target > plan.items.length);
@@ -214,6 +223,7 @@ function restorePlan(
 }
 
 export function restoreRecords(data: Backup) {
+  check(data.draft || !data.draftDraw);
   const documents = byId(data.documents);
   const versions = byId(data.versions);
   const revisions = new Set<string>();
@@ -231,7 +241,8 @@ export function restoreRecords(data: Backup) {
     const version = versions.get(doc.versionId);
     check(
       version?.documentId === doc.id &&
-        version.source.length === doc.sourceLength,
+        version.source.length === doc.sourceLength &&
+        sourceSummary(version.source).excerpt === doc.excerpt,
     );
     checkKeys(doc.id, doc.ignoredKeys ?? []);
     checkKeys(doc.id, doc.archivedKeys ?? []);

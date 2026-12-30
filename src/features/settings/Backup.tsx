@@ -139,6 +139,9 @@ export function Backup({ workspace, t }: { workspace: Workspace; t: Labels }) {
               )}
             </time>
           </p>
+          <p className="text-sm text-muted">
+            {t.backupFormat} v{preview.formatVersion}
+          </p>
           <table className="w-full text-left text-sm tabular-nums">
             <thead className="text-muted">
               <tr>
@@ -153,11 +156,21 @@ export function Backup({ workspace, t }: { workspace: Workspace; t: Labels }) {
             </thead>
             <tbody>
               {(
-                ["documents", "versions", "sessions", "unfinished"] as const
+                [
+                  "documents",
+                  "trashed",
+                  "versions",
+                  "archived",
+                  "ignored",
+                  "editorDrafts",
+                  "pasted",
+                  "sessions",
+                  "unfinished",
+                ] as const
               ).map((key) => (
                 <tr className="border-t border-line" key={key}>
                   <th scope="row" className="py-2 font-normal">
-                    {t.backupCounts[key]}
+                    {{ ...t.backupCounts, ...t.backupDetails }[key]}
                   </th>
                   <td className="text-right">{preview.current[key]}</td>
                   <td className="text-right font-semibold">

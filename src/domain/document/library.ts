@@ -61,3 +61,10 @@ export function pastedName(source: string) {
     "Markdown"
   );
 }
+
+export function sourceSummary(source: string) {
+  return {
+    sourceLength: source.length,
+    excerpt: source.trim().slice(0, 48).replace(/\s+/g, " "),
+  };
+}

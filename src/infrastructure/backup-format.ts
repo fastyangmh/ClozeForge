@@ -1,6 +1,9 @@
+import { backupVersion } from "./versions";
+import { clozeEngineVersion } from "../domain/cloze/selection";
+import { reviewAlgorithmVersion } from "../domain/learning/weakness";
 import * as z from "zod/mini";
 
-// The file contract is independent of Dexie's migrations. This is the first supported format.
+// The file contract is independent of Dexie's migrations.
 const text = z.string();
 const nonempty = z.string().check(z.minLength(1));
 const id = z.string().check(z.regex(/^[a-zA-Z0-9_-]+$/));
@@ -17,26 +20,24 @@ const amount = z.union([
   }),
   z.strictObject({ kind: z.literal("percent"), value: percent }),
 ]);
+const mode = z.enum(["random", "custom"]);
+const rules = z.array(
+  z.strictObject({
+    kind: z.enum(["include", "exclude", "extract"]),
+    enabled: flag,
+    pattern: text,
+    flags: text,
+  }),
+);
+const selectionType = z.enum(["word", "sentence", "custom", "mixed"]);
+const mixedTypes = z.enum(["word", "sentence", "both"]);
 const settings = {
-  mode: z._default(z.enum(["random", "custom"]), "random"),
-  amount: z._default(amount, { kind: "percent", value: 20 }),
-  rules: z._default(
-    z.array(
-      z.strictObject({
-        kind: z.enum(["include", "exclude", "extract"]),
-        enabled: flag,
-        pattern: text,
-        flags: text,
-      }),
-    ),
-    [],
-  ),
-  clozeType: z._default(
-    z.enum(["word", "sentence", "custom", "mixed"]),
-    "word",
-  ),
-  parseMarks: z._default(flag, true),
-  mixedTypes: z._default(z.enum(["word", "sentence", "both"]), "word"),
+  mode,
+  amount,
+  rules,
+  clozeType: selectionType,
+  parseMarks: flag,
+  mixedTypes,
   grading: z.strictObject({
     strict: flag,
     ignoreCase: flag,
@@ -60,14 +61,23 @@ const settings = {
     deleted: flag,
   }),
 };
-const draw = z.strictObject({ ...settings, amount });
-const preferences = z.strictObject({
+// Only the first export format predates these settings.
+const legacySettings = {
   ...settings,
+  mode: z._default(mode, "random"),
+  amount: z._default(amount, { kind: "percent", value: 20 }),
+  rules: z._default(rules, []),
+  clozeType: z._default(selectionType, "word"),
+  parseMarks: z._default(flag, true),
+  mixedTypes: z._default(mixedTypes, "word"),
+};
+const draw = z.strictObject({ ...legacySettings, amount });
+const appearance = {
   language: z.enum(["en", "zh-TW", "system"]),
   theme: z.enum(["light", "dark", "system"]),
-});
+};
 const itemKeys = z.array(nonempty);
-const document = z.strictObject({
+const document = {
   id,
   versionId: id,
   name: text,
@@ -80,7 +90,7 @@ const document = z.strictObject({
   draw: z.optional(draw),
   archivedKeys: z.optional(itemKeys),
   ignoredKeys: z.optional(itemKeys),
-});
+};
 const version = z.strictObject({
   id,
   documentId: id,
@@ -103,10 +113,12 @@ const selection = {
   versionId: id,
   seed: z.uint32(),
   items: z.array(item).check(z.minLength(1)),
-  ...settings,
+  ...legacySettings,
 };
 const target = z.int().check(z.positive());
 const shortfall = z.nullable(z.enum(["available", "overlap", "context"]));
+const review = z.optional(z.strictObject({ only: flag, count: target }));
+const planMode = z.enum(["random", "custom", "weakness"]);
 const plan = z.discriminatedUnion("engineVersion", [
   z.strictObject({
     ...selection,
@@ -119,8 +131,8 @@ const plan = z.discriminatedUnion("engineVersion", [
   z.strictObject({
     ...selection,
     engineVersion: z.literal(2),
-    mode: z._default(z.enum(["random", "custom", "weakness"]), "random"),
-    review: z.optional(z.strictObject({ only: flag, count: target })),
+    mode: z._default(planMode, "random"),
+    review,
     percentage: percent,
     amount,
     ignoredKeys: itemKeys,
@@ -205,24 +217,58 @@ const progress = z.strictObject({
     .check(z.minLength(1)),
 });
 
-const file = z.strictObject({
+const editorDrafts = z.array(
+  z.strictObject({ documentId: id, versionId: id, source: text }),
+);
+const common = {
   format: z.literal("ClozeForge"),
-  formatVersion: z.literal(1),
   appVersion: nonempty,
   exportedAt: z.iso.datetime(),
-  documents: z.array(document),
   versions: z.array(version),
-  editorDrafts: z._default(
-    z.array(z.strictObject({ documentId: id, versionId: id, source: text })),
-    [],
-  ),
   draft: text,
-  draftDraw: z.optional(draw),
-  preferences,
-  plans: z.array(plan),
   history: z.array(history),
   progress: z.array(progress),
-});
+};
+const file = z.discriminatedUnion("formatVersion", [
+  z.strictObject({
+    ...common,
+    formatVersion: z.literal(1),
+    documents: z.array(z.strictObject(document)),
+    editorDrafts: z._default(editorDrafts, []),
+    draftDraw: z.optional(draw),
+    preferences: z.strictObject({ ...legacySettings, ...appearance }),
+    plans: z.array(plan),
+  }),
+  z.strictObject({
+    ...common,
+    formatVersion: z.literal(backupVersion),
+    schemaVersion: z.int().check(z.positive()),
+    clozeEngineVersion: z.literal(clozeEngineVersion),
+    reviewAlgorithmVersion: z.literal(reviewAlgorithmVersion),
+    documents: z.array(
+      z.strictObject({
+        ...document,
+        draw: z.optional(z.strictObject(settings)),
+      }),
+    ),
+    editorDrafts,
+    draftDraw: z.optional(z.strictObject(settings)),
+    preferences: z.strictObject({ ...settings, ...appearance }),
+    plans: z.array(
+      z.strictObject({
+        ...selection,
+        ...settings,
+        mode: planMode,
+        review,
+        engineVersion: z.literal([1, clozeEngineVersion]),
+        percentage: percent,
+        ignoredKeys: itemKeys,
+        target,
+        shortfall,
+      }),
+    ),
+  }),
+]);
 export type Backup = z.infer<typeof file>;
 export function parseBackup(text: string): Backup {
   return file.parse(JSON.parse(text));
