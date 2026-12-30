@@ -74,7 +74,13 @@ export function createPracticeWorkspace(storage: PracticeStorage) {
   function persist(change: PracticeWrite) {
     const id = sessionId(change);
     pending.set(id, change);
-    if (failed.delete(id)) showFailure();
+    // A retry is not durable until IndexedDB confirms it. Never expose the
+    // superseded save for recovery after a confirmed discard.
+    if (failed.has(id)) {
+      if (change.kind === "discard") failed.delete(id);
+      else failed.set(id, change);
+      showFailure();
+    }
     // Start now, even if another write has not acknowledged yet. IndexedDB serializes
     // transactions on the same store in creation order. Only the newest result matters.
     const completing = change.kind === "complete";
@@ -88,7 +94,9 @@ export function createPracticeWorkspace(storage: PracticeStorage) {
       )
       .then(
         () => {
-          if (pending.get(id) === change) pending.delete(id);
+          if (pending.get(id) !== change) return;
+          pending.delete(id);
+          if (failed.delete(id)) showFailure();
         },
         () => {
           if (pending.get(id) !== change) return;
@@ -280,7 +288,7 @@ export function createPracticeWorkspace(storage: PracticeStorage) {
     },
     retry: () => {
       const change = recovery();
-      if (change) {
+      if (change && !pending.has(sessionId(change))) {
         if (current.getState()?.id === sessionId(change)) clearTimeout(timer);
         persist(change);
       }
