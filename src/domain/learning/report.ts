@@ -1,4 +1,4 @@
-import type { HintHistory } from "./hints";
+import { hintStages, recallOutcome, type HintHistory } from "./hints";
 import type { ResponseState } from "./response";
 
 export type ItemResult = Pick<
@@ -98,11 +98,55 @@ export type RetryRound = Omit<Settlement, "settled">;
 
 export type PracticeRecord = Settlement & { retries: readonly RetryRound[] };
 
+export function needsRetry(outcome: ItemResult["outcome"], retry: boolean) {
+  return outcome === "forgotten" || (retry && outcome === "unanswered");
+}
+
+// Validate event relationships before using an imported outcome as learning evidence.
+export function validateResponse({
+  answer,
+  attempts,
+  hints,
+  outcome,
+  revealedAt,
+  assessedAt,
+  durationMs,
+}: Omit<ItemResult, "key">) {
+  const attemptedMs = attempts.reduce((sum, a) => sum + a.durationMs, 0);
+  const correct = attempts.at(-1)?.correct;
+  const stages = hints.length ? hintStages(answer) : [];
+  const expected =
+    revealedAt !== null
+      ? assessedAt === null
+        ? "forgotten"
+        : "selfAssessed"
+      : correct
+        ? recallOutcome({ events: hints })
+        : "unanswered";
+  if (
+    expected !== outcome ||
+    attemptedMs > durationMs ||
+    attempts.slice(0, -1).some((a) => a.correct) ||
+    (assessedAt !== null && revealedAt === null) ||
+    (correct && revealedAt !== null) ||
+    hints.some((hint, i) => hint.level !== stages[i]?.level)
+  )
+    throw new Error("Invalid response events");
+  return {
+    attemptedMs,
+    clue: stages[hints.length - 1]?.clue ?? "",
+    length: stages[0]?.clue.length ?? 0,
+    exhausted: hints.length > 0 && hints.length === stages.length,
+  };
+}
+
 export function retrySummary(primary: PracticeRecord) {
   const { retries } = primary;
   let totalDurationMs = primary.durationMs;
   const remaining = new Set(
-    primary.settled.filter((r) => r.outcome === "forgotten").map((r) => r.key),
+    primary.settled
+      .filter((r) => needsRetry(r.outcome, false))
+      .map((r) => r.key),
   );
   const firstForgotten = remaining.size;
   let retryForgotten = 0;
@@ -111,7 +155,7 @@ export function retrySummary(primary: PracticeRecord) {
     for (const { key, outcome } of retry.results) {
       if (!remaining.has(key)) continue;
       if (outcome === "forgotten") retryForgotten++;
-      else if (outcome !== "unanswered") remaining.delete(key);
+      else if (!needsRetry(outcome, true)) remaining.delete(key);
     }
   }
   return {

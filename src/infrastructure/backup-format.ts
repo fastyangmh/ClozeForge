@@ -1,0 +1,167 @@
+import * as z from "zod/mini";
+
+// The file contract is independent of Dexie's migrations. This is the first supported format.
+const text = z.string();
+const nonempty = z.string().check(z.minLength(1));
+const id = z.string().check(z.regex(/^[a-zA-Z0-9_-]+$/));
+const count = z.int().check(z.nonnegative());
+const instant = z.int().check(z.nonnegative(), z.maximum(8640000000000000));
+const flag = z.boolean();
+const settings = {
+  grading: z.strictObject({
+    strict: flag,
+    ignoreCase: flag,
+    trim: flag,
+    collapseWhitespace: flag,
+    foldWidth: flag,
+    terminalPunctuation: flag,
+  }),
+  stopWords: z.strictObject({ english: flag, chinese: flag }),
+  eligibility: z.strictObject({
+    paragraph: flag,
+    list: flag,
+    quote: flag,
+    cell: flag,
+    heading: flag,
+    code: flag,
+    plain: flag,
+    emphasis: flag,
+    inlineCode: flag,
+    link: flag,
+    deleted: flag,
+  }),
+};
+const preferences = z.strictObject({
+  ...settings,
+  language: z.enum(["en", "zh-TW", "system"]),
+  theme: z.enum(["light", "dark", "system"]),
+});
+const document = z.strictObject({
+  id,
+  versionId: id,
+  name: text,
+  favorite: flag,
+  createdAt: instant,
+  openedAt: instant,
+  sourceLength: count,
+  excerpt: text,
+});
+const version = z.strictObject({
+  id,
+  documentId: id,
+  source: text,
+  revision: z.int().check(z.positive()),
+});
+const span = z.strictObject({ nodeOffset: count, start: count, end: count });
+const occurrence = z.strictObject({
+  spans: z.array(span).check(z.minLength(1)),
+});
+const item = z.strictObject({
+  key: nonempty,
+  type: z.literal("word"),
+  answer: nonempty,
+  occurrences: z.array(occurrence).check(z.minLength(1)),
+});
+const plan = z.strictObject({
+  id,
+  versionId: id,
+  engineVersion: z.literal(1),
+  seed: z.uint32(),
+  percentage: z.literal(20),
+  items: z.array(item).check(z.minLength(1)),
+  ...settings,
+});
+const attempt = z.strictObject({
+  at: instant,
+  durationMs: count,
+  correct: flag,
+});
+const hints = z
+  .array(
+    z.strictObject({
+      at: instant,
+      level: z.int().check(z.minimum(1), z.maximum(5)),
+    }),
+  )
+  .check(z.maxLength(5));
+const response = {
+  outcome: z.enum([
+    "unanswered",
+    "recalled",
+    "assisted",
+    "forgotten",
+    "selfAssessed",
+  ]),
+  revealedAt: z.nullable(instant),
+  assessedAt: z.nullable(instant),
+  attempts: z.array(attempt),
+  durationMs: count,
+};
+const result = z.strictObject({
+  key: nonempty,
+  answer: nonempty,
+  ...response,
+  hints,
+});
+const round = {
+  results: z.array(result),
+  durationMs: count,
+  completedAt: instant,
+};
+const history = z.strictObject({
+  id,
+  documentId: id,
+  versionId: id,
+  ...round,
+  retries: z.array(z.strictObject(round)),
+});
+const progress = z.strictObject({
+  id,
+  updatedAt: instant,
+  status: z.enum(["inProgress", "paused"]),
+  durationMs: count,
+  focus: count,
+  occurrence: count,
+  retry: flag,
+  items: z
+    .array(
+      z.strictObject({
+        key: nonempty,
+        progress: z.strictObject({
+          ...response,
+          hints: z.strictObject({
+            events: hints,
+            clue: text,
+            length: count,
+            exhausted: flag,
+          }),
+          errors: count,
+          focusedAt: z.null(),
+          focusedMsAtLastAttempt: count,
+          composing: z.literal(false),
+          revealedFrom: count,
+          draft: text,
+          incorrect: flag,
+        }),
+      }),
+    )
+    .check(z.minLength(1)),
+});
+
+const file = z.strictObject({
+  format: z.literal("ClozeForge"),
+  formatVersion: z.literal(1),
+  appVersion: nonempty,
+  exportedAt: z.iso.datetime(),
+  documents: z.array(document),
+  versions: z.array(version),
+  draft: text,
+  preferences,
+  plans: z.array(plan),
+  history: z.array(history),
+  progress: z.array(progress),
+});
+export type Backup = z.infer<typeof file>;
+export function parseBackup(text: string): Backup {
+  return file.parse(JSON.parse(text));
+}

@@ -58,6 +58,37 @@ const messages = {
     practice: "Practice",
     report: "Practice Report",
     settings: "Settings",
+    backup: "Backup and restore",
+    plaintext:
+      "Your JSON backup contains notes, settings, drafts and practice history in plaintext. Keep the file private.",
+    confirmExport:
+      "Download a plaintext copy of all your notes, drafts, settings and practice history?",
+    confirmReplace:
+      "Replace this entire library, including unsaved text, settings and practice history? This cannot be undone.",
+    backupFile: "JSON backup",
+    downloadBackup: "Download backup",
+    downloadCurrent: "Download current backup",
+    chooseBackup: "Choose backup",
+    restorePreview: "Restore preview",
+    dataType: "Data",
+    current: "Current",
+    incoming: "Backup",
+    backupCounts: {
+      documents: "Documents",
+      versions: "Versions",
+      sessions: "Completed",
+      unfinished: "Unfinished",
+    },
+    replacement:
+      "Restoring replaces all local data, including settings and drafts. Download your current backup first if you want to keep it.",
+    replaceLibrary: "Replace library",
+    invalidBackup:
+      "Cannot open this backup. Choose a complete, supported ClozeForge JSON file.",
+    restoreFailed:
+      "The library was not replaced. Check local changes and storage, then preview the file again.",
+    exportFailed:
+      "Could not export the library. Check local storage and retry any failed saves.",
+    restored: "Backup restored.",
     toggle: "Toggle navigation",
     navigation: "Navigation",
     markdown: "Markdown note",
@@ -221,6 +252,34 @@ const messages = {
     practice: "練習",
     report: "練習報告",
     settings: "設定",
+    backup: "備份與還原",
+    plaintext:
+      "JSON 備份以明文保存筆記、設定、草稿及練習歷程。請妥善保管檔案。",
+    confirmExport: "確定下載所有筆記、草稿、設定及練習歷程的明文備份嗎？",
+    confirmReplace:
+      "確定取代整個文件庫，包含尚未儲存的文字、設定與練習歷程嗎？此操作無法復原。",
+    backupFile: "JSON 備份",
+    downloadBackup: "下載備份",
+    downloadCurrent: "下載目前的備份",
+    chooseBackup: "選擇備份檔",
+    restorePreview: "還原預覽",
+    dataType: "資料",
+    current: "目前",
+    incoming: "備份",
+    backupCounts: {
+      documents: "文件",
+      versions: "文件版本",
+      sessions: "已完成練習",
+      unfinished: "未完成練習",
+    },
+    replacement:
+      "還原會取代所有本機資料，包括設定和草稿。若要保留目前資料，請先下載備份。",
+    replaceLibrary: "取代文件庫",
+    invalidBackup:
+      "無法開啟備份。請選擇完整且版本受支援的 ClozeForge JSON 檔案。",
+    restoreFailed: "未取代文件庫。請檢查本機變更與儲存空間，再重新預覽檔案。",
+    exportFailed: "無法匯出文件庫。請檢查儲存空間，並重試失敗的儲存操作。",
+    restored: "已還原備份。",
     toggle: "切換導覽列",
     navigation: "導覽",
     markdown: "Markdown 筆記",

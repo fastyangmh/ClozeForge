@@ -23,6 +23,14 @@ type PracticeSettings = {
   grading?: Grading;
 };
 
+export function itemKey(
+  documentId: string,
+  type: PracticeItem["type"],
+  answer: string,
+) {
+  return JSON.stringify([documentId, type, answer]);
+}
+
 export function startPractice(
   document: Document,
   seed: number,
@@ -38,7 +46,7 @@ export function startPractice(
   for (const run of eligibleRuns(tree, eligibility)) {
     for (const { index, segment } of wordCandidates(run.text, stopWords)) {
       // Canonical content retains case and symbols even if grading accepts variants.
-      const key = JSON.stringify([version.documentId, "word", segment]);
+      const key = itemKey(version.documentId, "word", segment);
       let item = groups.get(key);
       if (!item) {
         item = { key, type: "word", answer: segment, occurrences: [] };

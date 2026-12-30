@@ -1,0 +1,172 @@
+import { useRef, useState } from "react";
+import { Download, HardDrive, Upload } from "lucide-react";
+import { Button } from "../../app/ui/Button";
+import type { Labels } from "../../app/preferences";
+import type { Workspace } from "../../app/workspace";
+import type { BackupPreview } from "../../infrastructure/backup";
+import { downloadJson, readJsonFile } from "../../infrastructure/files";
+
+type Message = "invalidBackup" | "restoreFailed" | "exportFailed" | "restored";
+
+export function Backup({ workspace, t }: { workspace: Workspace; t: Labels }) {
+  const file = useRef<HTMLInputElement>(null);
+  const [preview, setPreview] = useState<BackupPreview>();
+  const [message, setMessage] = useState<Message>();
+  const [busy, setBusy] = useState(false);
+  async function run(action: () => Promise<void>, failure: Message) {
+    setMessage(undefined);
+    setBusy(true);
+    try {
+      await action();
+    } catch {
+      setMessage(failure);
+    } finally {
+      setBusy(false);
+    }
+  }
+  function download() {
+    if (!window.confirm(t.confirmExport)) return;
+    void run(async () => {
+      const data = await workspace.exportBackup();
+      downloadJson(
+        data,
+        "clozeforge-" + new Date().toISOString().slice(0, 10) + ".json",
+      );
+    }, "exportFailed");
+  }
+  function choose(selected: File) {
+    setPreview(undefined);
+    void run(async () => {
+      const data = await readJsonFile(selected);
+      setPreview(await workspace.previewBackup(data));
+    }, "invalidBackup");
+  }
+  function replace() {
+    if (!preview || !window.confirm(t.confirmReplace)) return;
+    void run(async () => {
+      setPreview(undefined);
+      await workspace.replaceBackup(preview);
+      setMessage("restored");
+    }, "restoreFailed");
+  }
+  const downloadButton = (
+    <Button
+      className="h-auto min-h-11 whitespace-normal"
+      onClick={download}
+      disabled={busy}
+    >
+      <Download aria-hidden />
+      {preview ? t.downloadCurrent : t.downloadBackup}
+    </Button>
+  );
+  return (
+    <section
+      className="mt-10 max-w-xl space-y-4 rounded-2xl border border-line bg-panel p-5 sm:p-7"
+      aria-labelledby="backup-title"
+      aria-busy={busy}
+    >
+      <h3
+        id="backup-title"
+        className="flex items-center gap-2 text-lg font-semibold"
+      >
+        <HardDrive size={20} aria-hidden />
+        {t.backup}
+      </h3>
+      <p className="text-sm leading-relaxed text-muted">{t.plaintext}</p>
+      <input
+        ref={file}
+        hidden
+        aria-label={t.backupFile}
+        type="file"
+        accept=".json,application/json"
+        disabled={busy}
+        onChange={(event) => {
+          const selected = event.target.files?.[0];
+          event.target.value = "";
+          if (selected) choose(selected);
+        }}
+      />
+      <div className="flex flex-wrap gap-2">
+        {!preview && downloadButton}
+        <Button
+          variant="outline"
+          onClick={() => file.current?.click()}
+          disabled={busy}
+        >
+          <Upload aria-hidden />
+          {t.chooseBackup}
+        </Button>
+      </div>
+      {message && (
+        <p
+          role={message === "restored" ? "status" : "alert"}
+          className="rounded-lg bg-accent p-3 text-sm"
+        >
+          {t[message]}
+        </p>
+      )}
+      {preview && (
+        <section
+          className="space-y-3 border-t border-line pt-5"
+          aria-labelledby="preview-title"
+        >
+          <h4 className="font-semibold" id="preview-title">
+            {t.restorePreview}
+          </h4>
+          <p className="text-sm text-muted">
+            <time dateTime={preview.exportedAt}>
+              {new Date(preview.exportedAt).toLocaleString(
+                document.documentElement.lang,
+              )}
+            </time>
+          </p>
+          <table className="w-full text-left text-sm tabular-nums">
+            <thead className="text-muted">
+              <tr>
+                <th scope="col">{t.dataType}</th>
+                <th className="text-right" scope="col">
+                  {t.current}
+                </th>
+                <th className="text-right" scope="col">
+                  {t.incoming}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {(
+                ["documents", "versions", "sessions", "unfinished"] as const
+              ).map((key) => (
+                <tr className="border-t border-line" key={key}>
+                  <th scope="row" className="py-2 font-normal">
+                    {t.backupCounts[key]}
+                  </th>
+                  <td className="text-right">{preview.current[key]}</td>
+                  <td className="text-right font-semibold">
+                    {preview.incoming[key]}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="text-sm leading-relaxed">{t.replacement}</p>
+          {downloadButton}
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={() => {
+                setPreview(undefined);
+                setMessage(undefined);
+              }}
+            >
+              {t.cancel}
+            </Button>
+            <Button disabled={busy} onClick={replace}>
+              {t.replaceLibrary}
+            </Button>
+          </div>
+        </section>
+      )}
+    </section>
+  );
+}

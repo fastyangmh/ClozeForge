@@ -38,6 +38,8 @@ import type {
 import { newId } from "./random";
 
 export class Database extends Dexie {
+  declare replacements: Table<number, number>;
+  declare restoredDraft: Table<string, string>;
   declare closedRounds: Table<{ id: string; round: number }, [string, number]>;
   declare summaries: Table<DocumentStatistics, string>;
   declare history: Table<RecordedEvents, number>;
@@ -87,6 +89,7 @@ export class Database extends Dexie {
         await this.summaries.bulkPut(rebuildStatistics(records));
         await this.indexClosedRounds(records);
       });
+    this.version(4).stores({ replacements: "", restoredDraft: "" });
   }
   async indexClosedRounds(records: readonly RecordedEvents[]) {
     await this.closedRounds.bulkPut(
@@ -103,17 +106,44 @@ export class Database extends Dexie {
 export class LocalLibrary implements LibraryStorage, PracticeStorage {
   constructor(private readonly db: Database) {}
   private savedPlan: string | undefined;
+  private generation: number | undefined;
+  // Each successful Replace retires one generation. Older tabs must reload before writing.
+  private async checkGeneration() {
+    const current = await this.db.replacements.count();
+    this.generation ??= current;
+    if (current !== this.generation)
+      throw new Error("Library replaced. Reload before writing.");
+  }
+
+  readRestoredDraft() {
+    return this.db.restoredDraft.get("current");
+  }
+  async clearRestoredDraft(original: string) {
+    const { restoredDraft, replacements } = this.db;
+    await this.db.transaction("rw", restoredDraft, replacements, async () => {
+      await this.checkGeneration();
+      if ((await restoredDraft.get("current")) === original)
+        await restoredDraft.delete("current");
+    });
+  }
 
   readPractice() {
     const { plans, progress } = this.db;
-    return this.db.transaction("r", plans, progress, async () => {
-      const saved = await progress.orderBy("updatedAt").last();
-      if (!saved) return null;
-      const selection = await plans.get(saved.id);
-      if (!selection) throw new Error("Missing Practice Session plan");
-      this.savedPlan = saved.id;
-      return { plan: selection.plan, progress: saved };
-    });
+    return this.db.transaction(
+      "r",
+      plans,
+      progress,
+      this.db.replacements,
+      async () => {
+        await this.checkGeneration();
+        const saved = await progress.orderBy("updatedAt").last();
+        if (!saved) return null;
+        const selection = await plans.get(saved.id);
+        if (!selection) throw new Error("Missing Practice Session plan");
+        this.savedPlan = saved.id;
+        return { plan: selection.plan, progress: saved };
+      },
+    );
   }
 
   async rebuildSummaries() {
@@ -201,12 +231,16 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
     } = report;
     await this.db.transaction(
       "rw",
-      history,
-      plans,
-      progress,
-      summaries,
-      this.db.closedRounds,
+      [
+        history,
+        plans,
+        progress,
+        summaries,
+        this.db.closedRounds,
+        this.db.replacements,
+      ],
       async () => {
+        await this.checkGeneration();
         const prior = await history.get({ id });
         if (!canSettleRound(prior, report)) return;
         await this.db.closedRounds.add({ id, round: retries.length });
@@ -241,7 +275,13 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
     }
     const { plans, progress } = this.db;
     const id = sessionId(change);
-    if (change.kind === "save" && this.savedPlan === id && this.db.isOpen()) {
+    const generation = this.generation;
+    if (
+      change.kind === "save" &&
+      this.savedPlan === id &&
+      generation !== undefined &&
+      this.db.isOpen()
+    ) {
       // Queue everything before navigating away. A unique key prevents a stale tab
       // from committing after the round has closed, without waiting for a read first.
       const key: [string, number] = [
@@ -250,14 +290,20 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
           ? change.progress.primary.retries.length + 1
           : 0,
       ];
-      const { closedRounds } = this.db;
+      const { closedRounds, replacements } = this.db;
       try {
         await new Promise<void>((resolve, reject) => {
           const tx = this.db
             .backendDB()
-            .transaction([progress.name, closedRounds.name], "readwrite");
+            .transaction(
+              [progress.name, closedRounds.name, replacements.name],
+              "readwrite",
+            );
           tx.oncomplete = () => resolve();
           tx.onabort = () => reject(tx.error);
+          const generations = tx.objectStore(replacements.name);
+          generations.add(generation, generation);
+          generations.delete(generation);
           const guard = tx.objectStore(closedRounds.name);
           guard.add({ id, round: key[1] });
           guard.delete(key);
@@ -265,6 +311,7 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
           tx.commit?.();
         });
       } catch (error) {
+        await this.checkGeneration();
         if (!(await closedRounds.get(key))) throw error;
       }
       return;
@@ -275,7 +322,9 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
       plans,
       progress,
       this.db.history,
+      this.db.replacements,
       async (tx) => {
+        await this.checkGeneration();
         const prior = await this.db.history.get({ id });
         if (change.kind === "save") {
           if (!canSaveRound(prior, change.progress.primary)) return;
@@ -295,17 +344,44 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
     this.savedPlan = stored;
   }
 
+  async exportBackup(draft?: string) {
+    await this.checkGeneration();
+    const { exportBackup } = await import("./backup");
+    return exportBackup(this.db, draft);
+  }
+
+  async previewBackup(text: string) {
+    await this.checkGeneration();
+    const { previewBackup } = await import("./backup");
+    const preview = await previewBackup(this.db, text);
+    return {
+      ...preview,
+      replace: async () => {
+        const draft = await preview.replace();
+        this.generation = undefined;
+        this.savedPlan = undefined;
+        return draft;
+      },
+    };
+  }
+
   loadPreferences() {
     return this.db.preferences.get("defaults");
   }
   async savePreferences(next: SavedPreferences, previous?: SavedPreferences) {
     const { preferences } = this.db;
-    await this.db.transaction("rw", preferences, async () => {
-      const stored = await preferences.get("defaults");
-      const merged =
-        stored && previous ? mergeSettings(stored, previous, next) : next;
-      await preferences.put(merged, "defaults");
-    });
+    await this.db.transaction(
+      "rw",
+      preferences,
+      this.db.replacements,
+      async () => {
+        await this.checkGeneration();
+        const stored = await preferences.get("defaults");
+        const merged =
+          stored && previous ? mergeSettings(stored, previous, next) : next;
+        await preferences.put(merged, "defaults");
+      },
+    );
   }
 
   match({ name, source }: DocumentCopy): Promise<ImportMatch> {
@@ -334,30 +410,44 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
   async create({ name, source }: DocumentCopy) {
     const document = createDocument(newId(), source, newId());
     const { documents, versions } = this.db;
-    await this.db.transaction("rw", documents, versions, async () => {
-      const now = Date.now();
-      await documents.add({
-        id: document.id,
-        versionId: document.version.id,
-        name: name.trim(),
-        favorite: false,
-        createdAt: now,
-        openedAt: now,
-        sourceLength: source.length,
-        excerpt: source.trim().slice(0, 48).replace(/\s+/g, " "),
-      });
-      await versions.add(document.version);
-    });
+    await this.db.transaction(
+      "rw",
+      documents,
+      versions,
+      this.db.replacements,
+      async () => {
+        await this.checkGeneration();
+        const now = Date.now();
+        await documents.add({
+          id: document.id,
+          versionId: document.version.id,
+          name: name.trim(),
+          favorite: false,
+          createdAt: now,
+          openedAt: now,
+          sourceLength: source.length,
+          excerpt: source.trim().slice(0, 48).replace(/\s+/g, " "),
+        });
+        await versions.add(document.version);
+      },
+    );
     return document;
   }
 
   open(id: string) {
     const { documents, versions } = this.db;
-    return this.db.transaction("rw", documents, versions, async () => {
-      const doc = await this.readDocument(id);
-      await documents.update(id, { openedAt: Date.now() });
-      return doc;
-    });
+    return this.db.transaction(
+      "rw",
+      documents,
+      versions,
+      this.db.replacements,
+      async () => {
+        await this.checkGeneration();
+        const doc = await this.readDocument(id);
+        await documents.update(id, { openedAt: Date.now() });
+        return doc;
+      },
+    );
   }
   readDocument(id: string) {
     const { documents, versions } = this.db;
@@ -382,8 +472,16 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
     id: string,
     metadata: Pick<DocumentSummary, "name"> | Pick<DocumentSummary, "favorite">,
   ) {
-    if (!(await this.db.documents.update(id, metadata)))
-      throw new Error("Missing Document");
+    await this.db.transaction(
+      "rw",
+      this.db.documents,
+      this.db.replacements,
+      async () => {
+        await this.checkGeneration();
+        if (!(await this.db.documents.update(id, metadata)))
+          throw new Error("Missing Document");
+      },
+    );
   }
 }
 

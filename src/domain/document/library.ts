@@ -38,3 +38,16 @@ export interface LibraryStorage {
   rename(id: string, name: string): Promise<void>;
   favorite(id: string, value: boolean): Promise<void>;
 }
+
+export function pastedName(source: string) {
+  return (
+    source
+      .trim()
+      .split(/\r?\n/, 1)[0]!
+      .replace(/^#{1,6}\s+/, "")
+      .trim()
+      .slice(0, 64) ||
+    source.trim().slice(0, 64) ||
+    "Markdown"
+  );
+}

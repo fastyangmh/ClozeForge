@@ -83,6 +83,7 @@ export function createPracticeWorkspace(storage: PracticeStorage) {
   }
   function flush() {
     clearTimeout(timer);
+    timer = undefined;
     const saved = current.getState()?.snapshot();
     if (saved) persist({ kind: "save", ...saved });
   }
@@ -145,6 +146,17 @@ export function createPracticeWorkspace(storage: PracticeStorage) {
     flush,
     recovery,
     saved: () => writes,
+    flushDraft: () => {
+      if (timer !== undefined) flush();
+    },
+    resetAfterReplace: () => {
+      disconnect();
+      timer = undefined;
+      failed.clear();
+      failure.setState(null, true);
+      current.setState(null, true);
+      history.setState(history.getInitialState(), true);
+    },
     start: (plan: PracticeSession) => attach(beginPractice(plan), true),
     startRetry: () => {
       const staged = createHistory();

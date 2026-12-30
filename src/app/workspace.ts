@@ -1,3 +1,4 @@
+import { pastedName } from "../domain/document/library";
 import {
   createPracticeWorkspace,
   type PracticeStorage,
@@ -9,6 +10,7 @@ import type {
   DocumentSummary,
   LibraryStorage,
 } from "../domain/document/library";
+import type { BackupPreview } from "../infrastructure/backup";
 import { Database, LocalLibrary } from "../infrastructure/database";
 import {
   preferenceValues,
@@ -18,7 +20,14 @@ import {
 } from "./preferences";
 
 type Storage = LibraryStorage &
-  PracticeStorage & {
+  PracticeStorage &
+  Pick<
+    LocalLibrary,
+    | "exportBackup"
+    | "previewBackup"
+    | "clearRestoredDraft"
+    | "readRestoredDraft"
+  > & {
     loadPreferences(): Promise<SavedPreferences | undefined>;
     savePreferences(
       values: SavedPreferences,
@@ -32,18 +41,10 @@ type State = {
   entries: DocumentSummary[];
   busy: boolean;
   loading: boolean;
+  restoring: boolean;
   failed: boolean;
   preferences: "idle" | "saving" | "saved" | "failed";
 };
-
-function pastedName(source: string) {
-  return source
-    .trim()
-    .split(/\r?\n/, 1)[0]!
-    .replace(/^#{1,6}\s+/, "")
-    .trim()
-    .slice(0, 64);
-}
 
 export function createWorkspace(
   storage: Storage = new LocalLibrary(new Database()),
@@ -55,6 +56,7 @@ export function createWorkspace(
     entries: [],
     busy: false,
     loading: false,
+    restoring: false,
     failed: false,
     preferences: "idle",
   }));
@@ -62,6 +64,7 @@ export function createWorkspace(
   let previous = preferenceValues(usePreferences.getState());
   let writes = Promise.resolve();
   function savePreferences() {
+    if (state.getState().restoring) return writes;
     const next = preferenceValues(usePreferences.getState());
     state.setState({ preferences: "saving" });
     const write = writes.then(async () => {
@@ -77,16 +80,26 @@ export function createWorkspace(
     return write;
   }
 
+  let restoredDraft: string | undefined;
+  async function clearRestoredDraft() {
+    if (!restoredDraft) return;
+    const previous = restoredDraft;
+    await storage.clearRestoredDraft(previous);
+    if (restoredDraft === previous) restoredDraft = undefined;
+  }
   async function load() {
-    state.setState({ loading: true });
+    if (!state.getState().restoring) state.setState({ loading: true });
     try {
-      const [entries, defaults] = await Promise.all([
+      const [entries, defaults, draft] = await Promise.all([
         storage.list(),
         storage.loadPreferences(),
+        storage.readRestoredDraft(),
         practice.load(),
       ]);
       if (defaults) usePreferences.setState(defaults);
       previous = preferenceValues(usePreferences.getState());
+      restoredDraft = draft;
+      if (draft && !state.getState().note) state.setState({ note: draft });
       state.setState({ entries, failed: false });
     } catch {
       state.setState({ failed: true });
@@ -106,9 +119,10 @@ export function createWorkspace(
     try {
       const current = await action();
       const entries = await storage.list();
-      if (current && current !== true)
+      if (current && current !== true) {
+        await clearRestoredDraft();
         state.setState({ entries, current, note: current.version.source });
-      else state.setState({ entries });
+      } else state.setState({ entries });
       return current;
     } catch {
       retryAction = action;
@@ -134,10 +148,54 @@ export function createWorkspace(
   function edit(note: string) {
     if (retryAction) state.setState({ failed: false });
     retryAction = undefined;
+    if (restoredDraft) {
+      writes = writes.then(clearRestoredDraft).catch(() => {
+        state.setState({ failed: true });
+      });
+    }
     state.setState({ note, current: null });
+  }
+  async function readyForBackup() {
+    practice.flushDraft();
+    await Promise.all([writes, practice.saved()]);
+    const current = state.getState();
+    if (
+      current.busy ||
+      current.loading ||
+      current.failed ||
+      current.preferences === "failed" ||
+      practice.failure.getState()
+    )
+      throw new Error("Local changes are not saved");
+    return current.current ? "" : current.note;
+  }
+  async function replaceBackup(preview: BackupPreview) {
+    if (state.getState().restoring) throw new Error("Already replacing");
+    state.setState({ restoring: true });
+    try {
+      await readyForBackup();
+      const draft = await preview.replace();
+      practice.resetAfterReplace();
+      retryAction = undefined;
+      state.setState({
+        note: draft,
+        current: null,
+        entries: [],
+        preferences: "idle",
+      });
+      await load();
+    } finally {
+      state.setState({ restoring: false });
+    }
   }
   return {
     state,
+    exportBackup: async () => storage.exportBackup(await readyForBackup()),
+    previewBackup: async (text: string) => {
+      await readyForBackup();
+      return storage.previewBackup(text);
+    },
+    replaceBackup,
     practice,
     load,
     retry: () => (retryAction ? run(retryAction) : load()),
