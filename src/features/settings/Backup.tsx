@@ -19,7 +19,7 @@ type Message =
 export function Backup({ workspace, t }: { workspace: Workspace; t: Labels }) {
   const labels = t.localData;
   const schedule = useStore(workspace.state, (s) => s.schedule);
-  const [pending, setPending] = useState<number>();
+  const [pendingExportAt, setPendingExportAt] = useState<number>();
   const file = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<BackupPreview>();
   const [message, setMessage] = useState<Message>();
@@ -44,15 +44,15 @@ export function Backup({ workspace, t }: { workspace: Workspace; t: Labels }) {
   function download() {
     if (!window.confirm(t.confirmExport)) return;
     void run(async () => {
-      setPending(undefined);
-      const at = Date.now();
+      setPendingExportAt(undefined);
+      const exportStartedAt = Date.now();
       const data = await workspace.exportBackup();
       downloadJson(
         data,
         "clozeforge-" + new Date().toISOString().slice(0, 10) + ".json",
       );
       // A download link cannot tell whether the user finished saving the file.
-      setPending(at);
+      setPendingExportAt(exportStartedAt);
     }, "exportFailed");
   }
   function choose(selected: File) {
@@ -78,7 +78,7 @@ export function Backup({ workspace, t }: { workspace: Workspace; t: Labels }) {
     if (!preview || !window.confirm(t.confirmReplace)) return;
     void run(async () => {
       setPreview(undefined);
-      setPending(undefined);
+      setPendingExportAt(undefined);
       await workspace.replaceBackup(preview);
       setMessage("restored");
     }, "restoreFailed");
@@ -164,7 +164,7 @@ export function Backup({ workspace, t }: { workspace: Workspace; t: Labels }) {
           {t.chooseBackup}
         </Button>
       </div>
-      {pending !== undefined && (
+      {pendingExportAt !== undefined && (
         <div
           className="space-y-3 rounded-xl bg-accent p-4 text-sm"
           aria-live="polite"
@@ -175,8 +175,10 @@ export function Backup({ workspace, t }: { workspace: Workspace; t: Labels }) {
               disabled={busy}
               onClick={() =>
                 void run(async () => {
-                  await workspace.changeBackupSchedule({ lastExport: pending });
-                  setPending(undefined);
+                  await workspace.changeBackupSchedule({
+                    lastExport: pendingExportAt,
+                  });
+                  setPendingExportAt(undefined);
                 }, "scheduleFailed")
               }
             >
@@ -185,7 +187,7 @@ export function Backup({ workspace, t }: { workspace: Workspace; t: Labels }) {
             <Button
               disabled={busy}
               variant="ghost"
-              onClick={() => setPending(undefined)}
+              onClick={() => setPendingExportAt(undefined)}
             >
               {labels.dismiss}
             </Button>

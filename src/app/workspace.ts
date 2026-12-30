@@ -1,3 +1,4 @@
+import { browserStorage } from "../infrastructure/browser-storage";
 import { newSchedule, type BackupSchedule } from "../domain/document/backup";
 import type { Removal } from "../infrastructure/trash";
 import { analyzeRevision } from "../infrastructure/analysis";
@@ -205,18 +206,24 @@ export function createWorkspace(
 
   type Action = () => Promise<Document | void | true | undefined>;
   let retryAction: Action | undefined;
+  type Unwritten =
+    { file: DocumentCopy } | { rename: { id: string; name: string } };
+  let unwritten: Unwritten | undefined;
   async function run<T extends Document | void | true>(
     action: () => Promise<T>,
     loadDraw = false,
+    change?: Unwritten,
   ) {
     if (state.getState().busy) return;
     retryAction = undefined;
+    unwritten = undefined;
     state.setState({ busy: true, failed: false });
     let resume = action;
     try {
       await writes;
       const current = await action();
       // Once a write commits, retry only the remaining refresh and cleanup.
+      change = undefined;
       resume = async () => current;
       if (current && current !== true) state.setState({ proposal: null });
       const entries = await storage.list();
@@ -237,7 +244,8 @@ export function createWorkspace(
       } else state.setState({ entries });
       return current;
     } catch {
-      retryAction = () => run(resume, loadDraw);
+      unwritten = change;
+      retryAction = () => run(resume, loadDraw, change);
       state.setState({ failed: true });
     } finally {
       state.setState({ busy: false });
@@ -322,19 +330,23 @@ export function createWorkspace(
     return prepareDraw(match.id, usePreferences.getState());
   }
   function inspectImport(file: DocumentCopy, signal: AbortSignal) {
-    return run(async () => {
-      const { match, sameContent } = await storage.inspectImport(file);
-      if (signal.aborted) return;
-      if (match.kind === "exact") return storage.open(match.id);
-      const entries = await storage.list();
-      if (signal.aborted) return;
-      if (match.kind === "new" && !entries.length)
-        return storage.create(file, defaults);
-      state.setState({
-        entries,
-        proposal: { file, kind: match.kind, sameContent },
-      });
-    }, true);
+    return run(
+      async () => {
+        const { match, sameContent } = await storage.inspectImport(file);
+        if (signal.aborted) return;
+        if (match.kind === "exact") return storage.open(match.id);
+        const entries = await storage.list();
+        if (signal.aborted) return;
+        if (match.kind === "new" && !entries.length)
+          return storage.create(file, defaults);
+        state.setState({
+          entries,
+          proposal: { file, kind: match.kind, sameContent },
+        });
+      },
+      true,
+      { file },
+    );
   }
   async function previewRevision(
     id: string,
@@ -420,6 +432,7 @@ export function createWorkspace(
   function edit(note: string) {
     if (retryAction) state.setState({ failed: false });
     retryAction = undefined;
+    unwritten = undefined;
     if (restoredDraft) {
       writes = writes.then(clearRestoredDraft).catch(() => {
         state.setState({ failed: true });
@@ -471,12 +484,10 @@ export function createWorkspace(
       await refreshEntries();
     });
   }
-  function remove(operation: Removal, t: Labels) {
+  function confirmRemoval(operation: Removal, t: Labels) {
     const displayed = new Set(state.getState().trash.map((entry) => entry.id));
-    return changeAvailability(async () => {
-      await editors.ready(
-        operation.kind === "empty" ? undefined : operation.id,
-      );
+    return async () => {
+      if (operation.kind === "trash") await editors.ready(operation.id);
       const preview = await storage.previewRemoval(operation);
       // Another tab may have changed the selection before we got the preview.
       // Refresh the list and require a new action instead of confirming unseen data.
@@ -509,7 +520,22 @@ export function createWorkspace(
       if (!window.confirm(message)) return false;
       await preview.confirm();
       return true;
-    });
+    };
+  }
+  function remove(operation: Removal, t: Labels) {
+    return changeAvailability(confirmRemoval(operation, t));
+  }
+  // Free space independently of failed writes. Only records already in the
+  // trash can be deleted here. Keep the original retry and recovery intact.
+  async function emptyTrash(t: Labels) {
+    if (state.getState().busy) return;
+    state.setState({ busy: true });
+    try {
+      if (await confirmRemoval({ kind: "empty" }, t)())
+        state.setState({ trash: await storage.listTrash() });
+    } finally {
+      state.setState({ busy: false });
+    }
   }
   function unsavedPaste() {
     const { current, note } = state.getState();
@@ -553,6 +579,7 @@ export function createWorkspace(
   }
   return {
     state,
+    browser: browserStorage,
     editors,
     refreshEntries,
     watchSchedule: () =>
@@ -623,17 +650,19 @@ export function createWorkspace(
           return true as const;
       }),
     remove,
+    emptyTrash,
     restoreDocument: (id: string) =>
       changeAvailability(async () => {
         await storage.restoreDocument(id);
         return true;
       }),
     rescue: () => {
-      const { proposal, note } = state.getState();
+      const { proposal } = state.getState();
       return JSON.stringify({
         format: "ClozeForge unsaved changes",
         version: 1,
-        draft: note,
+        draft: unsavedPaste(),
+        ...unwritten,
         ...(proposal && { file: proposal.file }),
         settings: preferenceValues(usePreferences.getState()),
         documentSettings: Array.from(pending, ([id, { next }]) => ({
@@ -646,7 +675,12 @@ export function createWorkspace(
       if (state.getState().restoring) throw new Error("Local changes pending");
       state.setState({ restoring: true });
       try {
-        await readyForBackup();
+        if (state.getState().busy || state.getState().loading)
+          throw new Error("Library busy");
+        // Quota exhaustion can prevent a successful flush. The dedicated
+        // erase confirmation explicitly covers unsaved work too.
+        practice.flushDraft();
+        await Promise.all([writes, practice.saved()]);
         const preview = await storage.previewErase();
         const { counts } = preview;
         const message = [
@@ -711,10 +745,14 @@ export function createWorkspace(
     },
     open: (id: string) => run(() => storage.open(id), true),
     rename: (id: string, name: string) =>
-      run(async () => {
-        await storage.rename(id, name);
-        return true as const;
-      }),
+      run(
+        async () => {
+          await storage.rename(id, name);
+          return true as const;
+        },
+        false,
+        { rename: { id, name } },
+      ),
     watchIgnored: storage.watchIgnored.bind(storage),
     setIgnored: (id: string, key: string, ignored: boolean) =>
       run(() => storage.setIgnored(id, key, ignored)),

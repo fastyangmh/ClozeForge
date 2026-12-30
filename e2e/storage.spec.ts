@@ -1,6 +1,10 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Download } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { watchForErrors } from "./errors";
+
+async function downloadedJson(file: Promise<Download>) {
+  return JSON.parse(await readFile(await (await file).path(), "utf8"));
+}
 
 for (const locale of ["en", "zh-TW"]) {
   test(
@@ -87,9 +91,7 @@ for (const locale of ["en", "zh-TW"]) {
       const download = page.waitForEvent("download");
       page.once("dialog", (d) => d.accept());
       await press(backup);
-      const data = JSON.parse(
-        await readFile(await (await download).path(), "utf8"),
-      );
+      const data = await downloadedJson(download);
       expect(data.versions[0].source).toBe("Redis");
       await expect(page.locator("main time")).toHaveCount(0);
       await press(saved);
@@ -204,9 +206,7 @@ test("a quota failure exposes unsaved text, a rescue file and a retry", async ({
   await page
     .getByRole("button", { name: "Export unsaved changes" })
     .press("Enter");
-  const file = JSON.parse(
-    await readFile(await (await download).path(), "utf8"),
-  );
+  const file = await downloadedJson(download);
   expect(file.draft).toBe("Redis");
   await page.getByRole("button", { name: "Try again" }).press("Enter");
   await expect(page.getByRole("button", { name: "Open Redis" })).toBeVisible();

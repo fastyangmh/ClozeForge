@@ -133,13 +133,13 @@ const messages = {
       failed: "Could not save the reminder or backup date. Try again.",
       rescue: "Export unsaved changes",
       rescueWarning:
-        "Download a plaintext rescue file with the current note and settings? Keep it private. It contains unsaved changes only and cannot replace a full backup.",
+        "Download your settings and any unsaved paste, import or rename in plaintext? Keep this rescue file private. A full library restore requires a separate backup.",
       notSaved: "Changes may be unsaved.",
       erase: "Erase all local data",
       caution:
         "Erasing this library permanently removes every note, version, draft, setting and practice record, including trash. Download a backup first.",
       confirm:
-        "Erase all local data in this browser profile at this address? This cannot be undone.",
+        "Erase all local data and unsaved changes in this browser profile at this address? This cannot be undone.",
       error:
         "Data was not erased. Check for unsaved changes or activity in another tab and try again.",
     },
@@ -591,13 +591,13 @@ const messages = {
       failed: "無法儲存提醒設定或備份日期，請再試一次。",
       rescue: "匯出未儲存的變更",
       rescueWarning:
-        "確定下載含有目前筆記與設定的明文救援檔嗎？請妥善保管。這份檔案只包含待救援的內容，無法用於還原整個文件庫。",
+        "確定以明文下載設定及未儲存的貼文、匯入內容或新名稱嗎？請妥善保管救援檔。還原整個文件庫需要完整備份。",
       notSaved: "變更可能尚未儲存。",
       erase: "清除全部本機資料",
       caution:
         "清除文件庫會永久刪除所有筆記、版本、草稿、設定及練習紀錄，包含垃圾桶內的資料。請先下載備份。",
       confirm:
-        "確定清除此瀏覽器設定檔在這個網址的全部本機資料嗎？此操作無法復原。",
+        "確定清除此瀏覽器設定檔在這個網址的全部本機資料及未儲存的變更嗎？此操作無法復原。",
       error: "尚未清除資料。請檢查未儲存的變更或其他分頁的操作後，再試一次。",
     },
     backup: "備份與還原",

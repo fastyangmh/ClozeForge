@@ -8,10 +8,14 @@ import { downloadJson } from "../../infrastructure/files";
 
 type Props = { workspace: Workspace; t: Labels };
 function size(bytes: number) {
-  const unit =
-    bytes >= 1e9 ? 1e9 : bytes >= 1e6 ? 1e6 : bytes >= 1000 ? 1000 : 1;
-  const suffix =
-    unit === 1e9 ? "GB" : unit === 1e6 ? "MB" : unit === 1000 ? "kB" : "B";
+  const [unit, suffix] =
+    bytes >= 1e9
+      ? ([1e9, "GB"] as const)
+      : bytes >= 1e6
+        ? ([1e6, "MB"] as const)
+        : bytes >= 1000
+          ? ([1000, "kB"] as const)
+          : ([1, "B"] as const);
   return Number((bytes / unit).toFixed(1)) + " " + suffix;
 }
 
@@ -20,39 +24,18 @@ export function Storage({ workspace, t }: Props) {
   const [usage, setUsage] = useState<StorageEstimate>();
   const [persisted, setPersisted] = useState<boolean>();
   const [requesting, setRequesting] = useState(false);
+  const [cleanupFailed, setCleanupFailed] = useState(false);
   const [denied, setDenied] = useState(false);
   const [failed, setFailed] = useState(false);
   const trash = useStore(workspace.state, (s) => s.trash);
   const busy = useStore(workspace.state, (s) => s.busy);
-  const manager = navigator.storage;
+  const manager = workspace.browser;
+  useEffect(() => manager.watchEstimate(setUsage), [manager, trash]);
   useEffect(() => {
     let active = true;
-    async function estimate() {
-      try {
-        const result = await manager?.estimate?.();
-        if (active) setUsage(result);
-      } catch {
-        if (active) setUsage(undefined);
-      }
-    }
-    void estimate();
-    window.addEventListener("focus", estimate);
-    return () => {
-      active = false;
-      window.removeEventListener("focus", estimate);
-    };
-  }, [manager, trash]);
-  useEffect(() => {
-    let active = true;
-    async function read() {
-      try {
-        const result = await manager?.persisted?.();
-        if (active) setPersisted((previous) => previous ?? result);
-      } catch {
-        /* Browsers can block this query independently of persist(). */
-      }
-    }
-    void read();
+    void manager.persisted().then((result) => {
+      if (active) setPersisted((previous) => previous ?? result);
+    });
     return () => {
       active = false;
     };
@@ -125,7 +108,7 @@ export function Storage({ workspace, t }: Props) {
       <p className="text-muted">{labels.description}</p>
       {denied && <p role="alert">{labels.denied}</p>}
       <div className="flex flex-wrap gap-2">
-        {!!manager?.persist && !persisted && (
+        {manager.canRequest() && !persisted && (
           <Button
             className="min-h-11 h-auto whitespace-normal"
             variant="outline"
@@ -139,12 +122,16 @@ export function Storage({ workspace, t }: Props) {
           <Button
             variant="outline"
             disabled={busy}
-            onClick={() => workspace.remove({ kind: "empty" }, t)}
+            onClick={() => {
+              setCleanupFailed(false);
+              void workspace.emptyTrash(t).catch(() => setCleanupFailed(true));
+            }}
           >
             {t.emptyTrash} ({trash.length})
           </Button>
         )}
       </div>
+      {cleanupFailed && <p role="alert">{t.storageError}</p>}
       <div className="space-y-3 border-t border-line pt-5">
         <p className="text-muted">{labels.caution}</p>
         <Button

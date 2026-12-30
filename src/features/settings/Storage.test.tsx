@@ -120,3 +120,52 @@ test("an unsaved paste can be rescued offline even after the storage write fails
   await user.click(button("Try again"));
   await screen.findByRole("button", { name: "Open Unwritten" });
 });
+
+test("a failed import or rename can be rescued without attaching the open Document source", async () => {
+  const library = new LocalLibrary(new Database());
+  const workspace = createWorkspace(library);
+  const file = { name: "Queue.md", source: "Private source" };
+  vi.spyOn(library, "create").mockRejectedValueOnce(new Error("quota"));
+  await workspace.inspectImport(file, new AbortController().signal);
+  expect(JSON.parse(workspace.rescue()).file).toEqual(file);
+  await workspace.retry();
+  const id = workspace.state.getState().current!.id;
+  vi.spyOn(library, "rename").mockRejectedValueOnce(new Error("quota"));
+  await workspace.rename(id, "Renamed");
+  expect(JSON.parse(workspace.rescue()).rename).toEqual({
+    id,
+    name: "Renamed",
+  });
+  expect(workspace.rescue()).not.toContain(file.source);
+  await workspace.retry();
+  expect(JSON.parse(workspace.rescue()).rename).toBeUndefined();
+  vi.spyOn(library, "savePreferences").mockRejectedValueOnce(
+    new Error("quota"),
+  );
+  await workspace.savePreferences();
+  expect(workspace.rescue()).not.toContain(file.source);
+});
+
+test("a quota error does not prevent emptying unrelated trash or reaching a separate erase confirmation", async () => {
+  const library = new LocalLibrary(new Database());
+  const doc = await library.create({ name: "Trash", source: "Recover space" });
+  await (await library.previewRemoval({ kind: "trash", id: doc.id })).confirm();
+  const workspace = createWorkspace(library);
+  await workspace.load();
+  vi.spyOn(library, "savePreferences").mockRejectedValue(new Error("quota"));
+  await workspace.savePreferences();
+  history.replaceState(null, "", "#/settings");
+  const user = userEvent.setup();
+  render(<App initialWorkspace={workspace} />);
+  const confirm = vi
+    .spyOn(window, "confirm")
+    .mockReturnValueOnce(true)
+    .mockReturnValue(false);
+  await user.click(button("Empty trash (1)"));
+  await waitFor(async () => expect(await library.listTrash()).toHaveLength(0));
+  expect(workspace.state.getState().preferences).toBe("failed");
+  await user.click(button("Erase all local data"));
+  await waitFor(() => expect(confirm).toHaveBeenCalledTimes(2));
+  expect(confirm.mock.calls[1]?.[0]).toContain("unsaved");
+  expect(workspace.state.getState().preferences).toBe("failed");
+});
