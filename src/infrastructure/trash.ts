@@ -53,6 +53,7 @@ export async function previewRemoval(
           throw new Error("Data changed since preview");
         if (operation.kind !== "trash") {
           const { ids, plans } = current;
+          await db.writers.where("documentId").anyOf(ids).delete();
           await db.progress.bulkDelete(plans);
           await db.plans.bulkDelete(plans);
           await db.closedRounds.where("id").anyOf(plans).delete();

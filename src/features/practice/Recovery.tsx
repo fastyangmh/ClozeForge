@@ -87,9 +87,11 @@ export function ResumePractice({
 }
 
 export function ProgressFailure({
+  suspended,
   practice,
   t,
 }: {
+  suspended?: boolean;
   practice: Workspace["practice"];
   t: Labels;
 }) {
@@ -112,11 +114,51 @@ export function ProgressFailure({
     >
       <p>{t.progressFailed}</p>
       <div className="flex flex-wrap gap-2">
-        <Button onClick={practice.retry}>{t.retryStorage}</Button>
+        {!suspended && (
+          <Button onClick={practice.retry}>{t.retryStorage}</Button>
+        )}
         <Button variant="outline" onClick={download}>
           {t.exportProgress}
         </Button>
       </div>
     </div>
+  );
+}
+
+export function TakeOver({
+  workspace,
+  t,
+}: {
+  workspace: Workspace;
+  t: Labels;
+}) {
+  const locked = useStore(workspace.practice.locked);
+  const entry = useStore(workspace.state, (s) =>
+    s.entries.find((d) => d.id === locked?.documentId),
+  );
+  if (!locked) return null;
+  async function takeOver() {
+    if (!window.confirm(t.confirmTakeOver)) return;
+    try {
+      const restored = await workspace.practice.takeOver();
+      if (restored) {
+        restored.resume();
+        location.assign("#/practice");
+      }
+    } catch {
+      workspace.state.setState({ failed: true });
+    }
+  }
+  return (
+    <section className="mt-5 space-y-3 rounded-2xl border border-line bg-panel p-5 wrap-anywhere">
+      <h3 className="font-semibold">
+        {t.unfinished} · {entry?.name}
+      </h3>
+      <p role="status">{t.otherWriter}</p>
+      <p>
+        {t.progress} {locked.completed} / {locked.total}
+      </p>
+      <Button onClick={takeOver}>{t.takeOver}</Button>
+    </section>
   );
 }

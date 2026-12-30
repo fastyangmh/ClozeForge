@@ -16,7 +16,13 @@ export type PracticeWrite =
   | { kind: "discard"; id: string }
   | { kind: "complete"; report: CompletedSession };
 
+type Access = { saved: SavedPractice; writable: boolean };
 export interface PracticeStorage {
+  openPractice(
+    id?: string,
+    takeover?: boolean | string,
+  ): Promise<Access | null>;
+  openRetry(id: string, rounds: number): Promise<Access | null>;
   readHistory(previous?: PracticeHistory): Promise<PracticeHistory>;
   readPractice(id?: string): Promise<SavedPractice | null>;
   writePractice(change: PracticeWrite): Promise<void>;
@@ -35,6 +41,12 @@ export function sessionId(change: PracticeWrite) {
 
 export function createPracticeWorkspace(storage: PracticeStorage) {
   const current = createStore<ActivePractice | null>(() => null);
+  const locked = createStore<{
+    id: string;
+    documentId: string;
+    completed: number;
+    total: number;
+  } | null>(() => null);
   const history = createHistory();
   const settling = createStore(() => false);
   async function refreshHistory(previous?: PracticeHistory) {
@@ -78,6 +90,7 @@ export function createPracticeWorkspace(storage: PracticeStorage) {
   }
   function disconnect() {
     clearTimeout(timer);
+    timer = undefined;
     for (const unsubscribe of subscriptions) unsubscribe();
     subscriptions = [];
   }
@@ -89,6 +102,7 @@ export function createPracticeWorkspace(storage: PracticeStorage) {
   }
   function attach(session: ActivePractice, initial: boolean) {
     disconnect();
+    locked.setState(null, true);
     current.setState(session, true);
     subscriptions = session.items.map(({ progress }) =>
       progress.subscribe((next, previous) => {
@@ -120,13 +134,51 @@ export function createPracticeWorkspace(storage: PracticeStorage) {
     if (initial) flush();
     return session;
   }
+  function restore(access: Access) {
+    const { saved, writable } = access;
+    if (writable) return attach(restorePractice(saved), false);
+    disconnect();
+    const { progress, plan } = saved;
+    current.setState(null, true);
+    locked.setState(
+      {
+        id: progress.id,
+        documentId: plan.version.documentId,
+        total: progress.items.length,
+        completed: progress.items.filter(
+          (item) => item.progress.outcome !== "unanswered",
+        ).length,
+      },
+      true,
+    );
+    return null;
+  }
   async function load() {
     if (current.getState()) return;
-    const [saved] = await Promise.all([
-      storage.readPractice(),
+    const [access] = await Promise.all([
+      storage.openPractice(),
       refreshHistory(),
     ]);
-    if (saved) attach(restorePractice(saved), false);
+    if (!current.getState() && access) restore(access);
+  }
+  function selectedId() {
+    return locked.getState()?.id ?? current.getState()?.id;
+  }
+  async function synchronize(id: string, takeover: boolean | string = false) {
+    if (selectedId() !== id) return;
+    const session = current.getState();
+    const status = session?.lifecycle.getState().status;
+    if (status === "completed" || status === "discarded") return;
+    const access = await storage.openPractice(id, takeover);
+    if (selectedId() !== id || current.getState() !== session) return;
+    if (access) {
+      if (!access.writable || !session) return restore(access);
+    } else {
+      disconnect();
+      current.setState(null, true);
+      locked.setState(null, true);
+      await refreshHistory();
+    }
   }
   function recovery() {
     const change = failure.getState();
@@ -139,6 +191,12 @@ export function createPracticeWorkspace(storage: PracticeStorage) {
   }
   return {
     current,
+    locked,
+    synchronize,
+    takeOver: async () => {
+      const id = locked.getState()?.id;
+      if (id) return synchronize(id, true);
+    },
     history,
     settling,
     load,
@@ -150,6 +208,8 @@ export function createPracticeWorkspace(storage: PracticeStorage) {
       if (timer !== undefined) flush();
     },
     async refreshDocuments(available: ReadonlySet<string>) {
+      const held = locked.getState();
+      if (held && !available.has(held.documentId)) locked.setState(null, true);
       const active = current.getState();
       if (active && !available.has(active.plan.version.documentId)) {
         disconnect();
@@ -160,22 +220,34 @@ export function createPracticeWorkspace(storage: PracticeStorage) {
       if (!session) return load();
       const status = session.lifecycle.getState().status;
       if (status === "completed" || status === "discarded") {
-        const saved = await storage.readPractice();
-        if (saved && current.getState() === session)
-          attach(restorePractice(saved), false);
+        const access = await storage.openPractice();
+        if (access && current.getState() === session) restore(access);
       }
       await refreshHistory();
+    },
+    suspend: () => {
+      const session = current.getState();
+      if (session && (timer !== undefined || pending.has(session.id))) {
+        const saved = session.snapshot();
+        if (saved) failure.setState({ kind: "save", ...saved }, true);
+      }
+      disconnect();
+      locked.setState(null, true);
+      current.setState(null, true);
     },
     resetAfterReplace: () => {
       disconnect();
       timer = undefined;
       failed.clear();
+      locked.setState(null, true);
       failure.setState(null, true);
       current.setState(null, true);
       history.setState(history.getInitialState(), true);
     },
     start: (plan: PracticeSession) => attach(beginPractice(plan), true),
-    startRetry: (saved?: SavedPractice | null) => {
+    startRetry: (access?: Access | null) => {
+      if (access && !access.writable) return restore(access);
+      const saved = access?.saved;
       if (
         saved &&
         saved.progress.id === history.getState().latest?.id &&

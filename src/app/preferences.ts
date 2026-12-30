@@ -430,6 +430,19 @@ const messages = {
     lastPractice: "Last practiced",
     moreItems: "Show more items",
     exportProgress: "Export progress",
+    reload: "Reload",
+    revisionConflict:
+      "This document changed in another tab. Export any local edits before reloading.",
+    invalidated: {
+      upgrade: "Another tab requested a database upgrade. Reload to continue.",
+      deleted: "Local data was deleted in another tab. Reload to start again.",
+      replaced:
+        "The library was replaced in another tab. Reload to open the new library.",
+    },
+    takeOver: "Take over",
+    otherWriter: "Another tab is editing this practice session.",
+    confirmTakeOver:
+      "Continue here with the latest saved progress? The other tab will stop editing.",
     progressFailed:
       "Practice progress could not be saved. Retry or export before leaving.",
     recoveryWarning:
@@ -791,6 +804,17 @@ const messages = {
     lastPractice: "上次練習",
     moreItems: "顯示更多項目",
     exportProgress: "匯出進度",
+    reload: "重新載入",
+    revisionConflict:
+      "另一個分頁已更新這份文件。請先匯出本頁尚未儲存的內容，再重新載入。",
+    invalidated: {
+      upgrade: "另一個分頁要求升級資料庫，請重新載入以繼續。",
+      deleted: "另一個分頁已刪除本機資料，請重新載入以重新開始。",
+      replaced: "另一個分頁已取代文件庫，請重新載入以開啟新資料。",
+    },
+    takeOver: "接管練習",
+    otherWriter: "另一個分頁正在進行這次練習。",
+    confirmTakeOver: "要在此接續最新儲存的進度嗎？另一個分頁將停止作答。",
     progressFailed: "無法儲存練習進度。離開前請重試或匯出。",
     recoveryWarning:
       "這份明文復原檔包含筆記和學習資料，包括未完成的草稿。請妥善保管。確定要匯出嗎？",

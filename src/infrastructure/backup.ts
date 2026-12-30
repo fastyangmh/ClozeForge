@@ -150,6 +150,7 @@ async function replace(
 ) {
   const summaries = rebuildStatistics(data.history);
   const stores = [
+    db.writers,
     db.documents,
     db.trash,
     db.versions,

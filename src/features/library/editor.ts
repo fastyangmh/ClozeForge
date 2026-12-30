@@ -11,7 +11,14 @@ type Storage = Pick<LocalLibrary, "readEditor" | "writeDraft" | "revise">;
 type State = {
   base: DocumentVersion;
   source: string;
-  status: "saved" | "pending" | "draft" | "failed" | "saving" | "saveFailed";
+  status:
+    | "stale"
+    | "saved"
+    | "pending"
+    | "draft"
+    | "failed"
+    | "saving"
+    | "saveFailed";
 };
 
 function editor(
@@ -29,7 +36,11 @@ function editor(
     | { source: string; token: string | undefined; done: Promise<void> }
     | undefined;
   function change(source: string) {
-    if (state.getState().status === "saving") return;
+    if (
+      state.getState().status === "saving" ||
+      state.getState().status === "stale"
+    )
+      return;
     clearTimeout(timer);
     state.setState({ source, status: "pending" });
     timer = setTimeout(flush, 1000);
@@ -56,7 +67,11 @@ function editor(
       if (queued?.done !== done) return;
       queued = undefined;
       const current = state.getState();
-      if (current.source === source && current.status !== "saving")
+      if (
+        current.source === source &&
+        current.status !== "saving" &&
+        current.status !== "stale"
+      )
         state.setState({ status });
     }
     return done;
@@ -65,7 +80,7 @@ function editor(
   let confirmed: ProposedRevision | undefined;
   async function save(preview?: ProposedRevision) {
     const { source, status, base } = state.getState();
-    if (status === "saving") return;
+    if (status === "saving" || status === "stale") return;
     if (source !== base.source && !matchesRevision(preview, base, source))
       throw new Error("Preview the latest changes before saving");
     confirmed = preview;
@@ -84,7 +99,20 @@ function editor(
       state.setState({ status: "saveFailed" });
     }
   }
-  return { state, change, flush, save, retry: () => save(confirmed) };
+  function checkRevision(version: string | undefined) {
+    const { base, status } = state.getState();
+    if (!version || version === base.id || status === "saving") return;
+    clearTimeout(timer);
+    state.setState({ status: "stale" });
+  }
+  return {
+    state,
+    change,
+    flush,
+    save,
+    checkRevision,
+    retry: () => save(confirmed),
+  };
 }
 
 export type Editor = ReturnType<typeof editor>;
@@ -103,7 +131,8 @@ export function createEditors(
       instance.state.subscribe(({ status }) => {
         if (status === "saved" || status === "draft") dirty.delete(id);
         else dirty.set(id, instance);
-        const failed = status === "failed" || status === "saveFailed";
+        const failed =
+          status === "stale" || status === "failed" || status === "saveFailed";
         if (failed === failures.getState().has(id)) return;
         const next = new Map(failures.getState());
         if (failed) next.set(id, instance);

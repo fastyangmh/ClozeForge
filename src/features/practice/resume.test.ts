@@ -128,6 +128,8 @@ function tracking() {
   const changes: PracticeWrite[] = [];
   const storage = {
     readPractice: async () => null,
+    openPractice: async () => null,
+    openRetry: async () => null,
     readHistory: async () => createHistory().getState(),
     writePractice: async (change: PracticeWrite) => {
       changes.push(change);

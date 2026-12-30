@@ -60,7 +60,15 @@ function Source({
     };
   }, [editor]);
   const fromInput = useMemo(() => lineEndings(base.source), [base.source]);
+  useEffect(
+    () =>
+      workspace.watchRevision(base.documentId, editor.checkRevision, () =>
+        workspace.state.setState({ failed: true }),
+      ),
+    [workspace, editor, base],
+  );
   const saving = status === "saving";
+  const stale = status === "stale";
   async function save(preview?: ProposedRevision) {
     await editor.save(preview);
     if (editor.state.getState().status === "saved") setEditing(false);
@@ -74,7 +82,7 @@ function Source({
         <span className="mr-auto text-sm font-semibold">
           {t.revision} {base.revision}
         </span>
-        {!editing && (
+        {!editing && !stale && (
           <Button onClick={() => setEditing(true)} variant="outline" size="sm">
             <Pencil aria-hidden />
             {t.editMarkdown}
@@ -91,53 +99,55 @@ function Source({
             autoFocus
             aria-label={t.documentSource}
             className="block min-h-72 resize-y w-full p-5 font-mono text-base leading-7 focus-visible:-outline-offset-3"
-            readOnly={saving}
+            readOnly={saving || stale}
             value={source}
             onChange={(event) => editor.change(fromInput(event.target.value))}
           />
-          <div className="border-t border-line p-4 space-y-3">
-            <p className="text-sm text-muted">{t.draftHelp}</p>
-            {source !== base.source &&
-              status !== "failed" &&
-              status !== "saveFailed" && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => download(source)}
-                >
-                  {t.exportDraft}
-                </Button>
-              )}
-            <div className="flex flex-wrap items-center gap-2">
-              <span role="status" className="mr-auto text-sm text-primary">
-                {status === "draft"
-                  ? t.draftSaved
-                  : status === "pending"
-                    ? t.pendingDraft
-                    : saving
-                      ? t.savingDocument
-                      : status === "saved"
-                        ? t.savedNote
-                        : null}
-              </span>
-              {base.source === source ? (
-                <Button disabled={saving} onClick={() => save()}>
-                  {t.saveChanges}
-                </Button>
-              ) : (
-                <RevisionAction
-                  workspace={workspace}
-                  id={base.documentId}
-                  source={source}
-                  versionId={base.id}
-                  t={t}
-                  label={t.saveChanges}
-                  disabled={saving}
-                  confirm={save}
-                />
-              )}
+          {!stale && (
+            <div className="border-t border-line p-4 space-y-3">
+              <p className="text-sm text-muted">{t.draftHelp}</p>
+              {source !== base.source &&
+                status !== "failed" &&
+                status !== "saveFailed" && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => download(source)}
+                  >
+                    {t.exportDraft}
+                  </Button>
+                )}
+              <div className="flex flex-wrap items-center gap-2">
+                <span role="status" className="mr-auto text-sm text-primary">
+                  {status === "draft"
+                    ? t.draftSaved
+                    : status === "pending"
+                      ? t.pendingDraft
+                      : saving
+                        ? t.savingDocument
+                        : status === "saved"
+                          ? t.savedNote
+                          : null}
+                </span>
+                {base.source === source ? (
+                  <Button disabled={saving} onClick={() => save()}>
+                    {t.saveChanges}
+                  </Button>
+                ) : (
+                  <RevisionAction
+                    workspace={workspace}
+                    id={base.documentId}
+                    source={source}
+                    versionId={base.id}
+                    t={t}
+                    label={t.saveChanges}
+                    disabled={saving}
+                    confirm={save}
+                  />
+                )}
+              </div>
             </div>
-          </div>
+          )}
         </>
       ) : (
         <pre className="max-h-96 overflow-auto p-5 whitespace-pre-wrap wrap-anywhere">
