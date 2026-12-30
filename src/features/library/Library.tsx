@@ -1,3 +1,4 @@
+import { FilterOptions } from "./FilterOptions";
 import { createDocument } from "../../domain/document/document";
 import {
   startPractice,
@@ -19,7 +20,8 @@ export function Library({
   t: Labels;
   onStart: (session: PracticeSession) => void;
 }) {
-  const { eligibility, setEligibility } = usePreferences();
+  const { eligibility, setEligibility, stopWords, setStopWords } =
+    usePreferences();
   const note = useStore(draft);
   const [reader] = useState(() => new FileReader());
   const fileInput = useRef<HTMLInputElement>(null);
@@ -49,7 +51,7 @@ export function Library({
       crypto.getRandomValues(new Uint32Array(4)).join("-"),
       note,
     );
-    const session = startPractice(document, seed ?? 0, eligibility);
+    const session = startPractice(document, seed ?? 0, eligibility, stopWords);
     if (!session) {
       setNoWords(true);
       return;
@@ -135,6 +137,22 @@ export function Library({
             setNoWords(false);
           }}
         />
+        <details className="border-t border-line px-5 text-sm">
+          <summary className="cursor-pointer py-3 font-medium text-primary">
+            {t.filters}
+          </summary>
+          <div className="grid pb-5 sm:grid-cols-2">
+            <FilterOptions
+              keys={["english", "chinese"]}
+              value={stopWords}
+              t={t}
+              onChange={(next) => {
+                setStopWords(next);
+                setNoWords(false);
+              }}
+            />
+          </div>
+        </details>
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line p-4 sm:px-6">
           <span className="text-xs text-muted">
             {note.length} {t.characters}

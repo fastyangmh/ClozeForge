@@ -1,3 +1,4 @@
+import { defaultStopWords, type StopWords } from "../domain/cloze/words";
 import { useEffect, useSyncExternalStore } from "react";
 import {
   defaultEligibility,
@@ -9,6 +10,8 @@ type Language = "system" | "en" | "zh-TW";
 type Theme = "system" | "dark" | "light";
 
 export const usePreferences = create<{
+  stopWords: StopWords;
+  setStopWords: (filter: StopWords) => void;
   eligibility: Eligibility;
   setEligibility: (eligibility: Eligibility) => void;
   language: Language;
@@ -16,6 +19,8 @@ export const usePreferences = create<{
   setTheme: (theme: Theme) => void;
   setLanguage: (language: Language) => void;
 }>((set) => ({
+  stopWords: defaultStopWords,
+  setStopWords: (stopWords) => set({ stopWords }),
   eligibility: defaultEligibility,
   setEligibility: (eligibility) => set({ eligibility }),
   language: "system",
@@ -48,7 +53,10 @@ const messages = {
     empty: "Open a note in the Library first.",
     start: "Start practice",
     noWords:
-      "No eligible words. Check your Markdown selection or add more text.",
+      "No eligible words. Check your selection and Word filters, or add more text.",
+    filters: "Word filters",
+    english: "Skip common English words",
+    chinese: "Skip common Chinese words",
     selection: "Markdown selection",
     blocks: "Blocks",
     inline: "Inline text",
@@ -96,7 +104,10 @@ const messages = {
     privacy: "你的筆記只會保留在這台裝置。",
     empty: "請先在文件庫開啟筆記。",
     start: "開始練習",
-    noWords: "找不到可練習的單詞。請確認挖空範圍或加入更多文字。",
+    noWords: "找不到可練習的單詞。請確認挖空範圍和單詞篩選，或加入更多文字。",
+    filters: "單詞篩選",
+    english: "略過常見英文停用詞",
+    chinese: "略過常見中文停用詞",
     selection: "Markdown 挖空範圍",
     blocks: "區塊",
     inline: "行內文字",

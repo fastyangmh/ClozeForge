@@ -155,3 +155,21 @@ test("a GFM table keeps its column headers, alignment and individual cells", asy
     screen.getByRole("columnheader", { name: "Value" }).style.textAlign,
   ).toBe("right");
 });
+
+test("turning off only the Chinese stop words makes 的 eligible while 'the' stays visible", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await user.type(screen.getByRole("textbox"), "the 的");
+  const start = screen.getByRole("button", { name: "Start practice" });
+  await user.click(start);
+  expect(screen.getByRole("alert")).toBeTruthy();
+  await user.click(screen.getByText("Word filters"));
+  await user.click(
+    screen.getByRole("checkbox", { name: "Skip common Chinese words" }),
+  );
+  await user.click(start);
+  const article = await screen.findByRole("article");
+  expect(article.textContent).toBe("the ");
+  await user.type(screen.getByRole("textbox"), "的{Enter}");
+  expect(article.textContent).toBe("the 的");
+});
