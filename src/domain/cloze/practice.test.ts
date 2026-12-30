@@ -1,3 +1,4 @@
+import { defaultEligibility } from "../document/eligibility";
 import { expect, test } from "vitest";
 import { createDocument } from "../document/document";
 import { startPractice } from "./practice";
@@ -35,5 +36,17 @@ test("one Word may span emphasized text but its mapped pieces never include deli
   expect(session?.item.occurrence.spans).toEqual([
     { nodeOffset: 0, start: 0, end: 2 },
     { nodeOffset: 4, start: 0, end: 3 },
+  ]);
+});
+
+test("Word spans can include enabled inline code without consuming backticks", () => {
+  const item = startPractice(createDocument("one", "Re`dis`"), 0, {
+    ...defaultEligibility,
+    inlineCode: true,
+  })?.item;
+  expect(item?.answer).toBe("Redis");
+  expect(item?.occurrence.spans).toEqual([
+    { nodeOffset: 0, start: 0, end: 2 },
+    { nodeOffset: 2, start: 0, end: 3 },
   ]);
 });

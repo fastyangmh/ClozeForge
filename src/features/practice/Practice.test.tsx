@@ -2,10 +2,12 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test } from "vitest";
+import { usePreferences } from "../../app/preferences";
 import { App } from "../../app/App";
 
 afterEach(() => {
   cleanup();
+  usePreferences.setState(usePreferences.getInitialState());
   history.replaceState(null, "", "/");
 });
 
@@ -138,4 +140,18 @@ test("choosing list code excludes the ordinary text in that same list", async ()
   expect(article.textContent).not.toContain("Redis");
   await user.type(screen.getByRole("textbox"), "Redis{Enter}");
   expect(article.textContent).toContain("Redis");
+});
+
+test("a GFM table keeps its column headers, alignment and individual cells", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(screen.getByRole("textbox"));
+  await user.paste("| `Field` | `Value` |\n| :--- | ---: |\n| Redis | 6379 |");
+  await user.click(screen.getByRole("button", { name: "Start practice" }));
+  await screen.findByRole("table");
+  expect(screen.getAllByRole("columnheader")).toHaveLength(2);
+  expect(screen.getAllByRole("cell")).toHaveLength(2);
+  expect(
+    screen.getByRole("columnheader", { name: "Value" }).style.textAlign,
+  ).toBe("right");
 });

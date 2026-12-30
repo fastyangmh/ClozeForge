@@ -7,6 +7,32 @@ export function renderMarkdown(
   text: (node: Text | Code | InlineCode) => ReactNode,
   taskLabel: string,
 ): ReactNode {
+  if (node.type === "table") {
+    const rows = node.children.map((row, rowIndex) => {
+      const Cell = rowIndex === 0 ? "th" : "td";
+      return (
+        <tr key={rowIndex}>
+          {row.children.map((cell, index) => (
+            <Cell
+              key={index}
+              className="border border-line px-3"
+              style={{ textAlign: node.align?.[index] ?? "start" }}
+            >
+              {renderMarkdown(cell, text, taskLabel)}
+            </Cell>
+          ))}
+        </tr>
+      );
+    });
+    return (
+      <div className="overflow-x-auto">
+        <table>
+          <thead>{rows[0]}</thead>
+          <tbody>{rows.slice(1)}</tbody>
+        </table>
+      </div>
+    );
+  }
   const children =
     "children" in node &&
     node.children.map((child, index) => (
@@ -60,18 +86,6 @@ export function renderMarkdown(
           {children}
         </li>
       );
-    case "table":
-      return (
-        <div className="overflow-x-auto">
-          <table>
-            <tbody>{children}</tbody>
-          </table>
-        </div>
-      );
-    case "tableRow":
-      return <tr>{children}</tr>;
-    case "tableCell":
-      return <td className="border border-line px-3">{children}</td>;
     case "code":
       return (
         <pre className="overflow-x-auto rounded-lg bg-background p-3">

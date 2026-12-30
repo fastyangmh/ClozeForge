@@ -85,3 +85,20 @@ test("an excluded inline node makes a hard break in visible prose", () => {
     "Next",
   ]);
 });
+
+test("custom-scheme autolinks stay protected even when labels are eligible", () => {
+  expect(
+    eligible("<urn:isbn:123> <tel:123> [label](tel:123)", { link: true }),
+  ).toEqual(["label"]);
+});
+
+test("destination matching never truncates prose or consumes text after a link", () => {
+  expect(eligible("Metadata:Redis")).toEqual(["Metadata:Redis"]);
+  expect(
+    eligible("[https://example.invalid](dest)Redis", { link: true }),
+  ).toEqual(["Redis"]);
+});
+
+test("GFM drops table cells beyond the header width before selection", () => {
+  expect(eligible("| one |\n| --- |\n| two | extra |")).toEqual(["one", "two"]);
+});

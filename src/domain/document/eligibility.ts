@@ -73,6 +73,15 @@ export function eligibleRuns(tree: Root, settings: Eligibility): Run[] {
       case "delete":
       case "link":
       case "linkReference": {
+        const label = node.children[0];
+        if (
+          node.type === "link" &&
+          label?.type === "text" &&
+          /^([a-z][a-z0-9+.-]*:|www\.|\/\/)\S+$/i.test(label.value)
+        ) {
+          current = undefined;
+          return;
+        }
         const allowed =
           node.type === "delete"
             ? settings.deleted
@@ -84,8 +93,11 @@ export function eligibleRuns(tree: Root, settings: Eligibility): Run[] {
         else current = undefined;
         return;
       }
-      case "code":
       case "inlineCode":
+        if (settings.inlineCode) append(node);
+        else current = undefined;
+        return;
+      case "code":
         current = undefined;
         if (settings[node.type]) append(node);
         current = undefined;
@@ -105,7 +117,17 @@ export function eligibleRuns(tree: Root, settings: Eligibility): Run[] {
 
 function sliceRun(run: Run, from: number, to: number): Run {
   const parts: Run["parts"] = [];
-  for (const part of run.parts) {
+  // Find the first intersecting leaf without rescanning a long formatted paragraph for each Word.
+  let left = 0;
+  let right = run.parts.length;
+  while (left < right) {
+    const middle = (left + right) >>> 1;
+    const part = run.parts[middle];
+    if (part && part.runStart + part.end - part.start <= from)
+      left = middle + 1;
+    else right = middle;
+  }
+  for (let part = run.parts[left]; part; part = run.parts[++left]) {
     if (part.runStart >= to) break;
     const start = part.start + Math.max(0, from - part.runStart);
     const end = Math.min(part.end, part.start + to - part.runStart);
@@ -122,7 +144,7 @@ function sliceRun(run: Run, from: number, to: number): Run {
 
 function withoutDestinations(run: Run) {
   const destinations =
-    /(?:[a-z][a-z\d+.-]{0,30}:\/\/|\/\/|www\.|mailto:|data:|javascript:)[^\s<>]+|[\w.%+-]{1,64}@[\w.-]+/gi;
+    /(?:[a-z][a-z\d+.-]{0,30}:\/\/|\/\/|www\.|\b(?:mailto|data|javascript|tel|urn):)[^\s<>]+|[\w.%+-]{1,64}@[\w.-]+/gi;
   let start = 0;
   const result: Run[] = [];
   for (const match of run.text.matchAll(destinations)) {
