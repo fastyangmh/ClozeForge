@@ -1,13 +1,15 @@
 import { Shuffle } from "lucide-react";
-import { useAnalysis } from "../../app/useAnalysis";
+import { useAnalysis, practiceSettings } from "../../app/useAnalysis";
 import type { Labels } from "../../app/preferences";
 import { Button } from "../../app/ui/Button";
 import type { PracticeSession } from "../../domain/cloze/practice";
 export function AnalysisStatus({
   analysis,
+  clozeType,
   t,
   retry,
 }: {
+  clozeType: PracticeSession["clozeType"];
   analysis: ReturnType<typeof useAnalysis>;
   t: Labels;
   retry: () => void;
@@ -15,7 +17,7 @@ export function AnalysisStatus({
   if (analysis.status === "empty")
     return (
       <p className="px-6 pb-4 font-medium" role="alert">
-        {t.noWords}
+        {clozeType === "sentence" ? t.noSentences : t.noWords}
       </p>
     );
   if (analysis.status === "failed")
@@ -62,12 +64,12 @@ export function FreshDraw({
   onStart: (plan: PracticeSession) => void;
 }) {
   const analysis = useAnalysis(onStart);
-  const { version, eligibility, stopWords, grading } = plan;
+  const { version } = plan;
+  const settings = practiceSettings(plan);
   function start() {
     void analysis.run(() => ({
       document: { id: version.documentId, version },
-
-      settings: { eligibility, stopWords, grading },
+      settings,
     }));
   }
   return (
@@ -81,7 +83,12 @@ export function FreshDraw({
         <Shuffle aria-hidden />
         {t.redraw}
       </Button>
-      <AnalysisStatus analysis={analysis} t={t} retry={start} />
+      <AnalysisStatus
+        clozeType={settings.clozeType}
+        analysis={analysis}
+        t={t}
+        retry={start}
+      />
     </>
   );
 }

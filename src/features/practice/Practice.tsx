@@ -31,7 +31,10 @@ function Feedback({ session, t }: Props) {
     const input = document.activeElement;
     if (
       !bar.current ||
-      !(input instanceof HTMLInputElement) ||
+      !(
+        input instanceof HTMLInputElement ||
+        input instanceof HTMLTextAreaElement
+      ) ||
       !bar.current.parentElement?.contains(input)
     )
       return;
@@ -203,6 +206,11 @@ export function Practice({
           </div>
         )}
       </div>
+      {plan.clozeType === "sentence" && (
+        <p className="px-6 pt-4 text-sm text-muted sm:px-10">
+          {t.sentenceKeys}
+        </p>
+      )}
       <article className="space-y-5 p-6 leading-8 wrap-anywhere sm:p-10">
         {renderMarkdown(
           session.plan.tree,

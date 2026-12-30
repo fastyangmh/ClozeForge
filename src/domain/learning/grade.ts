@@ -1,3 +1,5 @@
+import { withoutTerminator } from "../cloze/sentences";
+import type { ClozeType } from "../cloze/practice";
 export const defaultGrading = {
   strict: false,
   ignoreCase: true,
@@ -9,7 +11,7 @@ export const defaultGrading = {
 
 export type Grading = typeof defaultGrading;
 
-function normalizeForGrading(text: string, settings: Grading) {
+function normalizeForGrading(text: string, settings: Grading, type: ClozeType) {
   let value = text;
   if (settings.foldWidth) {
     // Only full-width Latin letters and digits. Compatibility normalization also changes symbols.
@@ -20,7 +22,10 @@ function normalizeForGrading(text: string, settings: Grading) {
   if (settings.trim) value = value.trim();
   if (settings.collapseWhitespace) value = value.replace(/\s+/gu, " ");
   if (settings.terminalPunctuation && /[\p{L}\p{N}]/u.test(value))
-    value = value.replace(/(?<=\S)[.?!。！？]$/u, "");
+    value =
+      type === "sentence"
+        ? withoutTerminator(value)
+        : value.replace(/(?<=\S)[.?!。！？]$/u, "");
   // Fold case variants including ß/SS and final sigma while retaining dotless i.
   if (settings.ignoreCase)
     value = value
@@ -33,10 +38,11 @@ export function grade(
   answer: string,
   submitted: string,
   settings = defaultGrading,
+  type: ClozeType = "word",
 ) {
   if (settings.strict) return answer === submitted;
   return (
-    normalizeForGrading(answer, settings) ===
-    normalizeForGrading(submitted, settings)
+    normalizeForGrading(answer, settings, type) ===
+    normalizeForGrading(submitted, settings, type)
   );
 }

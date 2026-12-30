@@ -51,6 +51,7 @@ export async function analyzeDocument(
     plan.version.documentId !== version.documentId ||
     plan.version.revision !== version.revision ||
     plan.version.source !== version.source ||
+    plan.clozeType !== (input.settings.clozeType ?? "word") ||
     plan.seed !== input.seed ||
     !Number.isSafeInteger(plan.engineVersion) ||
     plan.engineVersion < 1 ||
@@ -69,6 +70,7 @@ export async function analyzeDocument(
     !plan.items.length ||
     plan.items.some(
       (item) =>
+        item.type !== plan.clozeType ||
         !item.key ||
         !item.answer ||
         !item.occurrences.length ||

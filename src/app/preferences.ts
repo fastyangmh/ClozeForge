@@ -1,3 +1,4 @@
+import type { ClozeType } from "../domain/cloze/practice";
 import { defaultGrading, type Grading } from "../domain/learning/grade";
 import { defaultStopWords, type StopWords } from "../domain/cloze/words";
 import { useEffect, useSyncExternalStore } from "react";
@@ -12,6 +13,8 @@ type Language = "system" | "en" | "zh-TW";
 type Theme = "system" | "dark" | "light";
 
 export const usePreferences = create<{
+  clozeType: ClozeType;
+  setClozeType: (value: ClozeType) => void;
   grading: Grading;
   setGrading: (next: Grading) => void;
   stopWords: StopWords;
@@ -23,6 +26,8 @@ export const usePreferences = create<{
   setTheme: (theme: Theme) => void;
   setLanguage: (language: Language) => void;
 }>((set) => ({
+  clozeType: "word",
+  setClozeType: (clozeType) => set({ clozeType }),
   grading: defaultGrading,
   setGrading: (grading) => set({ grading }),
   stopWords: defaultStopWords,
@@ -36,13 +41,14 @@ export const usePreferences = create<{
 }));
 
 export function preferenceValues({
+  clozeType,
   grading,
   stopWords,
   eligibility,
   language,
   theme,
 }: ReturnType<typeof usePreferences.getState>) {
-  return { grading, stopWords, eligibility, language, theme };
+  return { clozeType, grading, stopWords, eligibility, language, theme };
 }
 export type SavedPreferences = ReturnType<typeof preferenceValues>;
 
@@ -133,6 +139,12 @@ const messages = {
     cancelAnalysis: "Cancel analysis",
     analysisFailed: "Could not analyze this document.",
     retryAnalysis: "Retry analysis",
+    clozeType: "Cloze type",
+    word: "Word",
+    sentence: "Sentence",
+    sentenceKeys: "Enter adds a line. Ctrl or ⌘ + Enter checks your answer.",
+    noSentences:
+      "No eligible sentences. Check your Markdown selection or add more text.",
     noWords:
       "No eligible words. Check your selection and Word filters, or add more text.",
     matching: "Answer matching",
@@ -326,6 +338,11 @@ const messages = {
     cancelAnalysis: "取消分析",
     analysisFailed: "無法分析這份文件。",
     retryAnalysis: "重新分析",
+    clozeType: "挖空類型",
+    word: "單詞",
+    sentence: "句子",
+    sentenceKeys: "按 Enter 換行，按 Ctrl 或 ⌘ 搭配 Enter 檢查答案。",
+    noSentences: "找不到可練習的句子。請確認挖空範圍，或加入更多文字。",
     noWords: "找不到可練習的單詞。請確認挖空範圍和單詞篩選，或加入更多文字。",
     matching: "答案比對",
     strict: "嚴格比對",

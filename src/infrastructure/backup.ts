@@ -21,6 +21,7 @@ export async function exportBackup(db: Database, draft?: string) {
       const {
         version,
         items,
+        clozeType,
         seed,
         percentage,
         grading,
@@ -33,6 +34,7 @@ export async function exportBackup(db: Database, draft?: string) {
         versionId: version.id,
         seed,
         items,
+        clozeType,
         percentage,
         grading,
         eligibility,

@@ -7,7 +7,9 @@ const id = z.string().check(z.regex(/^[a-zA-Z0-9_-]+$/));
 const count = z.int().check(z.nonnegative());
 const instant = z.int().check(z.nonnegative(), z.maximum(8640000000000000));
 const flag = z.boolean();
+const clozeType = z.enum(["word", "sentence"]);
 const settings = {
+  clozeType: z._default(clozeType, "word"),
   grading: z.strictObject({
     strict: flag,
     ignoreCase: flag,
@@ -58,7 +60,7 @@ const occurrence = z.strictObject({
 });
 const item = z.strictObject({
   key: nonempty,
-  type: z.literal("word"),
+  type: clozeType,
   answer: nonempty,
   occurrences: z.array(occurrence).check(z.minLength(1)),
 });
