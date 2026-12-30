@@ -338,3 +338,29 @@ test("only explicit checks count errors, repeated retries and floating navigatio
   expect(screen.getByRole("progressbar")).toHaveProperty("value", 2);
   expect(screen.getByRole("status").textContent).toBe("Correct!");
 });
+
+test("strict matching overrides tolerances for inline and explicit checks, including replay and fresh draw", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await user.type(screen.getByRole("textbox"), "Kafka");
+  await user.click(screen.getByText("Answer matching"));
+  const strict = screen.getByRole("checkbox", { name: "Strict matching" });
+  expect(strict).toHaveProperty("checked", false);
+  await user.click(strict);
+  expect(
+    (
+      screen.getByRole("checkbox", { name: "Ignore case" }) as HTMLInputElement
+    ).matches(":disabled"),
+  ).toBe(true);
+  await user.click(screen.getByRole("button", { name: "Start practice" }));
+  for (const action of ["Start practice", "Replay selection", "Fresh draw"]) {
+    if (action !== "Start practice")
+      await user.click(screen.getByRole("button", { name: action }));
+    const field = await screen.findByRole("textbox", { name: "Answer" });
+    await user.type(field, "kafka{Enter}");
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    await user.clear(field);
+    await user.type(field, "Kafka");
+    expect(screen.getByRole("status").textContent).toBe("Correct!");
+  }
+});
