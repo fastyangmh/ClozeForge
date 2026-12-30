@@ -96,9 +96,7 @@ export type PendingDraw = RefObject<(() => void) | null>;
 export function useDrawAction(
   onStart: (plan: PracticeSession) => void,
   prepareDraw: Workspace["prepareDraw"],
-  source: (
-    signal: AbortSignal,
-  ) => Promise<{
+  source: (signal: AbortSignal) => Promise<{
     document: Document;
     settings: DrawSettings & { weakOnly?: boolean };
   }>,
