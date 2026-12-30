@@ -1,0 +1,111 @@
+import { useRef, useState } from "react";
+import { ArrowRight, FileText, LockKeyhole, Upload } from "lucide-react";
+import { Button, buttonVariants } from "../../app/ui/Button";
+import type { Labels } from "../../app/preferences";
+
+export function Library({
+  note,
+  setNote,
+  t,
+}: {
+  note: string;
+  setNote: (source: string) => void;
+  t: Labels;
+}) {
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [failed, setFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  function importNote(file: File) {
+    if (!/\.md$/i.test(file.name)) {
+      setFailed(true);
+      return;
+    }
+    if (note && !window.confirm(t.replace)) return;
+    const reader = new FileReader();
+    setFailed(false);
+    setBusy(true);
+    reader.onload = () => setNote(String(reader.result));
+    reader.onerror = () => setFailed(true);
+    reader.onloadend = () => setBusy(false);
+    reader.readAsText(file);
+  }
+
+  return (
+    <>
+      <div className="relative">
+        <p className="text-muted lg:pr-52">{t.intro}</p>
+        <img
+          className="absolute right-0 bottom-[-12px] hidden w-48 lg:block"
+          src="./books.svg"
+          alt=""
+        />
+      </div>
+      <section className="mt-8 rounded-2xl border border-line bg-panel shadow-[0_4px_18px_-8px_#1a47341a]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3 sm:px-6">
+          <label
+            className="flex items-center gap-2 text-sm font-semibold"
+            htmlFor="markdown"
+          >
+            <FileText size={18} className="text-primary" aria-hidden />
+            {t.markdown}
+          </label>
+          <input
+            hidden
+            type="file"
+            aria-label={t.file}
+            ref={fileInput}
+            accept=".md"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (file) importNote(file);
+            }}
+          />
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={busy}
+            onClick={() => fileInput.current?.click()}
+          >
+            <Upload aria-hidden />
+            {t.importFile}
+          </Button>
+        </div>
+        {failed && (
+          <p className="mx-6 mt-3 font-medium" role="alert">
+            {t.fileError}
+          </p>
+        )}
+        <textarea
+          className="block min-h-60 w-full resize-y p-4 font-mono text-base leading-7 placeholder:text-muted focus-visible:-outline-offset-3 sm:min-h-72 sm:p-6"
+          id="markdown"
+          readOnly={busy}
+          placeholder={t.placeholder}
+          value={note}
+          onChange={(event) => setNote(event.target.value)}
+        />
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line p-4 sm:px-6">
+          <span className="text-xs text-muted">
+            {note.length} {t.characters}
+          </span>
+          {note.trim() && !busy ? (
+            <a className={buttonVariants()} href="#/document">
+              {t.open}
+              <ArrowRight aria-hidden />
+            </a>
+          ) : (
+            <Button disabled>
+              {t.open}
+              <ArrowRight aria-hidden />
+            </Button>
+          )}
+        </div>
+      </section>
+      <p className="mt-5 flex items-center justify-center gap-2 text-sm text-muted">
+        <LockKeyhole size={15} aria-hidden />
+        {t.privacy}
+      </p>
+    </>
+  );
+}

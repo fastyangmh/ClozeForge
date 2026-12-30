@@ -1,0 +1,96 @@
+import { useEffect, useSyncExternalStore } from "react";
+import { create } from "zustand";
+
+type Language = "system" | "en" | "zh-TW";
+type Theme = "system" | "dark" | "light";
+
+export const usePreferences = create<{
+  language: Language;
+  theme: Theme;
+  setTheme: (theme: Theme) => void;
+  setLanguage: (language: Language) => void;
+}>((set) => ({
+  language: "system",
+  theme: "system",
+  setTheme: (theme) => set({ theme }),
+  setLanguage: (language) => set({ language }),
+}));
+
+const messages = {
+  en: {
+    language: "Language",
+    theme: "Theme",
+    light: "Light",
+    dark: "Dark",
+    system: "System",
+    library: "Library",
+    document: "Document",
+    practice: "Practice",
+    report: "Practice Report",
+    settings: "Settings",
+    toggle: "Toggle navigation",
+    navigation: "Navigation",
+    markdown: "Markdown note",
+    file: "Markdown file",
+    importFile: "Import .md",
+    open: "Open document",
+    fileError: "Choose a readable Markdown (.md) file.",
+    replace: "Replace the current note with this file?",
+    privacy: "Your notes stay on this device.",
+    empty: "Open a note in the Library first.",
+    emptyReport: "Finish a practice session to see your report.",
+    characters: "characters",
+    placeholder: "Paste your Markdown here…",
+    intro: "Turn Markdown notes into active recall practice.",
+  },
+  "zh-TW": {
+    language: "介面語言",
+    theme: "主題",
+    light: "淺色",
+    dark: "深色",
+    system: "跟隨系統",
+    library: "文件庫",
+    document: "文件",
+    practice: "練習",
+    report: "練習報告",
+    settings: "設定",
+    toggle: "切換導覽列",
+    navigation: "導覽",
+    markdown: "Markdown 筆記",
+    file: "Markdown 檔案",
+    importFile: "匯入 .md",
+    open: "開啟文件",
+    fileError: "請選擇可讀取的 Markdown（.md）檔案。",
+    replace: "要用這份檔案取代目前的筆記嗎？",
+    privacy: "你的筆記只會保留在這台裝置。",
+    empty: "請先在文件庫開啟筆記。",
+    emptyReport: "完成練習後，即可在這裡查看報告。",
+    characters: "個字元",
+    placeholder: "在此貼上 Markdown 內容…",
+    intro: "把 Markdown 筆記變成主動回憶練習。",
+  },
+};
+
+function listenForLanguageChange(update: () => void) {
+  window.addEventListener("languagechange", update);
+  return () => window.removeEventListener("languagechange", update);
+}
+
+export function useLanguage() {
+  const language = usePreferences((state) => state.language);
+  const system = useSyncExternalStore(
+    listenForLanguageChange,
+    () => navigator.language,
+  );
+  const locale =
+    language === "system"
+      ? /^zh(-|$)/i.test(system)
+        ? "zh-TW"
+        : "en"
+      : language;
+  useEffect(() => {
+    document.documentElement.lang = locale;
+  }, [locale]);
+  return messages[locale];
+}
+export type Labels = ReturnType<typeof useLanguage>;

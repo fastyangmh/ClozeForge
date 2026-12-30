@@ -1,9 +1,12 @@
+import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   base: "./",
-  plugins: [react()],
+  // Preserve light-dark() so the runtime theme can override the OS preference.
+  build: { cssTarget: ["chrome123", "firefox120", "safari17.5"] },
+  plugins: [react(), tailwindcss()],
   test: {
     include: ["src/**/*.test.{ts,tsx}"],
     coverage: {
