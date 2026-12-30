@@ -19,7 +19,8 @@
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
     "test:performance": "playwright test --config playwright.performance.config.ts",
-    "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test:coverage && pnpm build && pnpm test:e2e && pnpm test:performance"
+    "test:deployment": "playwright test --config playwright.deployment.config.ts",
+    "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test:coverage && pnpm build && pnpm test:e2e && pnpm test:performance && pnpm test:deployment"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^6.0.1",

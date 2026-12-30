@@ -13,6 +13,7 @@ export default defineConfig({
   resolve: { conditions: ["worker", ...defaultClientConditions] },
   // Preserve light-dark() so the runtime theme can override the OS preference.
   build: {
+    license: { fileName: "licenses/dependencies.md" },
     rolldownOptions: {
       output: {
         codeSplitting: {
@@ -25,7 +26,7 @@ export default defineConfig({
     },
     cssTarget: ["chrome123", "firefox120", "safari17.5"],
   },
-  plugins: [react(), tailwindcss(), offlineBuild()],
+  plugins: [react(), tailwindcss(), staticBuild()],
   test: {
     setupFiles: ["test/setup.ts"],
     include: ["src/**/*.test.{ts,tsx}"],
@@ -40,10 +41,17 @@ export default defineConfig({
 });
 
 // Include lazy chunks and inline worker bundles, plus only the public UI assets.
-function offlineBuild(): Plugin {
+function staticBuild(): Plugin {
   return {
     name: "clozeforge-offline",
     apply: "build",
+    async generateBundle() {
+      this.emitFile({
+        type: "asset",
+        fileName: "licenses/clozeforge.txt",
+        source: await readFile("LICENSE"),
+      });
+    },
     async writeBundle({ dir }, bundle) {
       if (!dir) throw new Error("Missing build directory");
       const path = "src/infrastructure/service-worker.ts";
