@@ -1,3 +1,4 @@
+import { pairedWords } from "../test/pairedWords";
 import { expect, test } from "@playwright/test";
 import { watchForErrors } from "./errors";
 import { answerFields } from "./answers";
@@ -14,10 +15,7 @@ for (const locale of ["en", "zh-TW"]) {
       await page
         .getByRole("combobox", { name: "Language" })
         .selectOption(locale);
-      const source = Array.from(
-        { length: 37 },
-        (_, i) => "Name" + i + " stores" + i + ".",
-      ).join(" ");
+      const source = pairedWords;
       await page.getByRole("textbox").fill(source + "\n\n`code`");
       const amount = page.getByRole("combobox", {
         name: zh ? "出題數量" : "Question amount",

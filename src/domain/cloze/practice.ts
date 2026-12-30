@@ -1,5 +1,5 @@
 import { wordContext } from "./context";
-import { defaultAmount, type Amount } from "./amount";
+import { legacyPercentage, defaultAmount, type Amount } from "./amount";
 import { applyRules, type RegexRule, type RuleProgress } from "./rules";
 import { selectItems, type PracticeItem } from "./draw";
 import type { Occurrence } from "./spans";
@@ -16,7 +16,7 @@ import {
   mapOccurrence,
 } from "../document/eligibility";
 
-import { defaultStopWords, type StopWords } from "./words";
+import { wordCandidates, defaultStopWords, type StopWords } from "./words";
 
 import {
   hasExtraction,
@@ -85,20 +85,31 @@ export function analyzePractice(
       add("custom", mark.answer, mark.occurrence);
   const runs = eligibleRuns(tree, eligibility);
   const context = wordContext();
-  if (selectsTypeWithoutExtraction(settings, "word"))
-    for (const run of runs) {
-      for (const { segment, occurrence } of context.indexRun(run, stopWords))
+  const words = selectsTypeWithoutExtraction(settings, "word");
+  const sentences = selectsTypeWithoutExtraction(settings, "sentence");
+  const protectContext = words && amount.kind !== "all";
+  for (const run of runs) {
+    const segments =
+      sentences || protectContext ? sentenceCandidates(run.text) : [];
+    if (protectContext) {
+      for (const { segment, occurrence } of context.indexRun(
+        run,
+        stopWords,
+        segments,
+      ))
         add("word", segment, occurrence);
+    } else if (words) {
+      for (const { segment, index } of wordCandidates(run.text, stopWords))
+        add("word", segment, mapOccurrence(run, index, index + segment.length));
     }
-  if (selectsTypeWithoutExtraction(settings, "sentence"))
-    for (const run of runs) {
-      for (const { segment, index } of sentenceCandidates(run.text))
+    if (sentences)
+      for (const { segment, index } of segments)
         add(
           "sentence",
           segment,
           mapOccurrence(run, index, index + segment.length),
         );
-    }
+  }
   const { results, stages, candidates } = applyRules(
     rules,
     runs,
@@ -120,7 +131,7 @@ export function analyzePractice(
     version,
     seed,
     tree,
-    percentage: amount.kind === "percent" ? amount.value : 20,
+    percentage: legacyPercentage(amount),
     amount: Object.freeze({ ...amount }),
     target,
     shortfall,

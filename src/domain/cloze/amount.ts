@@ -9,3 +9,8 @@ export function targetCount(available: number, amount: Amount) {
   if (amount.value > 100) throw new RangeError("Invalid percentage");
   return Math.max(1, Math.round((available * amount.value) / 100));
 }
+
+// Older Practice Sessions stored only the default percentage.
+export function legacyPercentage(amount: Amount) {
+  return amount.kind === "percent" ? amount.value : 20;
+}

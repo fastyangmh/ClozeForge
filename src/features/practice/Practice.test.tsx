@@ -1,3 +1,4 @@
+import { pairedWords } from "../../../test/pairedWords";
 // @vitest-environment jsdom
 import { Database, LocalLibrary } from "../../infrastructure/database";
 import { createWorkspace } from "../../app/workspace";
@@ -702,13 +703,10 @@ test("Mixed keyboard guidance follows the focused Custom or Word input", async (
   expect(screen.queryByText(/Enter adds a line/)).toBeNull();
   expect(screen.getByText("Enter checks your answer.")).toBeTruthy();
 });
-test("a learner requesting 50 items sees why 37 fit and can retry with All", async () => {
+test("a learner requesting 50 items sees why 37 fit and can start a new Practice Session with All", async () => {
   const user = userEvent.setup();
   render(<App />);
-  const note = Array.from(
-    { length: 37 },
-    (_, i) => "Name" + i + " stores" + i + ".",
-  ).join(" ");
+  const note = pairedWords;
   await user.click(screen.getByRole("textbox"));
   await user.paste(note);
   await user.selectOptions(

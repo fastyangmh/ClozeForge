@@ -91,21 +91,35 @@ const item = z.strictObject({
   answer: nonempty,
   occurrences: z.array(occurrence).check(z.minLength(1)),
 });
-const plan = z.strictObject({
+const selection = {
   id,
   versionId: id,
-  engineVersion: z.literal([1, 2]),
-  ignoredKeys: z._default(z.array(nonempty), []),
-  target: z.optional(z.int().check(z.positive())),
-  shortfall: z._default(
-    z.nullable(z.enum(["available", "overlap", "context"])),
-    null,
-  ),
   seed: z.uint32(),
-  percentage: percent,
   items: z.array(item).check(z.minLength(1)),
   ...settings,
-});
+};
+const target = z.int().check(z.positive());
+const shortfall = z.nullable(z.enum(["available", "overlap", "context"]));
+const ignoredKeys = z.array(nonempty);
+const plan = z.discriminatedUnion("engineVersion", [
+  z.strictObject({
+    ...selection,
+    engineVersion: z.literal(1),
+    percentage: z.literal(20),
+    ignoredKeys: z._default(ignoredKeys, []),
+    target: z.optional(target),
+    shortfall: z._default(shortfall, null),
+  }),
+  z.strictObject({
+    ...selection,
+    engineVersion: z.literal(2),
+    percentage: percent,
+    amount,
+    ignoredKeys,
+    target,
+    shortfall,
+  }),
+]);
 const attempt = z.strictObject({
   at: instant,
   durationMs: count,

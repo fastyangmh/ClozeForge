@@ -1,3 +1,4 @@
+import { legacyPercentage } from "../domain/cloze/amount";
 import { manualMarks } from "../domain/cloze/manual";
 import {
   hasExtraction,
@@ -170,17 +171,13 @@ function restorePlan(
   check(version);
   const tree = trees.get(versionId) ?? parseDocument(version);
   trees.set(versionId, tree);
-  check(selection.engineVersion === 1 || selection.target !== undefined);
   const plan: PracticeSession = {
     ...selection,
     target: selection.target ?? selection.items.length,
     version,
     tree,
   };
-  check(
-    plan.percentage ===
-      (plan.amount.kind === "percent" ? plan.amount.value : 20),
-  );
+  check(plan.percentage === legacyPercentage(plan.amount));
   check(plan.amount.kind !== "count" || plan.target === plan.amount.value);
   check((plan.shortfall !== null) === plan.target > plan.items.length);
   checkSelection(plan);

@@ -1,3 +1,4 @@
+import { pairedWords } from "../../../test/pairedWords";
 import { test, expect } from "vitest";
 import { createDocument } from "../document/document";
 import { itemKey, startPractice, redrawPractice } from "./practice";
@@ -71,10 +72,7 @@ test("selected manual marks, extracted phrases, Sentences and Words resolve to n
         }
 });
 test("ordinary Words keep context in each sentence and explain 37 feasible items in a 50-item request", () => {
-  const source = Array.from(
-    { length: 37 },
-    (_, i) => "Name" + i + " stores" + i + ".",
-  ).join(" ");
+  const source = pairedWords;
   const plan = startPractice(createDocument("d", source), 12, {
     amount: count(50),
   })!;
@@ -96,7 +94,9 @@ test("a repeated term consumes every position together, leaving alternatives vis
   );
   const plan = startPractice(doc, 0, { amount: count(4) })!;
   expect(plan.items.some((i) => i.answer === "Redis")).toBe(false);
-  const positions = plan.items.map((i) => i.occurrences[0]!.spans[0]!.start);
+  const words = doc.version.source.replace(".", "").split(" ");
+  const positions = plan.items.map((i) => words.indexOf(i.answer));
+  expect(positions.every((n, i) => !i || n - positions[i - 1]! > 1)).toBe(true);
   expect(positions.length).toBeGreaterThan(0);
   expect(positions.length).toBeLessThanOrEqual(3);
   expect(
@@ -108,14 +108,14 @@ test("ordinary percentage and count draws avoid adjacent Words and keep at least
   const terms = tokens(20);
   const doc = createDocument("d", terms.join(" "));
   for (const seed of [0, 3, 10, 150, 420]) {
-    const plan = startPractice(doc, seed, {
-      amount: { kind: "percent", value: 90 },
-    })!;
-    const indices = plan.items.map((i) => terms.indexOf(i.answer));
-    expect(indices.length).toBeGreaterThanOrEqual(6);
-    expect(indices.length).toBeLessThanOrEqual(8);
-    expect(indices.every((n, i) => !i || n - indices[i - 1]! > 1)).toBe(true);
-    expect(plan.shortfall).toBe("context");
+    for (const amount of [count(18), { kind: "percent", value: 90 }] as const) {
+      const plan = startPractice(doc, seed, { amount })!;
+      const indices = plan.items.map((i) => terms.indexOf(i.answer));
+      expect(indices.length).toBeGreaterThanOrEqual(6);
+      expect(indices.length).toBeLessThanOrEqual(8);
+      expect(indices.every((n, i) => !i || n - indices[i - 1]! > 1)).toBe(true);
+      expect(plan.shortfall).toBe("context");
+    }
   }
 });
 
@@ -158,3 +158,33 @@ test("after overlapping regex matches compete, another available extraction can 
   expect(plan.items.map((i) => i.answer)).toEqual(["Word one", "Second"]);
   expect(plan.shortfall).toBeNull();
 });
+test("backfilling retains the selected winner even when an unselected extraction spans both answers", () => {
+  const plan = startPractice(createDocument("d", "Alpha Beta Gamma Delta"), 1, {
+    clozeType: "custom",
+    amount: count(2),
+    rules: ["Alpha Beta", "Beta", "Beta Gamma Delta", "Gamma Delta"].map(
+      (pattern) => ({ kind: "extract", pattern, enabled: true, flags: "u" }),
+    ),
+  })!;
+  expect(plan.items.map((i) => i.answer)).toEqual([
+    "Alpha Beta",
+    "Gamma Delta",
+  ]);
+});
+test.each([
+  "Redis Redis. Redis stores cache data safely.",
+  "Redis Redis cache stores data.",
+  "Redis. Redis stores cache data safely.",
+])(
+  "ordinary Words avoid erasing or clustering in short sentences in %s",
+  (source) => {
+    const plan = startPractice(createDocument("d", source), 0, {
+      amount: count(1),
+    })!;
+    expect(plan.items[0]!.answer).not.toBe("Redis");
+    expect(
+      startPractice(createDocument("d", source), 0, { amount: all })!.items[0]!
+        .answer,
+    ).toBe("Redis");
+  },
+);

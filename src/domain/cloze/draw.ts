@@ -51,15 +51,26 @@ export function selectItems(
     custom.length < manual.length + chosen.length &&
     chosen.length < extracted.length
   ) {
-    // Only expand the draw if a collision removed a whole item. Restore all
-    // occurrences for the final winners before resolving their shared spans.
-    const winners = resolveExtractions([...manual, ...extracted]);
-    const eligible = new Set(winners.map((item) => item.key));
-    const alternatives = extracted.filter((item) => eligible.has(item.key));
-    custom = resolveExtractions([
-      ...manual,
-      ...drawAutomatic(alternatives, available, seed),
-    ]);
+    // Refill only the vacated slots. Unselected extractions cannot displace
+    // winners, and the final draw gets all its surviving occurrences.
+    const claimed = reservedBy(custom);
+    const selected = new Set(chosen);
+    const alternatives = extracted
+      .filter((item) => !selected.has(item))
+      .map((item) => ({
+        ...item,
+        occurrences: item.occurrences.filter((o) => !claimed(o)),
+      }))
+      .filter((item) => item.occurrences.length);
+    const eligible = new Set(
+      resolveExtractions(alternatives).map((item) => item.key),
+    );
+    const extra = drawAutomatic(
+      alternatives.filter((item) => eligible.has(item.key)),
+      target - custom.length,
+      seed,
+    );
+    custom.push(...resolveExtractions(extra));
   }
   const reserved = reservedBy(custom);
   if (custom.length && amount.kind !== "all") context.reserve(reserved);

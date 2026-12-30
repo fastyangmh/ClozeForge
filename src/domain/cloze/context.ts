@@ -1,9 +1,14 @@
 import { mapOccurrence, type eligibleRuns } from "../document/eligibility";
 import type { Occurrence } from "./spans";
-import { sentenceCandidates } from "./sentences";
+import type { sentenceCandidates } from "./sentences";
 import { wordCandidates, type StopWords, isStopWord } from "./words";
 
-type Sentence = { total: number; reserved: number; hidden: Set<number> };
+type Sentence = {
+  standalone: boolean;
+  total: number;
+  reserved: number;
+  hidden: Set<number>;
+};
 type Place = { sentence: Sentence; index: number };
 
 export function wordContext() {
@@ -11,10 +16,17 @@ export function wordContext() {
   function indexRun(
     run: ReturnType<typeof eligibleRuns>[number],
     stops: StopWords,
+    sentences: ReturnType<typeof sentenceCandidates>,
   ) {
-    const sentences = sentenceCandidates(run.text);
+    const standalone =
+      sentences.length === 1 && sentences[0]!.segment === run.text.trim();
     let current = 0;
-    let sentence: Sentence = { total: 0, reserved: 0, hidden: new Set() };
+    let sentence: Sentence = {
+      standalone,
+      total: 0,
+      reserved: 0,
+      hidden: new Set(),
+    };
     const result = [];
     for (const { segment, index } of wordCandidates(run.text, {
       chinese: false,
@@ -25,7 +37,7 @@ export function wordContext() {
         index >= sentences[current + 1]!.index
       ) {
         current++;
-        sentence = { total: 0, reserved: 0, hidden: new Set() };
+        sentence = { standalone, total: 0, reserved: 0, hidden: new Set() };
       }
       // Visible stop words still provide context even if they cannot be hidden.
       const place = { sentence, index: sentence.total++ };
@@ -51,10 +63,16 @@ export function wordContext() {
       additions.set(sentence, list);
     }
     let contextual = false;
-    for (const [{ total, reserved, hidden }, indices] of additions) {
+    for (const [
+      { standalone, total, reserved, hidden },
+      indices,
+    ] of additions) {
       // An isolated vocabulary label can repeat elsewhere in the note. Judge
       // the group against every sentence that contains surrounding words.
-      if (total === indices.length) continue;
+      if (total === indices.length) {
+        if (!standalone) return false;
+        continue;
+      }
       contextual = true;
       const limit = Math.max(1, Math.floor(total * 0.4));
       // A synchronized pair cannot be split. Allow rounding up for this first
@@ -62,6 +80,13 @@ export function wordContext() {
       const budget =
         !hidden.size && indices.length === 2 ? Math.ceil(total * 0.4) : limit;
       if (reserved + hidden.size + indices.length > budget) return false;
+      // Dense runs of a repeated answer leave little nearby context even
+      // when the group would just fit the sentence budget.
+      if (
+        indices.length * 3 >= total &&
+        indices.some((n, i) => indices[i + 1] === n + 1)
+      )
+        return false;
       for (const index of indices) {
         if (hidden.has(index - 1) || hidden.has(index + 1)) return false;
       }

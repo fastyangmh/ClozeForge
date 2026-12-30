@@ -5,7 +5,7 @@ import {
   beginRetry,
   restorePractice,
 } from "../features/practice/session";
-import { startPractice } from "../domain/cloze/practice";
+import { itemKey, startPractice } from "../domain/cloze/practice";
 import { usePreferences, preferenceValues } from "../app/preferences";
 import { version } from "../../package.json";
 
@@ -465,7 +465,7 @@ test("a fixed target, shortfall reason and ignored item IDs survive transfer wit
     name: "pairs",
     source: "Alpha Beta. Gamma Delta. Echo Foxtrot.",
   });
-  const ignoredKeys = [JSON.stringify([doc.id, "word", "Alpha"])];
+  const ignoredKeys = [itemKey(doc.id, "word", "Alpha")];
   const amount = { kind: "count", value: 5 } as const;
   const plan = startPractice(doc, 0, { amount, ignoredKeys })!;
   expect(plan.shortfall).toBe("context");
@@ -482,6 +482,13 @@ test("a fixed target, shortfall reason and ignored item IDs survive transfer wit
   expect((await second.loadPreferences())?.amount).toEqual(amount);
   expect(await second.readPractice()).toEqual(session.snapshot());
   const changed = JSON.parse(exported);
+  for (const field of ["amount", "ignoredKeys", "target", "shortfall"]) {
+    const incomplete = JSON.parse(exported);
+    delete incomplete.plans[0][field];
+    await expect(
+      second.previewBackup(JSON.stringify(incomplete)),
+    ).rejects.toThrow();
+  }
   changed.plans[0].ignoredKeys.push(plan.items[0]!.key);
   await expect(second.previewBackup(JSON.stringify(changed))).rejects.toThrow();
 });
