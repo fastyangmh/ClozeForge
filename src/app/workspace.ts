@@ -299,6 +299,10 @@ export function createWorkspace(
     edit,
     readDocument: (id: string) => storage.readDocument(id),
     previewDocument,
+    async documentSettings(id: string) {
+      await writes;
+      return pending.get(id)?.next ?? (await storage.readDraw(id)) ?? defaults;
+    },
     applyingDraw: () => applying,
     applyDefaults: () => {
       state.setState((s) => ({ drawRevision: s.drawRevision + 1 }));

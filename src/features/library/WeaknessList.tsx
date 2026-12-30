@@ -1,0 +1,177 @@
+import { useMemo, useState } from "react";
+import { useAnalysis } from "../../app/useAnalysis";
+import type { Labels } from "../../app/preferences";
+import { Button } from "../../app/ui/Button";
+import type { Workspace } from "../../app/workspace";
+import { itemType } from "../../domain/cloze/identity";
+import type { DrawSettings } from "../../domain/cloze/practice";
+import type { HistoryEntry } from "../../domain/learning/history";
+import { rankWeakness, type Weakness } from "../../domain/learning/weakness";
+import { practiceSeed } from "../../infrastructure/random";
+import { AnalysisStatus } from "../practice/Analysis";
+import { RuleEditor } from "../practice/RuleEditor";
+import { percent } from "../practice/Rates";
+
+function Evidence({ item, t }: { item: Weakness; t: Labels }) {
+  const type = itemType(item.key);
+  const outcomes = {
+    recalled: t.recalledLabel,
+    assisted: t.assistedLabel,
+    forgotten: t.forgotten,
+    selfAssessed: t.selfAssessed,
+    unanswered: t.unanswered,
+  };
+  return (
+    <li className="space-y-2 py-4 text-sm">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-2">
+          <strong className="text-base whitespace-pre-wrap wrap-anywhere">
+            {item.answer}
+          </strong>
+          <span className="text-muted">
+            {type === "custom" ? t.customType : t[type]}
+          </span>
+        </div>
+        <span className="rounded-md bg-accent px-2 py-1 font-semibold text-primary">
+          {t.levels[item.level]}
+        </span>
+      </div>
+      <p className="font-medium">{t.reasons[item.reason]}</p>
+      {item.recent.length > 0 && (
+        <p className="text-primary">
+          {item.recent.map((outcome) => outcomes[outcome]).join(" → ")}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-x-4 gap-y-1 tabular-nums text-muted">
+        <span>
+          {t.forgettingCount} {item.forgettingCount}
+        </span>
+        <span>
+          {t.lifetimeRecall} {percent(item.lifetimeRecall)}
+        </span>
+        {item.lastPracticedAt !== null && (
+          <>
+            <span>
+              {t.recentRecall} {percent(item.recentRecall)}
+            </span>
+            <span>
+              {t.recentForgotten} {percent(item.recentForgetting)}
+            </span>
+            <span>
+              {t.recentHints} {percent(item.recentHintUse)}
+            </span>
+            <span>
+              {t.lastPractice}{" "}
+              {new Date(item.lastPracticedAt).toLocaleDateString(
+                document.documentElement.lang || undefined,
+              )}
+            </span>
+          </>
+        )}
+      </div>
+    </li>
+  );
+}
+
+type Props = {
+  id: string;
+  workspace: Workspace;
+  records: readonly HistoryEntry[];
+  t: Labels;
+};
+export function WeaknessList({ id, workspace, records, t }: Props) {
+  const [seed] = useState(practiceSeed);
+  const [limit, setLimit] = useState(10);
+  const [candidates, setCandidates] =
+    useState<{ key: string; answer: string }[]>();
+  const [editing, setEditing] = useState(false);
+  const [settings, setSettings] = useState<DrawSettings>();
+  const analysis = useAnalysis((plan) => {
+    setEditing(false);
+    setCandidates(plan.items.map(({ key, answer }) => ({ key, answer })));
+  });
+  const ranked = useMemo(
+    () => rankWeakness(id, records, seed, candidates),
+    [id, records, seed, candidates],
+  );
+  function includeNew() {
+    void analysis.run(async () => {
+      const current = settings ?? (await workspace.documentSettings(id));
+      setSettings(current);
+      return {
+        document: await workspace.readDocument(id),
+        settings: { ...current, amount: { kind: "all" } },
+      };
+    });
+  }
+  return (
+    <section
+      aria-labelledby="weakness-levels"
+      className="space-y-3 rounded-2xl border border-line bg-panel p-5 sm:p-7"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 id="weakness-levels" className="text-lg font-semibold">
+          {t.weaknessLevels}
+        </h3>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={
+            analysis.status === "analyzing" || analysis.status === "saving"
+          }
+          onClick={
+            candidates
+              ? () => {
+                  setCandidates(undefined);
+                  setLimit(10);
+                }
+              : includeNew
+          }
+        >
+          {candidates ? t.removeNew : t.includeNew}
+        </Button>
+      </div>
+      <p className="text-sm text-muted">
+        {t.weaknessBasis} {t.weaknessRank}
+      </p>
+      {(analysis.issue || editing) && settings && (
+        <RuleEditor
+          rules={settings.rules}
+          t={t}
+          analysis={analysis}
+          retry={includeNew}
+          onDraft={() => setEditing(true)}
+          onChange={(rules) => {
+            setEditing(true);
+            analysis.cancel();
+            setSettings({ ...settings, rules });
+          }}
+        />
+      )}
+      <AnalysisStatus
+        t={t}
+        analysis={analysis}
+        clozeType={settings?.clozeType ?? "word"}
+        retry={includeNew}
+      />
+      {ranked.length === 0 ? (
+        <p className="text-muted">{t.noHistory}</p>
+      ) : (
+        <ol className="divide-y divide-line border-t border-line">
+          {ranked.slice(0, limit).map((item) => (
+            <Evidence key={item.key} item={item} t={t} />
+          ))}
+        </ol>
+      )}
+      {ranked.length > limit && (
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => setLimit(limit + 10)}
+        >
+          {t.moreItems}
+        </Button>
+      )}
+    </section>
+  );
+}

@@ -1,3 +1,4 @@
+import { WeaknessList } from "./WeaknessList";
 import { useEffect, useState } from "react";
 import { useStore } from "zustand";
 import type { Labels } from "../../app/preferences";
@@ -58,24 +59,16 @@ export function DocumentView({ t, workspace, documentId, history }: Props) {
             </span>
           </div>
           <Rates t={t} rates={stats.rates} />
-          {stats.forgetting.length > 0 && (
-            <ul className="divide-y divide-line border-t border-line">
-              {stats.forgetting.map((row) => (
-                <li
-                  key={row.key}
-                  className="flex flex-wrap justify-between gap-2 py-3"
-                >
-                  <span className="font-medium whitespace-pre-wrap wrap-anywhere">
-                    {row.answer}
-                  </span>
-                  <span className="text-sm text-muted">
-                    {t.forgettingCount} {row.count}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
         </section>
+      )}
+      {id && (
+        <WeaknessList
+          key={id}
+          id={id}
+          workspace={workspace}
+          records={history.records}
+          t={t}
+        />
       )}
       {id && (
         <section aria-labelledby="practice-history">

@@ -1,3 +1,4 @@
+import { seededOrder } from "../seededOrder";
 import { targetCount, type Amount } from "./amount";
 import type { wordContext } from "./context";
 import type { ClozeType } from "./selection";
@@ -19,10 +20,7 @@ export function selectItems(
   recency?: ReadonlyMap<string, number>,
 ) {
   const order = (pool: PracticeItem[]) => {
-    const shuffled = Array.from(
-      drawIndices(pool.length, pool.length, seed),
-      (index) => pool[index]!,
-    );
+    const shuffled = seededOrder(pool, seed);
     if (recency?.size) {
       const last = (item: PracticeItem) => recency.get(item.key) ?? -1;
       shuffled.sort((a, b) => last(a) - last(b));
@@ -174,22 +172,4 @@ function documentOrder(a: PracticeItem, b: PracticeItem) {
   const first = a.occurrences[0]!.spans[0]!,
     second = b.occurrences[0]!.spans[0]!;
   return first.nodeOffset - second.nodeOffset || first.start - second.start;
-}
-
-// Partial shuffle. Preserve first-appearance order when applying the selection.
-function drawIndices(size: number, count: number, seed: number) {
-  const swaps = new Map<number, number>();
-  const selected = new Set<number>();
-  let state = seed >>> 0;
-  for (let remaining = size; selected.size < count; remaining--) {
-    // Keep the initial seed mapping. Use the full state for later draws to avoid correlated low bits.
-    const index =
-      remaining === size
-        ? state % remaining
-        : Math.floor((state / 2 ** 32) * remaining);
-    selected.add(swaps.get(index) ?? index);
-    swaps.set(index, swaps.get(remaining - 1) ?? remaining - 1);
-    state = (Math.imul(1664525, state) + 1013904223) >>> 0;
-  }
-  return selected;
 }

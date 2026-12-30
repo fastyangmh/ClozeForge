@@ -1,3 +1,5 @@
+import { itemKey } from "./identity";
+export { itemKey } from "./identity";
 import { wordContext } from "./context";
 import { legacyPercentage, defaultAmount, type Amount } from "./amount";
 import { applyRules, type RegexRule, type RuleProgress } from "./rules";
@@ -41,10 +43,6 @@ export type PracticeSettings = {
   stopWords?: StopWords;
   grading?: Grading;
 };
-
-export function itemKey(documentId: string, type: ClozeType, answer: string) {
-  return JSON.stringify([documentId, type, answer]);
-}
 
 export function startPractice(
   document: Document,
