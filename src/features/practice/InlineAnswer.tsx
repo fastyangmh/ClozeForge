@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { useId, useLayoutEffect, useRef } from "react";
 import { useStore } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import type { Labels } from "../../app/preferences";
 import { Button } from "../../app/ui/Button";
 import { isMultiline, type ActivePractice, type Piece } from "./session";
@@ -39,22 +40,38 @@ export function InlineAnswer({
   const Field = multiline ? "textarea" : "input";
   const clueId = useId();
 
-  const state = useStore(item.progress, (value) =>
-    isFirstSpan || value.outcome !== "unanswered" ? value : null,
+  const { progress } = item;
+  const state = useStore(
+    progress,
+    useShallow(({ outcome, composing, incorrect, hints, revealedFrom }) =>
+      isFirstSpan || outcome !== "unanswered"
+        ? { outcome, composing, incorrect, hints, revealedFrom }
+        : null,
+    ),
   );
+  // Drafts may be shared by thousands of fields. Mirror only the text on
+  // each keystroke. Never reset the selection or IME of the typing field.
   useLayoutEffect(() => {
     const field = input.current;
-    if (
-      !(field instanceof HTMLTextAreaElement) ||
-      window.CSS?.supports?.("field-sizing", "content")
-    )
-      return;
-    field.style.height = "auto";
-    field.style.height =
-      field.scrollHeight + field.offsetHeight - field.clientHeight + "px";
-  }, [state?.draft]);
+    if (!field) return;
+    const measure =
+      field instanceof HTMLTextAreaElement &&
+      !window.CSS?.supports?.("field-sizing", "content");
+    const mirror = (draft: string) => {
+      if (field.value !== draft) field.value = draft;
+      if (measure) {
+        field.style.height = "auto";
+        field.style.height =
+          field.scrollHeight + field.offsetHeight - field.clientHeight + "px";
+      }
+    };
+    mirror(progress.getState().draft);
+    return progress.subscribe((next, previous) => {
+      if (next.draft !== previous.draft) mirror(next.draft);
+    });
+  }, [progress, state?.outcome]);
   if (!state) return null;
-  const { draft, incorrect, hints } = state;
+  const { incorrect, hints } = state;
   if (state.outcome !== "unanswered") {
     const forgotten = state.outcome === "forgotten";
     const Icon = outcomeIcons[state.outcome];
@@ -151,7 +168,6 @@ export function InlineAnswer({
                 .filter(Boolean)
                 .join(" ") || undefined
             }
-            value={draft}
             {...privateInput}
             autoCapitalize="off"
             className="resize-none [&:is(textarea)]:[field-sizing:content] scroll-mb-52 w-full min-w-0 rounded-md border border-primary bg-background pr-8 pl-2 py-1 font-normal aria-invalid:border-red-500"

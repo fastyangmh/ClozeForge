@@ -114,6 +114,10 @@ and run the full Chromium suite and cross-engine accessibility checks. See the
 Leave port 4173 free for tests.
 `pnpm check` builds the app before running these tests.
 
+After the browser suite, `pnpm check` runs [performance checks](docs/testing/performance.md)
+in a single Chromium worker. To repeat just those checks, run `pnpm build`
+followed by `pnpm test:performance`.
+
 The single package contains the React entry point in `src/app`, workflows in
 `src/features`, framework-independent rules in `src/domain` and browser adapters
 in `src/infrastructure`.
