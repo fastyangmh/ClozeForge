@@ -13,5 +13,6 @@
     "isolatedModules": true,
     "noEmit": true
   },
+  "exclude": ["src/infrastructure/service-worker.ts"],
   "include": ["src", "e2e", "test", "*.config.ts"]
 }

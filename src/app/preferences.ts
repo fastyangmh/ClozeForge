@@ -105,6 +105,7 @@ const messages = {
     settings: "Settings",
     offline: {
       install: "Install ClozeForge",
+      reload: "Reload this page normally to enable offline use.",
       installFailed: "Installation failed. Try again from the browser menu.",
       instructions:
         "To install, use your browser’s Install or Add to Home Screen option if available. Reopen this address in the same browser and profile to access your library.",
@@ -584,6 +585,7 @@ const messages = {
     settings: "設定",
     offline: {
       install: "安裝 ClozeForge",
+      reload: "請以一般方式重新載入頁面，啟用離線功能。",
       installFailed: "安裝失敗。請從瀏覽器選單重試。",
       instructions:
         "若瀏覽器支援，可選擇「安裝」或「加入主畫面」。請以相同瀏覽器和使用者設定檔重開此網址，存取原有文件庫。",

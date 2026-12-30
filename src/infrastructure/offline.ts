@@ -1,19 +1,29 @@
+import type { OfflineAction, OfflineResponse } from "./offline-protocol";
 export interface Offline {
-  status: "preparing" | "ready" | "unavailable";
+  status: "preparing" | "ready" | "unavailable" | "reload";
   waiting: ServiceWorker | null;
 }
 
-function ask(worker: ServiceWorker, action: "check" | "activate") {
-  return new Promise<string>((resolve) => {
+function ask(worker: ServiceWorker, action: OfflineAction) {
+  return new Promise<OfflineResponse>((resolve) => {
     const { port1, port2 } = new MessageChannel();
-    function finish(answer: string) {
+    function finish(answer: OfflineResponse) {
       clearTimeout(timer);
       port1.close();
       resolve(answer);
     }
     const timer = setTimeout(() => finish("failed"), 15000);
-    port1.onmessage = (event) => finish(event.data);
-    worker.postMessage(action, [port2]);
+    port1.onmessage = ({ data }: MessageEvent<unknown>) =>
+      finish(
+        data === "ready" || data === "tabs" || data === "activating"
+          ? data
+          : "failed",
+      );
+    try {
+      worker.postMessage(action, [port2]);
+    } catch {
+      finish("failed");
+    }
   });
 }
 
@@ -53,7 +63,10 @@ export function watchOffline(next: (snapshot: Offline) => void) {
       inspect();
       async function check() {
         const worker = service.controller;
-        if (!worker || worker !== registration.active) return;
+        if (!worker || worker !== registration.active) {
+          if (registration.active?.state === "activated") publish("reload");
+          return;
+        }
         const answer = await ask(worker, "check");
         if (worker === service.controller)
           publish(answer === "ready" ? "ready" : "unavailable");
@@ -63,7 +76,7 @@ export function watchOffline(next: (snapshot: Offline) => void) {
         window.addEventListener("online", check, { signal });
         window.addEventListener("focus", check, { signal });
         await check();
-      }
+      } else publish("unavailable");
     } catch {
       publish("unavailable");
     }

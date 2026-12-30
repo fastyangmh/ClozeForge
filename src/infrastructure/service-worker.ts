@@ -1,3 +1,5 @@
+type OfflineAction = import("./offline-protocol").OfflineAction;
+type OfflineResponse = import("./offline-protocol").OfflineResponse;
 // The static build supplies this list. Never collect runtime requests or learner data.
 declare const build: { version: string; assets: [string, string][] };
 const sw = globalThis as unknown as ServiceWorkerGlobalScope;
@@ -24,6 +26,13 @@ sw.addEventListener("install", (event) => event.waitUntil(install()));
 sw.addEventListener("activate", (event) =>
   event.waitUntil(
     (async () => {
+      // The browser can also activate a waiting worker after the last tab closes.
+      // Keep previous assets as a fallback if this installation was evicted.
+      try {
+        await check();
+      } catch {
+        return;
+      }
       for (const key of await caches.keys()) {
         if (key.startsWith(prefix) && key !== cacheName)
           await caches.delete(key);
@@ -40,11 +49,26 @@ sw.addEventListener("fetch", (event) => {
   url.hash = "";
   if (request.mode === "navigate") url.search = "";
   const key = url.href === scope ? index : url.href;
-  if (!urls.has(key)) return;
-  event.respondWith(
-    caches.match(key, { cacheName }).then((hit) => hit ?? fetch(request)),
-  );
+  if (!urls.has(key) && !key.startsWith(scope + "assets/")) return;
+  event.respondWith(fromCache(key).then((hit) => hit ?? fetch(request)));
 });
+
+async function fromCache(key: string) {
+  try {
+    const hit = await caches.match(key, { cacheName });
+    if (hit || sw.registration.waiting || sw.registration.installing)
+      return hit;
+    // Only caches of this application and scope can supply a missing asset.
+    for (const name of await caches.keys()) {
+      if (!name.startsWith(prefix) || name === cacheName) continue;
+      const previous = await caches.match(key, { cacheName: name });
+      if (previous) return previous;
+    }
+  } catch {
+    // A browser can revoke access to Cache Storage between visits.
+  }
+  return undefined;
+}
 
 async function check() {
   const cache = await caches.open(cacheName);
@@ -55,24 +79,29 @@ async function check() {
 async function reply(event: ExtendableMessageEvent) {
   const port = event.ports[0];
   if (!port) return;
+  const data: unknown = event.data;
+  if (data !== "check" && data !== "activate") return;
+  const action: OfflineAction = data;
+  const respond = (result: OfflineResponse) => port.postMessage(result);
   try {
-    if (event.data === "check") {
+    if (action === "check") {
       await check();
-      port.postMessage("ready");
-    } else if (event.data === "activate") {
+      respond((await caches.match(index, { cacheName })) ? "ready" : "failed");
+    } else {
       const windows = await sw.clients.matchAll({
         type: "window",
         includeUncontrolled: true,
       });
       if (windows.filter((client) => client.url.startsWith(scope)).length > 1) {
-        port.postMessage("tabs");
+        respond("tabs");
         return;
       }
+      await check();
       await sw.skipWaiting();
-      port.postMessage("activating");
+      respond("activating");
     }
   } catch {
-    port.postMessage("failed");
+    respond("failed");
   }
 }
 sw.addEventListener("message", (event) => event.waitUntil(reply(event)));

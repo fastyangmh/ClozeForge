@@ -46,7 +46,7 @@ function offlineBuild(): Plugin {
     apply: "build",
     async writeBundle({ dir }, bundle) {
       if (!dir) throw new Error("Missing build directory");
-      const path = "worker/service-worker.ts";
+      const path = "src/infrastructure/service-worker.ts";
       const { code } = await transformWithOxc(
         await readFile(path, "utf8"),
         path,

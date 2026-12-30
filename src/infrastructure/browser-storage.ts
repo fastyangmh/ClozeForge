@@ -1,3 +1,4 @@
+import { watchOffline, watchInstall, applyUpdate } from "./offline";
 function manager() {
   try {
     return navigator.storage;
@@ -25,6 +26,9 @@ function watchEstimate(next: (value: StorageEstimate | undefined) => void) {
 }
 
 export const browserStorage = {
+  watchOffline,
+  watchInstall,
+  applyUpdate,
   watchEstimate,
   canRequest: () => typeof manager()?.persist === "function",
   async persisted() {

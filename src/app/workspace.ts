@@ -588,8 +588,7 @@ export function createWorkspace(
         !proposal &&
         !invalidated &&
         !restoring &&
-        practice.current.getState()?.lifecycle.getState().status !==
-          "inProgress"
+        !practice.inProgress()
       );
     },
     editors,

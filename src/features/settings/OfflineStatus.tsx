@@ -1,12 +1,7 @@
 import { useEffect, useState } from "react";
 import { CloudOff, CloudCheck, CloudDownload } from "lucide-react";
-import {
-  watchOffline,
-  applyUpdate,
-  watchInstall,
-  type Offline,
-  type InstallOffer,
-} from "../../infrastructure/offline";
+import type { Route } from "../../app/navigation";
+import type { Offline, InstallOffer } from "../../infrastructure/offline";
 import type { Labels } from "../../app/preferences";
 import type { Workspace } from "../../app/workspace";
 import { Button } from "../../app/ui/Button";
@@ -19,18 +14,19 @@ export function OfflineStatus({
   onApplying,
 }: {
   t: Labels;
-  route: string;
+  route: Route;
   workspace: Workspace;
   inProgress: boolean;
   onApplying: (busy: boolean) => void;
 }) {
+  const { watchOffline, watchInstall, applyUpdate } = workspace.browser;
   const [{ status, waiting }, setOffline] = useState<Offline>({
     status: "preparing",
     waiting: null,
   });
-  useEffect(() => watchOffline(setOffline), []);
+  useEffect(() => watchOffline(setOffline), [watchOffline]);
   const [offer, setOffer] = useState<InstallOffer | null>(null);
-  useEffect(() => watchInstall(setOffer), []);
+  useEffect(() => watchInstall(setOffer), [watchInstall]);
   const [error, setError] = useState<
     "failed" | "tabs" | "save" | "installFailed" | null
   >(null);

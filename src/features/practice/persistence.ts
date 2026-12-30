@@ -216,6 +216,8 @@ export function createPracticeWorkspace(storage: PracticeStorage) {
   }
   return {
     current,
+    inProgress: () =>
+      current.getState()?.lifecycle.getState().status === "inProgress",
     locked,
     synchronize,
     takeOver: async () => {

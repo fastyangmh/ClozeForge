@@ -163,3 +163,17 @@ test("cache includes the install assets, fonts and lazy chunks, and detects evic
     await page.evaluate(async () => (await caches.match("icon-192.png"))?.ok),
   ).toBe(true);
 });
+
+test("a force reload bypassing an active worker explains how to resume offline use", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByText("Ready offline", { exact: true }).waitFor();
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator.serviceWorker, "controller", {
+      value: null,
+    }),
+  );
+  await page.reload();
+  await expect(page.getByText(/Reload.*offline/)).toBeVisible();
+});
