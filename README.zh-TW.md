@@ -4,7 +4,7 @@
 
 **把 Markdown 筆記變成主動回憶練習。** ClozeForge 是一款規劃中的本機優先網頁應用程式，適合習慣用 Markdown 整理技術筆記的人。你可以直接在原文中作答，卡住時逐步取得提示，再集中複習想不起來的內容。
 
-> **專案進度 — 已完成產品設計，尚待實作。** 目前提供產品規格與架構決策。首個可執行版本、安裝步驟和 Docker 映像檔都還在規劃中。第一張工單是[建立應用程式開發與驗證環境](https://github.com/fastyangmh/ClozeForge/issues/2)。
+> **專案進度 — 應用程式基礎。** 已提供靜態應用程式骨架與本機驗證流程。下列學習功能仍在規劃中。
 
 ## 一次練習會如何進行
 
@@ -34,24 +34,47 @@ Redis 預設使用連接埠 6379。
 
 [核心 MVP 規格與子議題](https://github.com/fastyangmh/ClozeForge/issues/1) 記錄驗收條件及前置工作。以下版本均為規劃目標。
 
-| 階段 | 預計交付 | 起始議題 |
-|---|---|---|
-| M0～M1 · 0.1 alpha | 應用程式骨架與第一份單詞練習 | [#2](https://github.com/fastyangmh/ClozeForge/issues/2) |
-| M2 · 0.2 alpha | 提示、自我評分、報告與重試 | [#10](https://github.com/fastyangmh/ClozeForge/issues/10) |
-| M3 · 0.3 alpha | 本機文件庫、恢復進度與初版備份 | [#14](https://github.com/fastyangmh/ClozeForge/issues/14) |
-| M4 · 0.4 alpha | 句子、自訂挖空、正規表示式與背景分析 | [#18](https://github.com/fastyangmh/ClozeForge/issues/18) |
-| M5 · 0.5 alpha | 顯示弱點判定依據並針對弱點複習 | [#24](https://github.com/fastyangmh/ClozeForge/issues/24) |
-| M6 · 0.6 beta | 文件版本、還原與資料完整性 | [#27](https://github.com/fastyangmh/ClozeForge/issues/27) |
-| M7 · 0.7 beta | 離線、無障礙、隱私及部署驗證 | [#33](https://github.com/fastyangmh/ClozeForge/issues/33) |
-| 1.0 發布前驗證 | 核對發布條件並完成 14 天個人試用 | [#38](https://github.com/fastyangmh/ClozeForge/issues/38) |
+| 階段               | 預計交付                             | 起始議題                                                  |
+| ------------------ | ------------------------------------ | --------------------------------------------------------- |
+| M0～M1 · 0.1 alpha | 應用程式骨架與第一份單詞練習         | [#2](https://github.com/fastyangmh/ClozeForge/issues/2)   |
+| M2 · 0.2 alpha     | 提示、自我評分、報告與重試           | [#10](https://github.com/fastyangmh/ClozeForge/issues/10) |
+| M3 · 0.3 alpha     | 本機文件庫、恢復進度與初版備份       | [#14](https://github.com/fastyangmh/ClozeForge/issues/14) |
+| M4 · 0.4 alpha     | 句子、自訂挖空、正規表示式與背景分析 | [#18](https://github.com/fastyangmh/ClozeForge/issues/18) |
+| M5 · 0.5 alpha     | 顯示弱點判定依據並針對弱點複習       | [#24](https://github.com/fastyangmh/ClozeForge/issues/24) |
+| M6 · 0.6 beta      | 文件版本、還原與資料完整性           | [#27](https://github.com/fastyangmh/ClozeForge/issues/27) |
+| M7 · 0.7 beta      | 離線、無障礙、隱私及部署驗證         | [#33](https://github.com/fastyangmh/ClozeForge/issues/33) |
+| 1.0 發布前驗證     | 核對發布條件並完成 14 天個人試用     | [#38](https://github.com/fastyangmh/ClozeForge/issues/38) |
 
 MVP 後續規劃包含可重複使用的練習設定檔、跨文件複習與間隔重複。各階段範圍請參閱產品規格中的 P1～P3。
 
-## 開發與部署規劃
+## 本機開發
 
-前端將使用 React、嚴格模式 TypeScript、Vite 與 pnpm，搭配 Tailwind CSS、shadcn/ui、Lucide 和 Zustand。獨立於前端框架的核心模組會使用 unified/remark 與 `Intl.Segmenter`，透過 Web Worker 隔離耗時分析與正規表示式運算，並由 Dexie 管理 IndexedDB。測試工具包含 Vitest、Testing Library、Playwright 及 GitHub Actions。
+使用 Node.js 24 LTS（見 `.nvmrc`）與 pnpm 10.34.10（`npm install --global pnpm@10.34.10`）。
+首次設定或升級 Playwright 時，安裝專案套件後執行
+`pnpm exec playwright install --with-deps chromium`，安裝對應的 Chromium 與系統函式庫。
+若已有系統函式庫，只需執行 `pnpm exec playwright install chromium`。
 
-M0 將加入本機開發指令。M7 將說明如何在本機、靜態網站主機或 Docker Compose 上部署同一份建置結果。要支援離線啟動，需透過 HTTPS 或 localhost 完成初次快取。容器只提供應用程式檔案，各自的文件庫保存在瀏覽器。
+使用 WSL 時，建議將專案放在 Linux 檔案系統，避免從掛載的 Windows 磁碟載入套件時發生測試程序啟動逾時。
+
+備妥上述環境後，在乾淨的工作目錄執行以下指令。
+
+```sh
+pnpm install --frozen-lockfile
+pnpm check
+```
+
+所有檢查均在本機執行，任一步驟失敗即以非零狀態碼結束。可分別執行
+`pnpm lint`、`pnpm format:check`、`pnpm typecheck` 與 `pnpm test:coverage`。
+Vitest 執行單元與整合測試，行、陳述式、函式及分支覆蓋率各需達 80%。
+使用 `pnpm test` 可快速執行測試，`pnpm format` 可套用格式。
+
+執行 `pnpm dev` 啟動開發伺服器。`pnpm build` 將靜態應用程式輸出至 `dist/`。
+建置後可執行 `pnpm preview` 預覽，或使用 `pnpm test:e2e` 自動啟動獨立預覽，
+以 Chromium 驗證桌面及行動版。測試時請保留 4173 連接埠。
+`pnpm check` 會先建置再執行瀏覽器測試。
+
+專案採單一套件，`src/app` 組裝 React 應用程式，`src/features` 放置使用者操作流程，
+`src/domain` 存放獨立於框架的領域規則，`src/infrastructure` 負責串接瀏覽器功能。
 
 參與開發前，請先閱讀[領域詞彙](GLOSSARY.md)與[相關架構決策](docs/adr/)，再選擇前置工單均已關閉的議題。依據議題中的情境撰寫行為測試，測試資料與公開報告請勿包含私人筆記。
 
