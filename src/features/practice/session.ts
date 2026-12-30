@@ -3,6 +3,7 @@ import type { PracticeSession } from "../../domain/cloze/practice";
 import { grade } from "../../domain/learning/grade";
 
 type Progress = {
+  composing: boolean;
   errors: number;
   draft: string;
   result: "correct" | "retry" | null;
@@ -15,8 +16,9 @@ type SessionItem = {
 type Piece = {
   start: number;
   end: number;
-  first: boolean;
-  primary: boolean;
+  isFirstSpan: boolean;
+  isLastSpan: boolean;
+  isFirstOccurrence: boolean;
   item: SessionItem;
 };
 
@@ -28,17 +30,19 @@ export function beginPractice(plan: PracticeSession) {
       draft: "",
       result: null,
       errors: 0,
+      composing: false,
     }));
     const item = { number: index + 1, answer, progress };
     positions += occurrences.length;
-    for (const [index, { spans }] of occurrences.entries()) {
+    for (const [occurrenceIndex, { spans }] of occurrences.entries()) {
       spans.forEach(({ nodeOffset, start, end }, part) => {
         const list = pieces.get(nodeOffset) ?? [];
         list.push({
           start,
           end,
-          first: part === 0,
-          primary: index === 0,
+          isFirstSpan: part === 0,
+          isLastSpan: part === spans.length - 1,
+          isFirstOccurrence: occurrenceIndex === 0,
           item,
         });
         pieces.set(nodeOffset, list);

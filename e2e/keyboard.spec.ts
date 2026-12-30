@@ -1,6 +1,17 @@
 import { expect, test } from "@playwright/test";
 import { watchForErrors } from "./errors";
 
+// Supply a reproducible draw while retaining browser input and composition events.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    const random = crypto.getRandomValues.bind(crypto);
+    crypto.getRandomValues = (values) =>
+      values instanceof Uint32Array && values.length === 1
+        ? values.fill(0)
+        : random(values);
+  });
+});
+
 for (const locale of ["en", "zh-TW"]) {
   test(
     "keyboard navigation and Chinese composition in " + locale,
@@ -11,14 +22,6 @@ for (const locale of ["en", "zh-TW"]) {
       await page
         .getByRole("combobox", { name: "Language" })
         .selectOption(locale);
-      // Supply a reproducible draw while retaining actual input and composition events.
-      await page.evaluate(() => {
-        const random = crypto.getRandomValues.bind(crypto);
-        crypto.getRandomValues = (values) =>
-          values instanceof Uint32Array && values.length === 1
-            ? values.fill(0)
-            : random(values);
-      });
       await page
         .getByRole("textbox")
         .fill(
@@ -76,3 +79,72 @@ for (const locale of ["en", "zh-TW"]) {
     },
   );
 }
+
+test("auto-advance keeps the next input visible after many repeated Occurrences collapse", async ({
+  page,
+}) => {
+  const errors = watchForErrors(page);
+  await page.setViewportSize({ width: 320, height: 420 });
+  await page.goto("/");
+  await page
+    .getByRole("textbox")
+    .fill(
+      "Redis Kafka\n\n" +
+        "Redis ".repeat(100) +
+        "\n\n快取 MySQL Git Rust Nginx Vim Swift Java\n\n" +
+        "the ".repeat(500),
+    );
+  await page.getByRole("button", { name: "Start practice" }).click();
+  await page.getByRole("textbox").first().fill("Redis");
+  const field = page.getByRole("textbox");
+  await expect(field).toBeFocused();
+  await expect(field).toBeInViewport({ ratio: 1 });
+  await page.keyboard.type("wrong");
+  await page.keyboard.press("Enter");
+  await expect(field).toBeInViewport({ ratio: 1 });
+  expect(
+    await field.evaluate((node) => {
+      const box = node.getBoundingClientRect();
+      return document.elementFromPoint(box.left + 4, box.bottom - 2) === node;
+    }),
+  ).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test("expanded error feedback cannot cover a directly focused blank", async ({
+  page,
+}) => {
+  const errors = watchForErrors(page);
+  await page.setViewportSize({ width: 340, height: 667 });
+  await page.goto("/");
+  await page
+    .getByRole("textbox")
+    .fill(
+      "~~~\n" +
+        "example\n".repeat(40) +
+        "~~~\n\nRedis Kafka 快取 MySQL Git Rust Nginx Vim Swift Java\n\n" +
+        "the ".repeat(300),
+    );
+  await page.getByRole("button", { name: "Start practice" }).click();
+  const field = page.getByRole("textbox").first();
+  await field.evaluate((input) => {
+    const top = document.querySelector("footer")!.getBoundingClientRect().top;
+    window.scrollBy(0, input.getBoundingClientRect().bottom - top + 2);
+  });
+  const point = await field.evaluate((node) => {
+    const r = node.getBoundingClientRect();
+    return [r.left + 10, r.top + 10] as const;
+  });
+  await page.mouse.click(...point);
+  await page.keyboard.type("Re");
+  await page.keyboard.press("Enter");
+  await expect(field).toHaveAttribute("aria-invalid", "true");
+  await expect(field).toBeFocused();
+  expect(
+    await field.evaluate((node) => {
+      const box = node.getBoundingClientRect();
+      return document.elementFromPoint(box.left + 4, box.bottom - 2) === node;
+    }),
+  ).toBe(true);
+  expect(errors).toEqual([]);
+});

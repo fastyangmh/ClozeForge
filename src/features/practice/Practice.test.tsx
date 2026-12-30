@@ -286,6 +286,10 @@ test("a Chinese IME can replace a matching candidate and commit it before focus 
   fireEvent.compositionStart(second);
   fireEvent.input(second, { target: { value: "快取" }, isComposing: true });
   expect(second.isConnected).toBe(true);
+  expect(screen.getByRole("button", { name: "Check answer" })).toHaveProperty(
+    "disabled",
+    true,
+  );
   fireEvent.input(second, { target: { value: "快" }, isComposing: true });
   fireEvent.keyDown(second, { key: "Enter", isComposing: true, keyCode: 229 });
   expect(second.getAttribute("aria-invalid")).toBe("false");
