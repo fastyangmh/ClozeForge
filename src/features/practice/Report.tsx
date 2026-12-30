@@ -30,10 +30,10 @@ export function Report({
 }) {
   const report = history.latest;
   if (!report) return <p>{t.emptyReport}</p>;
-  const { plan, results, durationMs } = report;
+  const { plan, results } = report;
   const { counts, rates, selected, answered, weak } = summarize(results);
   const { forgetting } = history;
-  const retry = retrySummary(report, report.retries);
+  const retry = retrySummary(report);
   const metrics = [
     "recalled",
     "assisted",
@@ -59,7 +59,7 @@ export function Report({
           </div>
           <div className="text-sm text-muted">
             <p>
-              {t.duration} {duration(durationMs)}
+              {t.duration} {duration(retry.totalDurationMs)}
             </p>
             <p>
               {t.unanswered} {counts.unanswered}

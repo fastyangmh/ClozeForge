@@ -102,8 +102,9 @@ test("a forgotten primary, forgotten retry and recalled retry record one recover
     completedAt: 300,
     results: [result("recalled", 0)],
   };
-  expect(retrySummary(primary, [retry, recovery])).toEqual({
+  expect(retrySummary({ ...primary, retries: [retry, recovery] })).toEqual({
     firstForgotten: 1,
+    totalDurationMs: 60,
     rounds: 2,
     retryForgotten: 1,
     recovered: 1,

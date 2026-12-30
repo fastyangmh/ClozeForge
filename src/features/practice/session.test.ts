@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { createDocument } from "../../domain/document/document";
-import { startPractice } from "../../domain/cloze/practice";
+import { redrawPractice, startPractice } from "../../domain/cloze/practice";
 import { beginPractice, beginRetry } from "./session";
 
 test("Hint Events are recorded once per distinct stage and the complete answer earns Assisted", () => {
@@ -237,7 +237,7 @@ test("Retry Rounds reuse the original occurrences and history, without settling 
   session.assessCorrect(other);
   const primary = session.finish()!;
   const first = beginRetry(history)!;
-  expect(first.retryNumber).toBe(1);
+  expect(first.retry?.number).toBe(1);
   expect(first.plan.version).toBe(primary.plan.version);
   expect(first.items.map((i) => i.key)).toEqual([item.key]);
   expect(first.positions).toBe(2);
@@ -245,7 +245,7 @@ test("Retry Rounds reuse the original occurrences and history, without settling 
   first.finish();
   expect(first.finish()).toBeNull();
   const second = beginRetry(history)!;
-  expect(second.retryNumber).toBe(2);
+  expect(second.retry?.number).toBe(2);
   second.check(second.items[0]!, item.answer);
   const report = second.finish()!;
   expect(report.settled).toEqual(primary.settled);
@@ -271,7 +271,13 @@ test("discarding a retry preserves the previous report and a fresh draw records 
   retry.check(retry.items[0]!, item.answer);
   retry.discard();
   expect(session.history.getState().latest).toBe(primary);
-  const fresh = beginPractice(session.plan, () => 20, session.history);
+  const fresh = beginPractice(
+    redrawPractice(session.plan, 81)!,
+    () => 20,
+    session.history,
+  );
+  expect(fresh.plan.seed).toBe(81);
+  expect(fresh.retry).toBeNull();
   fresh.check(fresh.items[0]!, item.answer);
   expect(fresh.finish()?.retries).toEqual([]);
   expect(session.history.getState().records).toHaveLength(2);

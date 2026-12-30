@@ -1,10 +1,9 @@
 import {
   itemResult,
   retrySummary,
-  type RetryRound,
+  type PracticeRecord,
   updateForgettingCounts,
   settle,
-  type Settlement,
 } from "../../domain/learning/report";
 import { nextHint } from "../../domain/learning/hints";
 import {
@@ -40,7 +39,6 @@ type Piece = {
   item: SessionItem;
 };
 
-type PracticeRecord = Settlement & { retries: readonly RetryRound[] };
 export type CompletedSession = PracticeRecord & { plan: PracticeSession };
 type Lifecycle =
   | { status: "paused"; durationMs: number }
@@ -80,7 +78,7 @@ export function beginRetry(
 ) {
   const { latest } = history.getState();
   if (!latest) return null;
-  const { remaining } = retrySummary(latest, latest.retries);
+  const { remaining } = retrySummary(latest);
   if (!remaining.size) return null;
   const items = latest.plan.items.filter((item) => remaining.has(item.key));
   return beginRound({ ...latest.plan, items }, now, history, latest);
@@ -265,7 +263,7 @@ function beginRound(
   }
   return {
     plan,
-    retryNumber: original ? original.retries.length + 1 : 0,
+    retry: original ? { number: original.retries.length + 1 } : null,
     lifecycle,
     history,
     finish,

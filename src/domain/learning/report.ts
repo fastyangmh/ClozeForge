@@ -96,16 +96,18 @@ export function updateForgettingCounts(
 
 export type RetryRound = Omit<Settlement, "settled">;
 
-export function retrySummary(
-  primary: Settlement,
-  retries: readonly RetryRound[],
-) {
+export type PracticeRecord = Settlement & { retries: readonly RetryRound[] };
+
+export function retrySummary(primary: PracticeRecord) {
+  const { retries } = primary;
+  let totalDurationMs = primary.durationMs;
   const remaining = new Set(
     primary.settled.filter((r) => r.outcome === "forgotten").map((r) => r.key),
   );
   const firstForgotten = remaining.size;
   let retryForgotten = 0;
   for (const retry of retries) {
+    totalDurationMs += retry.durationMs;
     for (const { key, outcome } of retry.results) {
       if (!remaining.has(key)) continue;
       if (outcome === "forgotten") retryForgotten++;
@@ -114,6 +116,7 @@ export function retrySummary(
   }
   return {
     firstForgotten,
+    totalDurationMs,
     rounds: retries.length,
     retryForgotten,
     recovered: firstForgotten - remaining.size,

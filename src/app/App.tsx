@@ -57,7 +57,7 @@ export function App() {
   }
   const status = session?.lifecycle.getState().status;
   const retryOpen =
-    !!session?.retryNumber && (status === "paused" || status === "inProgress");
+    session?.retry != null && (status === "paused" || status === "inProgress");
   function retry() {
     if (!retryOpen) {
       if (session && !confirmDiscard(session, t)) return;

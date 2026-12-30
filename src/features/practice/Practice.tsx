@@ -117,11 +117,7 @@ function Feedback({ session, t }: Props) {
 export function confirmDiscard(session: ActivePractice, t: Labels) {
   const status = session.lifecycle.getState().status;
   if (status === "discarded" || status === "completed") return true;
-  if (
-    !window.confirm(
-      session.retryNumber ? t.confirmDiscardRound : t.confirmDiscard,
-    )
-  )
+  if (!window.confirm(session.retry ? t.confirmDiscardRound : t.confirmDiscard))
     return false;
   session.discard();
   return true;
@@ -140,7 +136,7 @@ export function Practice({
       variant="ghost"
       onClick={() => {
         if (confirmDiscard(session, t))
-          location.hash = session.retryNumber ? "/report" : "/library";
+          location.hash = session.retry ? "/report" : "/library";
       }}
     >
       {t.discard}
@@ -171,9 +167,9 @@ export function Practice({
           <span>{t.itemCount(session.items.length)}</span>
           <span>{t.positionCount(session.positions)}</span>
         </div>
-        {session.retryNumber ? (
+        {session.retry ? (
           <strong className="px-2 text-primary">
-            {t.retryRound} {session.retryNumber}
+            {t.retryRound} {session.retry.number}
           </strong>
         ) : (
           <div className="flex flex-wrap">
@@ -238,7 +234,7 @@ export function Practice({
               if (session.finish()) location.hash = "/report";
             }}
           >
-            {session.retryNumber ? t.finishRound : t.finish}
+            {session.retry ? t.finishRound : t.finish}
           </Button>
         </div>
       </div>
