@@ -106,3 +106,36 @@ test("returning to the in-memory Practice Session keeps the outcome on its origi
   expect((await screen.findByRole("article")).textContent).toBe("Redis");
   expect(screen.getByRole("status").textContent).toBe("Correct!");
 });
+
+test("a checked task keeps its marker, protected code and heading while one cross-format Word is hidden", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(screen.getByRole("textbox"));
+  await user.paste("# **Heading**\n\n- [x] Re**dis** `command`");
+  await user.click(screen.getByRole("button", { name: "Start practice" }));
+  const article = await screen.findByRole("article");
+  expect(screen.getByRole("checkbox")).toHaveProperty("checked", true);
+  expect(screen.getByRole("checkbox")).toHaveProperty("disabled", true);
+  expect(article.textContent).toContain("Heading");
+  expect(article.textContent).toContain("command");
+  expect(article.textContent).not.toMatch(/Re|dis/);
+  await user.type(screen.getByRole("textbox"), "Redis{Enter}");
+  expect(article.textContent).toContain("Redis");
+});
+
+test("choosing list code excludes the ordinary text in that same list", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(screen.getByRole("textbox"));
+  await user.paste("- **Example** `Redis`\n\n# Protected");
+  await user.click(screen.getByText("Markdown selection"));
+  await user.click(screen.getByRole("checkbox", { name: "Bold and italic" }));
+  await user.click(screen.getByRole("checkbox", { name: "Inline code" }));
+  await user.click(screen.getByRole("button", { name: "Start practice" }));
+  const article = await screen.findByRole("article");
+  expect(article.textContent).toContain("Example");
+  expect(article.textContent).toContain("Protected");
+  expect(article.textContent).not.toContain("Redis");
+  await user.type(screen.getByRole("textbox"), "Redis{Enter}");
+  expect(article.textContent).toContain("Redis");
+});

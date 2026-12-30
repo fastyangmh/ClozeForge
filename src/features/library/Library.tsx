@@ -7,7 +7,8 @@ import { useStore, type StoreApi } from "zustand";
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, FileText, LockKeyhole, Upload } from "lucide-react";
 import { Button, buttonVariants } from "../../app/ui/Button";
-import type { Labels } from "../../app/preferences";
+import { MarkdownSelection } from "./MarkdownSelection";
+import { usePreferences, type Labels } from "../../app/preferences";
 
 export function Library({
   draft,
@@ -18,6 +19,7 @@ export function Library({
   t: Labels;
   onStart: (session: PracticeSession) => void;
 }) {
+  const { eligibility, setEligibility } = usePreferences();
   const note = useStore(draft);
   const [reader] = useState(() => new FileReader());
   const fileInput = useRef<HTMLInputElement>(null);
@@ -47,7 +49,7 @@ export function Library({
       crypto.getRandomValues(new Uint32Array(4)).join("-"),
       note,
     );
-    const session = startPractice(document, seed ?? 0);
+    const session = startPractice(document, seed ?? 0, eligibility);
     if (!session) {
       setNoWords(true);
       return;
@@ -123,6 +125,14 @@ export function Library({
           onChange={(event) => {
             setNoWords(false);
             draft.setState(event.target.value);
+          }}
+        />
+        <MarkdownSelection
+          value={eligibility}
+          t={t}
+          onChange={(next) => {
+            setEligibility(next);
+            setNoWords(false);
           }}
         />
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line p-4 sm:px-6">

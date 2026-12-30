@@ -12,7 +12,9 @@ test("a seeded Word is tied to visible prose in an immutable Document Version", 
   expect(session?.item).toMatchObject({
     type: "word",
     answer: "Redis",
-    occurrence: { nodeOffset: source.indexOf("Redis"), start: 0, end: 5 },
+    occurrence: {
+      spans: [{ nodeOffset: source.indexOf("Redis"), start: 0, end: 5 }],
+    },
   });
   expect(startPractice(document, 0)?.item).toEqual(session?.item);
   expect(startPractice(document, 1)?.item.answer).toBe("Memcached");
@@ -24,4 +26,14 @@ test.each([
   "# Title\n\n`code` [link](https://example.invalid) ![alt](image.png) $math$ ~~gone~~",
 ])("no Practice Session for unavailable prose in %j", (source) => {
   expect(startPractice(createDocument("empty", source), 42)).toBeNull();
+});
+
+test("one Word may span emphasized text but its mapped pieces never include delimiters", () => {
+  const source = "Re**dis**.\n\n# Hidden";
+  const session = startPractice(createDocument("one", source), 0);
+  expect(session?.item.answer).toBe("Redis");
+  expect(session?.item.occurrence.spans).toEqual([
+    { nodeOffset: 0, start: 0, end: 2 },
+    { nodeOffset: 4, start: 0, end: 3 },
+  ]);
 });

@@ -1,4 +1,3 @@
-import type { Nodes } from "mdast";
 import { unified } from "unified";
 import remarkParse from "remark-parse";
 import remarkFrontmatter from "remark-frontmatter";
@@ -30,27 +29,4 @@ const markdown = unified()
 
 export function parseDocument(version: DocumentVersion) {
   return markdown.parse(version.source);
-}
-
-export function* prose(
-  node: Nodes,
-): Generator<{ nodeOffset: number; text: string }> {
-  switch (node.type) {
-    case "root":
-    case "paragraph":
-    case "strong":
-    case "emphasis":
-    case "list":
-    case "listItem":
-    case "blockquote":
-    case "table":
-    case "tableRow":
-    case "tableCell":
-      for (const child of node.children) yield* prose(child);
-      break;
-    case "text": {
-      const nodeOffset = node.position?.start.offset;
-      if (nodeOffset !== undefined) yield { nodeOffset, text: node.value };
-    }
-  }
 }

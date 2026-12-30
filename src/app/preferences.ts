@@ -1,15 +1,23 @@
 import { useEffect, useSyncExternalStore } from "react";
+import {
+  defaultEligibility,
+  type Eligibility,
+} from "../domain/document/eligibility";
 import { create } from "zustand";
 
 type Language = "system" | "en" | "zh-TW";
 type Theme = "system" | "dark" | "light";
 
 export const usePreferences = create<{
+  eligibility: Eligibility;
+  setEligibility: (eligibility: Eligibility) => void;
   language: Language;
   theme: Theme;
   setTheme: (theme: Theme) => void;
   setLanguage: (language: Language) => void;
 }>((set) => ({
+  eligibility: defaultEligibility,
+  setEligibility: (eligibility) => set({ eligibility }),
   language: "system",
   theme: "system",
   setTheme: (theme) => set({ theme }),
@@ -39,7 +47,23 @@ const messages = {
     privacy: "Your notes stay on this device.",
     empty: "Open a note in the Library first.",
     start: "Start practice",
-    noWords: "No eligible words. Add a paragraph with a word to practice.",
+    noWords:
+      "No eligible words. Check your Markdown selection or add more text.",
+    selection: "Markdown selection",
+    blocks: "Blocks",
+    inline: "Inline text",
+    paragraph: "Paragraphs",
+    list: "Lists",
+    quote: "Quotes",
+    cell: "Table cells",
+    heading: "Headings",
+    code: "Code blocks",
+    plain: "Plain text",
+    emphasis: "Bold and italic",
+    inlineCode: "Inline code",
+    link: "Link labels",
+    deleted: "Strikethrough",
+    task: "Task status",
     answer: "Answer",
     check: "Check answer",
     correct: "Correct!",
@@ -72,7 +96,22 @@ const messages = {
     privacy: "你的筆記只會保留在這台裝置。",
     empty: "請先在文件庫開啟筆記。",
     start: "開始練習",
-    noWords: "找不到可練習的單詞。請加入含有單詞的段落。",
+    noWords: "找不到可練習的單詞。請確認挖空範圍或加入更多文字。",
+    selection: "Markdown 挖空範圍",
+    blocks: "區塊",
+    inline: "行內文字",
+    paragraph: "段落",
+    list: "清單",
+    quote: "引用",
+    cell: "表格儲存格",
+    heading: "標題",
+    code: "程式碼區塊",
+    plain: "一般文字",
+    emphasis: "粗體與斜體",
+    inlineCode: "行內程式碼",
+    link: "連結文字",
+    deleted: "刪除線文字",
+    task: "工作項目狀態",
     answer: "答案",
     check: "檢查答案",
     correct: "答對了！",

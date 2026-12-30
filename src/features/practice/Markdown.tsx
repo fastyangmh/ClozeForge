@@ -1,21 +1,22 @@
-import type { Nodes, Text } from "mdast";
+import type { Nodes, Text, Code, InlineCode } from "mdast";
 import { Fragment, type ReactNode } from "react";
 
 // Render only known elements. Imported HTML and destinations never become DOM props.
 export function renderMarkdown(
   node: Nodes,
-  text: (node: Text) => ReactNode,
+  text: (node: Text | Code | InlineCode) => ReactNode,
+  taskLabel: string,
 ): ReactNode {
   const children =
     "children" in node &&
     node.children.map((child, index) => (
-      <Fragment key={index}>{renderMarkdown(child, text)}</Fragment>
+      <Fragment key={index}>{renderMarkdown(child, text, taskLabel)}</Fragment>
     ));
   switch (node.type) {
     case "text":
       return text(node);
     case "paragraph":
-      return <p>{children}</p>;
+      return <p className="in-[li]:first-of-type:inline">{children}</p>;
     case "heading": {
       const Tag = `h${node.depth}` as const;
       return <Tag className="text-xl font-semibold">{children}</Tag>;
@@ -45,7 +46,20 @@ export function renderMarkdown(
         <ul className="list-disc pl-6">{children}</ul>
       );
     case "listItem":
-      return <li>{children}</li>;
+      return (
+        <li className={node.checked != null ? "list-none" : undefined}>
+          {node.checked != null && (
+            <input
+              className="mr-2"
+              type="checkbox"
+              aria-label={taskLabel}
+              checked={node.checked}
+              disabled
+            />
+          )}
+          {children}
+        </li>
+      );
     case "table":
       return (
         <div className="overflow-x-auto">
@@ -61,11 +75,11 @@ export function renderMarkdown(
     case "code":
       return (
         <pre className="overflow-x-auto rounded-lg bg-background p-3">
-          <code>{node.value}</code>
+          <code>{text(node)}</code>
         </pre>
       );
     case "inlineCode":
-      return <code>{node.value}</code>;
+      return <code>{text(node)}</code>;
     case "math":
     case "inlineMath":
     case "html":
