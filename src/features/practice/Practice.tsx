@@ -221,6 +221,14 @@ export function Practice({
           </div>
         )}
       </div>
+      {!session.retry && plan.review && (
+        <p className="px-6 pt-4 text-sm font-semibold text-primary sm:px-10">
+          {t.reviewMix(
+            plan.review.count,
+            plan.items.length - plan.review.count,
+          )}
+        </p>
+      )}
       {!session.retry && plan.shortfall && (
         <p className="px-6 pt-4 text-sm text-muted sm:px-10">
           {t.shortfall(plan.items.length, plan.target)} {t[plan.shortfall]}

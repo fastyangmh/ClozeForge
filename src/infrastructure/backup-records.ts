@@ -2,6 +2,7 @@ import { parseItemKey } from "../domain/cloze/identity";
 import { legacyPercentage } from "../domain/cloze/amount";
 import { manualMarks } from "../domain/cloze/manual";
 import {
+  validReview,
   hasExtraction,
   canProduceType,
   selectsTypeWithoutExtraction,
@@ -115,6 +116,7 @@ function checkSelection(plan: PracticeSession) {
   }
   check(
     !marks.size ||
+      plan.review?.only ||
       plan.rules.some((rule) => rule.enabled && rule.kind !== "extract"),
   );
   spans.sort((a, b) => a.nodeOffset - b.nodeOffset || a.start - b.start);
@@ -179,8 +181,11 @@ function restorePlan(
   check(version);
   const tree = trees.get(versionId) ?? parseDocument(version);
   trees.set(versionId, tree);
+  const { review, ...settings } = { review: undefined, ...selection };
+  check(validReview(settings.mode, review, settings.items.length));
   const plan: PracticeSession = {
-    ...selection,
+    ...settings,
+    ...(review && { review }),
     target: selection.target ?? selection.items.length,
     version,
     tree,

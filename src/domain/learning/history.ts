@@ -76,8 +76,7 @@ export function practiceRecency(
   const last = new Map<string, number>();
   records.forEach((record, index) => {
     if (record.documentId !== documentId) return;
-    for (const result of record.results)
-      if (result.outcome !== "unanswered") last.set(result.key, index);
+    for (const result of record.results) last.set(result.key, index);
   });
   return last;
 }

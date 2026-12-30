@@ -1,3 +1,5 @@
+import { Review } from "../practice/Review";
+import type { PracticeSession } from "../../domain/cloze/practice";
 import { WeaknessList } from "./WeaknessList";
 import { useEffect, useMemo, useState } from "react";
 import { useStore } from "zustand";
@@ -8,13 +10,20 @@ import { retrySummary, summarize } from "../../domain/learning/report";
 import { duration, percent, Rates } from "../practice/Rates";
 
 type Props = {
+  onStart: (plan: PracticeSession) => void;
   t: Labels;
   workspace: Workspace;
   documentId: string | undefined;
   history: PracticeHistory;
 };
 
-export function DocumentView({ t, workspace, documentId, history }: Props) {
+export function DocumentView({
+  onStart,
+  t,
+  workspace,
+  documentId,
+  history,
+}: Props) {
   const { current, note, entries } = useStore(workspace.state);
   const [source, setSource] = useState<string | null>();
   const id = documentId ?? current?.id;
@@ -51,6 +60,7 @@ export function DocumentView({ t, workspace, documentId, history }: Props) {
       <pre className="max-h-96 overflow-auto rounded-2xl border border-line bg-panel p-5 whitespace-pre-wrap wrap-anywhere">
         {text}
       </pre>
+      {id && <Review id={id} workspace={workspace} onStart={onStart} t={t} />}
       {stats && (
         <section className="space-y-4 rounded-2xl border border-line bg-panel p-5 tabular-nums sm:p-7">
           <h3 className="text-lg font-semibold">{t.statistics}</h3>

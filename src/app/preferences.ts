@@ -416,6 +416,18 @@ const messages = {
     },
     rateBase:
       "These rates use answered items only. A dash means there are no answers to measure.",
+    noWeakItems:
+      "No eligible High or Medium items. Try Random with the same filters.",
+    startRandom: "Start Random practice",
+    weakOnly: "Weak items only",
+    onlyHelp:
+      "Practice High and Medium items from this document in a new session. The session may be shorter if fewer qualify.",
+    reviewTitle: "Weakness Review",
+    startReview: "Start Weakness Review",
+    reviewHelp:
+      "Start a new session with this document’s settings. Aim for 70% High then Medium items and 30% other material. Other items fill any gaps.",
+    reviewMix: (weak: number, other: number) =>
+      "Weakness Review · " + weak + " weak · " + other + " other",
     weakAnswers: "Answers to review",
     noWeak: "No assisted or forgotten answers.",
     forgettingCount: "Forgetting count",
@@ -716,6 +728,17 @@ const messages = {
       hintUse: "提示使用率",
     },
     rateBase: "以下比率只計入已完成的項目。沒有已完成項目時顯示破折號。",
+    noWeakItems: "沒有符合條件的高、中等級弱點。可以沿用篩選條件改練隨機題。",
+    startRandom: "開始隨機練習",
+    weakOnly: "只練弱點",
+    onlyHelp:
+      "開始新的練習，只抽這份文件中高、中等級的弱點。符合條件的項目較少時不補題。",
+    reviewTitle: "弱點複習",
+    startReview: "開始弱點複習",
+    reviewHelp:
+      "沿用這份文件的設定開始新練習。目標為 70% 弱點，先抽高等級再抽中等級，另搭配 30% 其他項目。弱點不足時以其他項目補齊。",
+    reviewMix: (weak: number, other: number) =>
+      "弱點複習 · " + weak + " 題弱點 · " + other + " 題其他項目",
     weakAnswers: "需要複習的答案",
     noWeak: "沒有輔助回憶或遺忘的答案。",
     forgettingCount: "累積遺忘次數",

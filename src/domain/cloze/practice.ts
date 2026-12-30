@@ -1,3 +1,5 @@
+import { rankWeakness } from "../learning/weakness";
+import { practiceRecency, type RecordedEvents } from "../learning/history";
 import { itemKey } from "./identity";
 export { itemKey } from "./identity";
 import { wordContext } from "./context";
@@ -30,9 +32,12 @@ import {
   type PracticeMode,
 } from "./selection";
 export type { ClozeType } from "./selection";
-export type DrawSettings = Required<Omit<PracticeSettings, "ignoredKeys">>;
+export type DrawSettings = Required<
+  Omit<PracticeSettings, "ignoredKeys" | "weakOnly">
+>;
 export type PracticeSettings = {
   mode?: PracticeMode;
+  weakOnly?: boolean;
   amount?: Amount;
   ignoredKeys?: readonly string[];
   rules?: readonly RegexRule[];
@@ -44,13 +49,17 @@ export type PracticeSettings = {
   grading?: Grading;
 };
 
+export type DrawHistory = {
+  recency?: ReadonlyMap<string, number>;
+  records?: readonly RecordedEvents[];
+};
 export function startPractice(
   document: Document,
   seed: number,
   settings: PracticeSettings = {},
-  recency?: ReadonlyMap<string, number>,
+  history: DrawHistory = {},
 ) {
-  return analyzePractice(document, seed, settings, undefined, recency).plan;
+  return analyzePractice(document, seed, settings, undefined, history).plan;
 }
 
 function collectCandidates(
@@ -164,7 +173,7 @@ export function analyzePractice(
   seed: number,
   options: PracticeSettings = {},
   progress?: RuleProgress,
-  recency?: ReadonlyMap<string, number>,
+  history: DrawHistory = {},
 ) {
   const {
     tree,
@@ -183,16 +192,36 @@ export function analyzePractice(
   const { grading = defaultGrading } = options;
   if (results.some((result) => result.error))
     return { results, stages: null, plan: null };
+  const priorities =
+    settings.mode === "weakness"
+      ? new Map(
+          rankWeakness(document.id, history.records ?? [], seed)
+            .filter((item) => item.level === "high" || item.level === "medium")
+            .map(({ key }, index) => [key, index]),
+        )
+      : undefined;
+  const only = options.weakOnly ?? false;
+  const eligible =
+    priorities && only
+      ? candidates.filter((item) => priorities.has(item.key))
+      : candidates;
   const { items, target, shortfall, size } = selectItems(
-    candidates,
+    eligible,
     amount,
     seed,
     hasExtraction(rules),
     context,
-    settings.mode === "random" ? recency : undefined,
+    settings.mode === "custom"
+      ? undefined
+      : (history.recency ??
+          practiceRecency(history.records ?? [], document.id)),
+    priorities,
   );
-  if (!items.length) return { results, stages, plan: null };
+  const count = items.filter((item) => priorities?.has(item.key)).length;
+  if (!items.length || (priorities && !count))
+    return { results, stages, plan: null };
   const plan = {
+    ...(priorities && { review: { only, count } }),
     version,
     seed,
     tree,
@@ -209,7 +238,7 @@ export function analyzePractice(
     eligibility: Object.freeze({ ...eligibility }),
     stopWords: Object.freeze({ ...stopWords }),
   };
-  const overlapping = stages.retained - size;
+  const overlapping = eligible.length - size;
   return {
     results,
     stages: overlapping ? { ...stages, overlapping } : stages,

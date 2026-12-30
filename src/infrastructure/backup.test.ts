@@ -539,3 +539,42 @@ test("Ignored Items transfer independently of a frozen retry and historical resu
   }
   expect(await second.readIgnored(doc.id)).toEqual([]);
 });
+
+test("a paused weak-only review restores the exact seed and selection without non-weak mandatory marks or another settlement", async () => {
+  const doc = await first.create({
+    name: "Review",
+    source: "{{Redis}} {{Kafka}}",
+  });
+  const original = beginPractice(
+    startPractice(doc, 2, { clozeType: "custom" })!,
+    () => 100,
+  );
+  original.reveal(original.items[0]!);
+  const report = original.finish()!;
+  await first.writePractice({ kind: "complete", report });
+  const plan = startPractice(
+    doc,
+    321,
+    {
+      mode: "weakness",
+      weakOnly: true,
+      clozeType: "custom",
+      amount: { kind: "count", value: 20 },
+    },
+    { records: [report] },
+  )!;
+  expect(plan.items.map((i) => i.answer)).toEqual(["Redis"]);
+  const session = beginPractice(plan, () => 200);
+  session.pause();
+  await first.writePractice({ kind: "save", ...session.snapshot()! });
+  const text = await first.exportBackup();
+  await (await second.previewBackup(text)).replace();
+  expect(await second.readPractice()).toEqual(session.snapshot());
+  const saved = JSON.parse(text);
+  expect(saved.history).toHaveLength(1);
+  const review = saved.plans.find(
+    (row: { id: string }) => row.id === session.id,
+  );
+  review.review.count = 2;
+  await expect(second.previewBackup(JSON.stringify(saved))).rejects.toThrow();
+});
