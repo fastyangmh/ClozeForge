@@ -1,3 +1,4 @@
+import type { RuleResult, RuleStages } from "../domain/cloze/rules";
 import { selectionSettings } from "../domain/cloze/selection";
 import { practiceSeed } from "../infrastructure/random";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
@@ -6,22 +7,36 @@ import type {
   PracticeSession,
   PracticeSettings,
 } from "../domain/cloze/practice";
-import { analyzeDocument } from "../infrastructure/analysis";
+import { analyzeDocument, RuleFailure } from "../infrastructure/analysis";
 import type { PracticeInput } from "../infrastructure/analysis-task";
 
 // Send only generation settings to the worker, leaving UI actions and saved trees behind.
 export function practiceSettings(settings: Required<PracticeSettings>) {
-  const { eligibility, stopWords, grading } = settings;
-  return { ...selectionSettings(settings), eligibility, stopWords, grading };
+  const { rules = [], eligibility, stopWords, grading } = settings;
+  return {
+    ...selectionSettings(settings),
+    rules,
+    eligibility,
+    stopWords,
+    grading,
+  };
 }
 
+type RuleIssue = { kind: "syntax" | "timeout" | "execution"; index: number };
 type Status = "idle" | "saving" | "analyzing" | "empty" | "failed";
 export function useAnalysis(onStart: (plan: PracticeSession) => void) {
   const [status, setStatus] = useState<Status>("idle");
+  const [stages, setStages] = useState<RuleStages | null>(null);
+  const [issue, setIssue] = useState<RuleIssue | null>(null);
+  const [results, setResults] = useState<RuleResult[]>([]);
+  const [preview, setPreview] = useState(false);
   const active = useRef<AbortController | null>(null);
   const cancel = useCallback(() => {
     active.current?.abort();
     active.current = null;
+    setIssue(null);
+    setResults([]);
+    setStages(null);
     setStatus("idle");
   }, []);
   useLayoutEffect(() => {
@@ -34,8 +49,10 @@ export function useAnalysis(onStart: (plan: PracticeSession) => void) {
   type Selection = Omit<PracticeInput, "seed">;
   async function run(
     prepare: () => Promise<Selection | undefined> | Selection,
+    testOnly = false,
   ) {
-    active.current?.abort();
+    cancel();
+    setPreview(testOnly);
     const controller = new AbortController();
     const { signal } = controller;
     const route = location.hash;
@@ -50,16 +67,37 @@ export function useAnalysis(onStart: (plan: PracticeSession) => void) {
         return;
       }
       setStatus("analyzing");
-      plan = await analyzeDocument({ ...input, seed: practiceSeed() }, signal);
-    } catch {
-      if (!signal.aborted) setStatus("failed");
+      let counts: RuleResult[] = [];
+      plan = await analyzeDocument(
+        { ...input, seed: practiceSeed() },
+        signal,
+        (values, summary) => {
+          setStages(summary);
+          counts = values;
+        },
+      );
+      if (signal.aborted) return;
+      setResults(counts);
+      const invalid = counts.findIndex((result) => result.error);
+      if (invalid >= 0) {
+        setIssue({ kind: "syntax", index: invalid });
+        setStatus("idle");
+        return;
+      }
+    } catch (error) {
+      if (signal.aborted) return;
+      if (error instanceof RuleFailure) {
+        setResults(error.results);
+        setIssue({ kind: error.kind, index: error.index });
+        setStatus("idle");
+      } else setStatus("failed");
       return;
     } finally {
       if (active.current === controller) active.current = null;
     }
     if (signal.aborted || location.hash !== route) return;
     setStatus(plan ? "idle" : "empty");
-    if (plan) onStart(plan);
+    if (plan && !testOnly) onStart(plan);
   }
-  return { status, cancel, run };
+  return { status, cancel, run, results, stages, issue, preview };
 }

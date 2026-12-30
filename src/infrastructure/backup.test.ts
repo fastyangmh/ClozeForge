@@ -425,3 +425,30 @@ test("a manual mark immediately after an enabled code URL round-trips through a 
   await (await second.previewBackup(await first.exportBackup())).replace();
   expect(await second.readPractice()).toEqual(session.snapshot());
 });
+test("backup retains disabled and active regex rules, filtered manual marks and extracted spans without rerunning expressions", async () => {
+  const doc = await first.create({
+    name: "Ports",
+    source: "{{the}} {{it}} port **6379**.",
+  });
+  const rules = [
+    { kind: "extract", pattern: "port (\\d+)", flags: "u", enabled: true },
+    { kind: "exclude", pattern: "^the$|^it$", flags: "", enabled: true },
+    { kind: "include", pattern: "[", flags: "", enabled: false },
+  ] as const;
+  const plan = startPractice(doc, 0, { clozeType: "custom", rules })!;
+  expect(plan.items.map((i) => i.answer)).toEqual(["port 6379"]);
+  const session = beginPractice(plan, () => 100);
+  session.pause();
+  await first.writePractice({ kind: "save", ...session.snapshot()! });
+  await first.savePreferences({
+    ...preferenceValues(usePreferences.getInitialState()),
+    rules,
+  });
+  const exported = await first.exportBackup();
+  await (await second.previewBackup(exported)).replace();
+  expect((await second.loadPreferences())?.rules).toEqual(rules);
+  expect(await second.readPractice()).toEqual(session.snapshot());
+  const edited = JSON.parse(exported);
+  edited.plans[0].rules[0].enabled = false;
+  await expect(second.previewBackup(JSON.stringify(edited))).rejects.toThrow();
+});

@@ -34,3 +34,53 @@ export function reservedBy(items: readonly { occurrences: Occurrence[] }[]) {
   }
   return (occurrence: Occurrence) => occurrence.spans.some(overlaps);
 }
+
+// Resolve overlapping extractions at visible text offsets. Leaves can be split
+// by emphasis, so each match must claim all of its spans or none of them.
+export function resolveExtractions<
+  T extends { answer: string; occurrences: Occurrence[] },
+>(items: T[]) {
+  const lengths = new Map<number, number>();
+  const matches = items.flatMap((item) =>
+    item.occurrences.map((occurrence) => {
+      for (const span of occurrence.spans)
+        lengths.set(
+          span.nodeOffset,
+          Math.max(lengths.get(span.nodeOffset) ?? 0, span.end),
+        );
+      return { item, occurrence };
+    }),
+  );
+  const used = new Map<number, Uint8Array>();
+  for (const [offset, size] of lengths) used.set(offset, new Uint8Array(size));
+  const reserved = reservedBy(
+    items.map((item) => ({
+      occurrences: item.occurrences.filter((o) => o.delimiters),
+    })),
+  );
+  matches.sort((a, b) => {
+    const first = a.occurrence.spans[0]!,
+      second = b.occurrence.spans[0]!;
+    return (
+      b.item.answer.length - a.item.answer.length ||
+      first.nodeOffset - second.nodeOffset ||
+      first.start - second.start
+    );
+  });
+  const chosen = new Map<T, Occurrence[]>();
+  for (const { item, occurrence } of matches) {
+    if (!occurrence.delimiters && reserved(occurrence)) continue;
+    const ranges = occurrence.spans.map((span) =>
+      used.get(span.nodeOffset)!.subarray(span.start, span.end),
+    );
+    if (ranges.some((range) => range.includes(1))) continue;
+    for (const range of ranges) range.fill(1);
+    const list = chosen.get(item) ?? [];
+    list.push(occurrence);
+    chosen.set(item, list);
+  }
+  return items.flatMap((item) => {
+    const occurrences = chosen.get(item);
+    return occurrences ? [{ ...item, occurrences }] : [];
+  });
+}

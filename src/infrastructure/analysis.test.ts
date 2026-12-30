@@ -98,3 +98,132 @@ test("errors and incomplete or mismatched responses never deliver a plan", async
   }
   expect(terminate).toHaveBeenCalledTimes(9);
 });
+test("a controlled delay during the second rule times out only that job and rejects a late complete plan", async () => {
+  const terminate = vi.fn();
+  let complete!: () => void;
+  vi.useFakeTimers();
+  try {
+    vi.stubGlobal(
+      "Worker",
+      class {
+        onmessage?: (event: { data: unknown }) => void;
+        postMessage(job: AnalysisRequest) {
+          const send = (data: unknown) => this.onmessage?.({ data });
+          send({ kind: "rule", index: 0 });
+          send({ kind: "rule", index: null });
+          send({ kind: "rule", index: 1 });
+          complete = () => send(compute(job));
+        }
+        terminate = terminate;
+      },
+    );
+    const rules = [
+      { kind: "include", pattern: "Redis", flags: "", enabled: true },
+      { kind: "exclude", pattern: "unused", flags: "u", enabled: true },
+    ] as const;
+    const result = analyzeDocument(
+      { ...input, settings: { rules } },
+      new AbortController().signal,
+    );
+    const failure = expect(result).rejects.toMatchObject({
+      name: "RuleTimeout",
+      index: 1,
+    });
+    await vi.advanceTimersByTimeAsync(3000);
+    await failure;
+    complete();
+    expect(terminate).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("worker reports all counts, identifies invalid syntax, and does not hand off a partial plan", async () => {
+  const rules = [
+    { kind: "extract", pattern: "Redis", flags: "", enabled: true },
+    { kind: "exclude", pattern: "[", flags: "u", enabled: true },
+  ] as const;
+  const report = vi.fn();
+  const plan = await analyzeDocument(
+    { ...input, settings: { rules } },
+    new AbortController().signal,
+    report,
+  );
+  expect(plan).toBeNull();
+  expect(report).toHaveBeenCalledWith(
+    [{ count: 1 }, { count: null, error: "syntax" }],
+    null,
+  );
+});
+
+test("a delayed rule preserves earlier counts and syntax diagnostics without a partial session", async () => {
+  vi.useFakeTimers();
+  try {
+    vi.stubGlobal(
+      "Worker",
+      class {
+        onmessage?: (event: { data: unknown }) => void;
+        postMessage() {
+          for (const [index, result] of [
+            { count: 1 },
+            { count: null, error: "syntax" },
+            undefined,
+          ].entries()) {
+            this.onmessage?.({ data: { kind: "rule", index } });
+            if (result)
+              this.onmessage?.({ data: { kind: "rule", index: null, result } });
+          }
+        }
+        terminate() {}
+      },
+    );
+    const rules = ["Redis", "[", "slow"].map((pattern) => ({
+      kind: "include" as const,
+      pattern,
+      flags: "u",
+      enabled: true,
+    }));
+    const result = analyzeDocument(
+      { ...input, settings: { rules } },
+      new AbortController().signal,
+    );
+    const failure = expect(result).rejects.toMatchObject({
+      name: "RuleTimeout",
+      index: 2,
+      results: [{ count: 1 }, { count: null, error: "syntax" }],
+    });
+    await vi.advanceTimersByTimeAsync(3000);
+    await failure;
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("an unexpected worker failure while executing a rule identifies it without exposing its pattern", async () => {
+  vi.stubGlobal(
+    "Worker",
+    class {
+      onmessage?: (event: { data: unknown }) => void;
+      onerror?: () => void;
+      postMessage() {
+        this.onmessage?.({ data: { kind: "rule", index: 0 } });
+        this.onerror?.();
+      }
+      terminate() {}
+    },
+  );
+  const rules = [
+    { kind: "include", pattern: "private", flags: "u", enabled: true },
+  ] as const;
+  await expect(
+    analyzeDocument(
+      { ...input, settings: { rules } },
+      new AbortController().signal,
+    ),
+  ).rejects.toMatchObject({
+    name: "RuleFailure",
+    index: 0,
+    message: "Rule execution failed",
+  });
+});

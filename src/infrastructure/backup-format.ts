@@ -9,6 +9,17 @@ const instant = z.int().check(z.nonnegative(), z.maximum(8640000000000000));
 const flag = z.boolean();
 const clozeType = z.enum(["word", "sentence", "custom"]);
 const settings = {
+  rules: z._default(
+    z.array(
+      z.strictObject({
+        kind: z.enum(["include", "exclude", "extract"]),
+        enabled: flag,
+        pattern: text,
+        flags: text,
+      }),
+    ),
+    [],
+  ),
   clozeType: z._default(
     z.enum(["word", "sentence", "custom", "mixed"]),
     "word",

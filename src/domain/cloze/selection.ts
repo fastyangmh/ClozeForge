@@ -1,3 +1,4 @@
+import type { RegexRule } from "./rules";
 export type ClozeType = "word" | "sentence" | "custom";
 export type ClozeSelection = ClozeType | "mixed";
 export const mixedChoices = ["word", "sentence", "both"] as const;
@@ -14,7 +15,7 @@ export function selectionSettings({
 }: Partial<SelectionSettings>): SelectionSettings {
   return { clozeType, mixedTypes, parseMarks };
 }
-export function includesType(
+export function selectsTypeWithoutExtraction(
   { clozeType, mixedTypes, parseMarks }: SelectionSettings,
   type: ClozeType,
 ) {
@@ -24,4 +25,18 @@ export function includesType(
     clozeType === type ||
     (clozeType === "mixed" && (mixedTypes === type || mixedTypes === "both"))
   );
+}
+
+export function canProduceType(
+  settings: SelectionSettings & { rules: readonly RegexRule[] },
+  type: ClozeType,
+) {
+  return (
+    selectsTypeWithoutExtraction(settings, type) ||
+    (type === "custom" && hasExtraction(settings.rules))
+  );
+}
+
+export function hasExtraction(rules: readonly RegexRule[]) {
+  return rules.some((rule) => rule.enabled && rule.kind === "extract");
 }

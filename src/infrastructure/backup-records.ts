@@ -1,5 +1,9 @@
 import { manualMarks } from "../domain/cloze/manual";
-import { includesType } from "../domain/cloze/selection";
+import {
+  hasExtraction,
+  canProduceType,
+  selectsTypeWithoutExtraction,
+} from "../domain/cloze/selection";
 import type { Backup } from "./backup-format";
 import { parseDocument } from "../domain/document/parse";
 import type { DocumentVersion } from "../domain/document/document";
@@ -36,7 +40,7 @@ type Items = PracticeSession["items"];
 function checkSelection(plan: PracticeSession) {
   const { items, tree, eligibility, version } = plan;
   const marks = new Map<string, string>();
-  if (includesType(plan, "custom"))
+  if (selectsTypeWithoutExtraction(plan, "custom"))
     for (const { answer, occurrence } of manualMarks(tree, eligibility)) {
       marks.set(JSON.stringify(occurrence), answer);
     }
@@ -60,13 +64,13 @@ function checkSelection(plan: PracticeSession) {
   const spans: TextSpan[] = [];
   for (const item of items) {
     check(
-      includesType(plan, item.type) &&
+      canProduceType(plan, item.type) &&
         !keys.has(item.key) &&
         item.key === itemKey(version.documentId, item.type, item.answer),
     );
     keys.add(item.key);
     for (const occurrence of item.occurrences) {
-      if (item.type === "custom") {
+      if (item.type === "custom" && occurrence.delimiters) {
         const key = JSON.stringify(occurrence);
         check(marks.get(key) === item.answer);
         marks.delete(key);
@@ -76,6 +80,7 @@ function checkSelection(plan: PracticeSession) {
         continue;
       }
       check(!occurrence.delimiters);
+      if (item.type === "custom") check(hasExtraction(plan.rules));
       const first = occurrence.spans[0]!;
       check(
         locations.get(first.nodeOffset)?.some((find) => {
@@ -96,7 +101,10 @@ function checkSelection(plan: PracticeSession) {
       spans.push(...occurrence.spans);
     }
   }
-  check(!marks.size);
+  check(
+    !marks.size ||
+      plan.rules.some((rule) => rule.enabled && rule.kind !== "extract"),
+  );
   spans.sort((a, b) => a.nodeOffset - b.nodeOffset || a.start - b.start);
   for (let i = 1; i < spans.length; i++) {
     const previous = spans[i - 1]!,

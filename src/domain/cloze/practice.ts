@@ -1,4 +1,5 @@
-import { reservedBy, type Occurrence } from "./spans";
+import { applyRules, type RegexRule, type RuleProgress } from "./rules";
+import { resolveExtractions, reservedBy, type Occurrence } from "./spans";
 import { manualMarks } from "./manual";
 import { sentenceCandidates } from "./sentences";
 import { defaultGrading, type Grading } from "../learning/grade";
@@ -15,7 +16,8 @@ import {
 import { wordCandidates, defaultStopWords, type StopWords } from "./words";
 
 import {
-  includesType,
+  hasExtraction,
+  selectsTypeWithoutExtraction,
   selectionSettings,
   type ClozeType,
   type ClozeSelection,
@@ -30,6 +32,7 @@ type PracticeItem = {
 };
 
 export type PracticeSettings = {
+  rules?: readonly RegexRule[];
   clozeType?: ClozeSelection;
   parseMarks?: boolean;
   mixedTypes?: MixedTypes;
@@ -49,12 +52,22 @@ export function itemKey(
 export function startPractice(
   document: Document,
   seed: number,
+  settings: PracticeSettings = {},
+) {
+  return analyzePractice(document, seed, settings).plan;
+}
+
+export function analyzePractice(
+  document: Document,
+  seed: number,
   {
+    rules = [],
     eligibility = defaultEligibility,
     stopWords = defaultStopWords,
     grading = defaultGrading,
     ...options
   }: PracticeSettings = {},
+  progress?: RuleProgress,
 ) {
   const { version } = document;
   const tree = parseDocument(version);
@@ -73,49 +86,100 @@ export function startPractice(
     item.occurrences.push(occurrence);
   }
   const settings = selectionSettings(options);
-  if (includesType(settings, "custom"))
+  if (selectsTypeWithoutExtraction(settings, "custom"))
     for (const mark of manualMarks(tree, eligibility))
       add("custom", mark.answer, mark.occurrence);
-  const manual = [...groups.values()];
-  groups.clear();
-  const reserved = reservedBy(manual);
+  const runs = eligibleRuns(tree, eligibility);
   const automatic = (["word", "sentence"] as const).filter((type) =>
-    includesType(settings, type),
+    selectsTypeWithoutExtraction(settings, type),
   );
-  if (automatic.length)
-    for (const run of eligibleRuns(tree, eligibility)) {
-      for (const type of automatic) {
-        const candidates =
-          type === "sentence"
-            ? sentenceCandidates(run.text)
-            : wordCandidates(run.text, stopWords);
-        for (const { segment, index } of candidates) {
-          const occurrence = mapOccurrence(run, index, index + segment.length);
-          if (!reserved(occurrence)) add(type, segment, occurrence);
-        }
-      }
+  for (const run of runs)
+    for (const type of automatic) {
+      const matches =
+        type === "sentence"
+          ? sentenceCandidates(run.text)
+          : wordCandidates(run.text, stopWords);
+      for (const { segment, index } of matches)
+        add(type, segment, mapOccurrence(run, index, index + segment.length));
     }
-  const size = groups.size + manual.length;
-  if (!size) return null;
+  const { results, stages, candidates } = applyRules(
+    rules,
+    runs,
+    groups,
+    (answer, occurrence) => add("custom", answer, occurrence),
+    progress,
+  );
+  if (results.some((result) => result.error))
+    return { results, stages: null, plan: null };
   const percentage = 20;
-  const count = Math.max(1, Math.round((size * percentage) / 100));
-  const remaining = Math.max(0, count - manual.length);
-  const items = [
-    ...manual,
-    ...drawAutomatic([...groups.values()], remaining, seed),
-  ].sort(documentOrder);
-  return {
+  const items = selectItems(candidates, percentage, seed, hasExtraction(rules));
+  if (!items.length) return { results, stages, plan: null };
+  const plan = {
     version,
     seed,
     tree,
     percentage,
     ...settings,
+    rules: Object.freeze(rules.map((rule) => Object.freeze({ ...rule }))),
     grading: Object.freeze({ ...grading }),
     engineVersion: 1,
     items,
     eligibility: Object.freeze({ ...eligibility }),
     stopWords: Object.freeze({ ...stopWords }),
   };
+  return { results, stages, plan };
+}
+
+function selectItems(
+  candidates: PracticeItem[],
+  percentage: number,
+  seed: number,
+  extracting: boolean,
+) {
+  const manual = candidates.filter((item) =>
+    item.occurrences.some((o) => o.delimiters),
+  );
+  const required = new Set(manual);
+  // Only mandatory marks own positions before the draw. A competing rule
+  // might not be selected, so it cannot remove any Occurrence at this stage.
+  const marked = reservedBy(
+    manual.map((item) => ({
+      occurrences: item.occurrences.filter((o) => o.delimiters),
+    })),
+  );
+  const remaining = candidates
+    .filter((item) => !required.has(item))
+    .map((item) =>
+      manual.length
+        ? { ...item, occurrences: item.occurrences.filter((o) => !marked(o)) }
+        : item,
+    )
+    .filter((item) => item.occurrences.length);
+  if (manual.length || extracting) remaining.sort(documentOrder);
+  const size = manual.length + remaining.length;
+  if (!size) return [];
+  const target = Math.max(1, Math.round((size * percentage) / 100));
+  const available = Math.max(0, target - manual.length);
+  const extracted = remaining.filter((item) => item.type === "custom");
+  const chosen = drawAutomatic(
+    extracted,
+    Math.min(available, extracted.length),
+    seed,
+  );
+  const custom = extracting
+    ? resolveExtractions([...manual, ...chosen])
+    : manual;
+  const reserved = reservedBy(custom);
+  const pool = remaining
+    .filter((item) => item.type !== "custom")
+    .map((item) =>
+      extracting
+        ? { ...item, occurrences: item.occurrences.filter((o) => !reserved(o)) }
+        : item,
+    )
+    .filter((item) => item.occurrences.length);
+  const drawn = drawAutomatic(pool, Math.max(0, target - custom.length), seed);
+  return [...custom, ...drawn].sort(documentOrder);
 }
 
 function drawAutomatic(
