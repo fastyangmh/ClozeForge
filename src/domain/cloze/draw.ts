@@ -48,60 +48,11 @@ export function selectItems(
   const size = manual.length + remaining.length;
   const target = targetCount(size, amount);
   const all = amount.kind === "all";
-  const items: PracticeItem[] = [];
-  let limited = false;
-  function take(
-    required: PracticeItem[],
-    pool: PracticeItem[],
-    requested: number,
-    rank?: ReadonlyMap<string, number>,
-  ) {
-    if (requested <= 0 && !required.length) return;
-    const batch = drawBatch(
-      required,
-      pool,
-      requested,
-      seed,
-      extracting,
-      context,
-      all,
-      items.length === 0 && (!priorities || pool.length === remaining.length),
-      rank,
-    );
-    items.push(...batch.items);
-    limited ||= batch.limited;
-  }
-  if (!priorities || all) take(manual, remaining, target, recency);
-  else {
-    // A rejected, crowded Word does not use up a weakness slot.
-    const weak = (item: PracticeItem) => priorities.has(item.key);
-    const strongMarks = manual.filter((item) => !weak(item)).length;
-    const weakPool = remaining
-      .filter(weak)
-      .sort((a, b) => priorities.get(a.key)! - priorities.get(b.key)!);
-    const quota = Math.min(target, Math.round(target * 0.7) + strongMarks);
-    const first = Math.max(0, quota - manual.length);
-    take(manual, weakPool.slice(0, first), quota, priorities);
-    if (items.length < quota)
-      take(
-        [],
-        unclaimed(weakPool.slice(first), items),
-        quota - items.length,
-        priorities,
-      );
-    if (items.length < target)
-      take(
-        [],
-        unclaimed(
-          remaining.filter((item) => !weak(item)),
-          items,
-        ),
-        target - items.length,
-        recency,
-      );
-    if (items.length < target)
-      take([], unclaimed(weakPool, items), target - items.length, priorities);
-  }
+  const draw = { seed, context, all, extracting, manual };
+  const { items, limited } =
+    priorities && !all
+      ? drawReview(draw, remaining, target, priorities, recency)
+      : drawBatch(draw, remaining, target, "automatic", recency);
   items.sort(documentOrder);
   const shortfall: Shortfall =
     items.length >= target
@@ -114,37 +65,99 @@ export function selectItems(
   return { target, shortfall, items, size };
 }
 
-function unclaimed(pool: PracticeItem[], selected: PracticeItem[]) {
-  const seen = new Set(selected.map((item) => item.key));
-  const taken = reservedBy(selected);
-  return pool
-    .filter((item) => !seen.has(item.key))
-    .map((item) => ({
-      ...item,
-      occurrences: item.occurrences.filter((o) => !taken(o)),
-    }))
-    .filter((item) => item.occurrences.length);
+type Draw = {
+  seed: number;
+  context: ReturnType<typeof wordContext>;
+  all: boolean;
+  extracting: boolean;
+  manual: PracticeItem[];
+};
+type Rank = ReadonlyMap<string, number>;
+
+function ordered(pool: PracticeItem[], seed: number, rank?: Rank) {
+  const shuffled = seededOrder(pool, seed);
+  if (rank?.size) {
+    const rankOf = (item: PracticeItem) => rank.get(item.key) ?? -1;
+    shuffled.sort((a, b) => rankOf(a) - rankOf(b));
+  }
+  return shuffled;
+}
+
+function drawReview(
+  draw: Draw,
+  remaining: PracticeItem[],
+  target: number,
+  priorities: Rank,
+  recency?: Rank,
+) {
+  const isWeak = (item: PracticeItem) => priorities.has(item.key);
+  const weak = ordered(remaining.filter(isWeak), draw.seed, priorities);
+  const others = ordered(
+    remaining.filter((item) => !isWeak(item)),
+    draw.seed,
+    recency,
+  );
+  const requiredOthers = draw.manual.filter((item) => !isWeak(item)).length;
+  const quota = others.length
+    ? Math.min(target, Math.round(target * 0.7) + requiredOthers)
+    : target;
+  let result = drawBatch(draw, [], 0, "review");
+  let accepted: PracticeItem[] = [];
+  let limited = false;
+  // Resolve each proposal against the original occurrences of the entire
+  // selection. An added Sentence can move a Word to a different occurrence.
+  function fill(queue: PracticeItem[], goal: number) {
+    let cursor = 0;
+    let limit = queue.length;
+    const wordsOnly = queue.every((i) => i.type === "word");
+    while (cursor < queue.length && result.items.length < goal) {
+      const end = Math.min(
+        queue.length,
+        cursor + limit,
+        wordsOnly ? queue.length : cursor + goal - result.items.length,
+      );
+      const proposal = accepted.concat(queue.slice(cursor, end));
+      const rank = new Map(proposal.map((item, i) => [item.key, i]));
+      draw.context.reset();
+      const next = drawBatch(draw, proposal, goal, "review", rank);
+      limited ||= next.limited;
+      const included = new Set(next.items.map((i) => i.key));
+      if (accepted.some((i) => !included.has(i.key))) {
+        // Isolate conflicting additions so unrelated candidates can still fit.
+        if (end - cursor > 1) limit = Math.ceil((end - cursor) / 2);
+        else cursor = end;
+        continue;
+      }
+      cursor = end;
+      limit = queue.length;
+      accepted = proposal.filter((i) => included.has(i.key));
+      result = next;
+    }
+  }
+  fill(weak, quota);
+  if (!result.items.length && weak.length) {
+    // As in Random mode, retain one item on tiny, context-free notes.
+    return { items: [weak[0]!], limited: true };
+  }
+  fill(others, target);
+  if (result.items.length < target) {
+    const chosen = new Set(accepted.map((i) => i.key));
+    fill(
+      weak.filter((i) => !chosen.has(i.key)),
+      target,
+    );
+  }
+  return { items: result.items, limited };
 }
 
 function drawBatch(
-  manual: PracticeItem[],
+  { manual, seed, extracting, context, all }: Draw,
   remaining: PracticeItem[],
   target: number,
-  seed: number,
-  extracting: boolean,
-  context: ReturnType<typeof wordContext>,
-  all: boolean,
-  minimum: boolean,
-  rank?: ReadonlyMap<string, number>,
+  allocation: "automatic" | "review",
+  rank?: Rank,
 ) {
-  const order = (pool: PracticeItem[]) => {
-    const shuffled = seededOrder(pool, seed);
-    if (rank?.size) {
-      const last = (item: PracticeItem) => rank.get(item.key) ?? -1;
-      shuffled.sort((a, b) => last(a) - last(b));
-    }
-    return shuffled;
-  };
+  const order = (pool: PracticeItem[]) => ordered(pool, seed, rank);
   const available = Math.max(0, target - manual.length);
   const extracted = remaining.filter((item) => item.type === "custom");
   const chosen = drawAutomatic(
@@ -202,9 +215,10 @@ function drawBatch(
           limited = true;
           return false;
         },
-    minimum && custom.length === 0,
+    allocation === "automatic" && custom.length === 0,
+    allocation === "review",
   );
-  const items = [...custom, ...drawn].sort(documentOrder);
+  const items = [...custom, ...drawn];
   return { items, limited };
 }
 
@@ -215,6 +229,7 @@ function drawAutomatic(
   order: (pool: PracticeItem[]) => PracticeItem[],
   acceptWord?: (item: PracticeItem) => boolean,
   ensureOne = false,
+  allocated = false,
 ) {
   function draw(pool: PracticeItem[], requested: number) {
     return requested >= pool.length ? pool : order(pool).slice(0, requested);
@@ -236,7 +251,9 @@ function drawAutomatic(
   if (!words.length) return draw(candidates, count);
   if (!sentences.length) return spaced(words, count, ensureOne);
   // Split the automatic budget first. A selected Sentence wins any shared span.
-  const quota = Math.max(Math.ceil(count / 2), count - words.length);
+  const quota = allocated
+    ? sentences.length
+    : Math.max(Math.ceil(count / 2), count - words.length);
   const chosen = draw(sentences, quota);
   const reserved = reservedBy(chosen);
   const available = words

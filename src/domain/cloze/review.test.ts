@@ -176,3 +176,120 @@ test("duplicate occurrences share a slot and fewer eligible items retain the tar
     ["Kafka", 1],
   ]);
 });
+
+test("a positive percentage keeps the High item on a short note of isolated labels", () => {
+  const note = createDocument("d", "Redis\n\nKafka");
+  expect(
+    startPractice(
+      note,
+      1,
+      { mode: "weakness" },
+      { records: [round(["Redis"])] },
+    )?.items.map((i) => i.answer),
+  ).toEqual(["Redis"]);
+});
+
+test("weak-only ranks all High Words before a Medium extraction even in the final slot", () => {
+  const first = round(["Term0", "Term1", "Term2", "Term3"]);
+  const second = round(["Term3"], "recalled");
+  for (const record of [first, second])
+    record.results.at(-1)!.key = itemKey("d", "custom", "Term3");
+  const plan = startPractice(
+    doc,
+    0,
+    {
+      mode: "weakness",
+      weakOnly: true,
+      amount: { kind: "count", value: 3 },
+      rules: [
+        { kind: "extract", pattern: "Term3\\b", flags: "u", enabled: true },
+      ],
+    },
+    { records: [first, second] },
+  )!;
+  expect(plan.items.map((i) => i.answer)).toEqual(["Term0", "Term1", "Term2"]);
+});
+
+test("supplementing a High Word with an extraction cannot erase the entire sentence", () => {
+  const note = createDocument("d", "red and blue green");
+  const plan = startPractice(
+    note,
+    5,
+    {
+      mode: "weakness",
+      clozeType: "mixed",
+      amount: { kind: "count", value: 2 },
+      rules: [
+        { kind: "extract", pattern: "red and blue", flags: "u", enabled: true },
+      ],
+    },
+    { records: [round(["green"])] },
+  )!;
+  expect(plan.items).toHaveLength(1);
+  expect(plan.items[0]?.answer).toBe("green");
+  expect(plan.shortfall).toBe("context");
+});
+
+test("a Mixed review can fit a Sentence alongside a High Word repeated in another sentence", () => {
+  const note = createDocument("d", "Redis and the. Redis with the.");
+  const settings = {
+    mode: "weakness",
+    clozeType: "mixed",
+    mixedTypes: "both",
+    amount: { kind: "count", value: 2 },
+  } as const;
+  const plan = startPractice(note, 2, settings, {
+    records: [round(["Redis"])],
+  })!;
+  expect(plan.items.map((i) => i.type).sort()).toEqual(["sentence", "word"]);
+  expect(plan.items.find((i) => i.type === "word")?.occurrences).toHaveLength(
+    1,
+  );
+  expect(plan.shortfall).toBeNull();
+});
+
+test("later non-weak Words keep every already chosen High Sentence when the other pool is large", () => {
+  const note = createDocument(
+    "d",
+    "Alpha one. Beta two. Gamma three. Delta four. Zebra blue. Pony red.",
+  );
+  const first = round(["Alpha one", "Beta two", "Gamma three", "Delta four"]);
+  for (const result of first.results)
+    result.key = itemKey("d", "sentence", result.answer);
+  const plan = startPractice(
+    note,
+    5,
+    {
+      mode: "weakness",
+      clozeType: "mixed",
+      mixedTypes: "both",
+      amount: { kind: "count", value: 5 },
+      rules: [
+        {
+          kind: "exclude",
+          pattern: "Zebra blue|Pony red",
+          flags: "",
+          enabled: true,
+        },
+      ],
+    },
+    { records: [first] },
+  )!;
+  expect(plan.review?.count).toBe(4);
+  expect(plan.items).toHaveLength(5);
+});
+
+test("one competing Sentence cannot block an unrelated Sentence in the same fill", () => {
+  const note = createDocument("d", "Redis and the. Kafka and the.");
+  const settings = {
+    mode: "weakness",
+    clozeType: "mixed",
+    mixedTypes: "both",
+    amount: { kind: "count", value: 3 },
+    rules: [{ kind: "exclude", pattern: "^Kafka$", flags: "", enabled: true }],
+  } as const;
+  const plan = startPractice(note, 3, settings, {
+    records: [round(["Redis"])],
+  })!;
+  expect(plan.items.map((i) => i.answer)).toEqual(["Redis", "Kafka and the"]);
+});
