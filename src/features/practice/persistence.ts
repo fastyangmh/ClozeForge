@@ -6,6 +6,7 @@ import {
   createHistory,
   restorePractice,
   type ActivePractice,
+  type PracticeHistory,
 } from "./session";
 
 import type { CompletedSession, SavedPractice } from "./session";
@@ -16,6 +17,7 @@ export type PracticeWrite =
   | { kind: "complete"; report: CompletedSession };
 
 export interface PracticeStorage {
+  readHistory(previous?: PracticeHistory): Promise<PracticeHistory>;
   readPractice(): Promise<SavedPractice | null>;
   writePractice(change: PracticeWrite): Promise<void>;
 }
@@ -34,6 +36,10 @@ export function sessionId(change: PracticeWrite) {
 export function createPracticeWorkspace(storage: PracticeStorage) {
   const current = createStore<ActivePractice | null>(() => null);
   const history = createHistory();
+  const settling = createStore(() => false);
+  async function refreshHistory(previous?: PracticeHistory) {
+    history.setState(await storage.readHistory(previous), true);
+  }
   const failure = createStore<PracticeWrite | null>(() => null);
   const failed = new Map<string, PracticeWrite>();
   let writes = Promise.resolve();
@@ -51,17 +57,23 @@ export function createPracticeWorkspace(storage: PracticeStorage) {
     if (failed.delete(id)) showFailure();
     // Start now, even if another write has not acknowledged yet. IndexedDB serializes
     // transactions on the same store in creation order. Only the newest result matters.
-    const write = storage.writePractice(change).then(
-      () => {
-        if (pending.get(id) === change) pending.delete(id);
-      },
-      () => {
-        if (pending.get(id) !== change) return;
-        pending.delete(id);
-        failed.set(id, change);
-        showFailure();
-      },
-    );
+    const completing = change.kind === "complete";
+    if (completing) settling.setState(true);
+    const write = storage
+      .writePractice(change)
+      .then(() => (completing ? refreshHistory(history.getState()) : undefined))
+      .then(
+        () => {
+          if (pending.get(id) === change) pending.delete(id);
+        },
+        () => {
+          if (pending.get(id) !== change) return;
+          pending.delete(id);
+          failed.set(id, change);
+          showFailure();
+        },
+      );
+    if (completing) void write.then(() => settling.setState(false));
     writes = Promise.all([writes, write]).then(() => undefined);
   }
   function disconnect() {
@@ -109,8 +121,11 @@ export function createPracticeWorkspace(storage: PracticeStorage) {
   }
   async function load() {
     if (current.getState()) return;
-    const saved = await storage.readPractice();
-    if (saved) attach(restorePractice(saved, Date.now, history), false);
+    const [saved] = await Promise.all([
+      storage.readPractice(),
+      refreshHistory(),
+    ]);
+    if (saved) attach(restorePractice(saved), false);
   }
   function recovery() {
     const change = failure.getState();
@@ -124,15 +139,17 @@ export function createPracticeWorkspace(storage: PracticeStorage) {
   return {
     current,
     history,
+    settling,
     load,
     failure,
     flush,
     recovery,
     saved: () => writes,
-    start: (plan: PracticeSession) =>
-      attach(beginPractice(plan, Date.now, history), true),
+    start: (plan: PracticeSession) => attach(beginPractice(plan), true),
     startRetry: () => {
-      const session = beginRetry(history);
+      const staged = createHistory();
+      staged.setState(history.getState(), true);
+      const session = beginRetry(staged);
       return session && attach(session, true);
     },
     retry: () => {

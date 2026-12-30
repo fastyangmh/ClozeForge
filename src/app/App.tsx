@@ -1,3 +1,4 @@
+import { DocumentView } from "../features/library/DocumentView";
 import { Report } from "../features/practice/Report";
 import { createWorkspace, type Workspace } from "./workspace";
 import { useStore } from "zustand";
@@ -43,7 +44,7 @@ export function App({ initialWorkspace }: { initialWorkspace?: Workspace }) {
   );
   const failed = useStore(workspace.state, (s) => s.failed);
   const preferences = useStore(workspace.state, (s) => s.preferences);
-  const route = useRoute();
+  const { route, documentId } = useRoute();
   const compact = useCompactLayout() || route === "practice";
   const heading = useRef<HTMLHeadingElement>(null);
   const lastRoute = useRef(route);
@@ -58,6 +59,11 @@ export function App({ initialWorkspace }: { initialWorkspace?: Workspace }) {
   const { practice } = workspace;
   const session = useStore(practice.current);
   const records = useStore(practice.history);
+  const settling = useStore(practice.settling);
+  const incomplete = useStore(
+    practice.failure,
+    (change) => change?.kind === "complete" && change.report.id === session?.id,
+  );
   const name = useStore(
     workspace.state,
     (s) =>
@@ -79,9 +85,6 @@ export function App({ initialWorkspace }: { initialWorkspace?: Workspace }) {
     }
     location.assign("#/practice");
   }
-  const note = useStore(workspace.state, (s) =>
-    route === "document" ? s.note : "",
-  );
   const t = useLanguage();
   const theme = usePreferences((state) => state.theme);
   useEffect(() => {
@@ -176,21 +179,23 @@ export function App({ initialWorkspace }: { initialWorkspace?: Workspace }) {
           {!loading && route === "library" && (
             <Library workspace={workspace} t={t} onStart={start} />
           )}
-          {route === "document" &&
-            (note.trim() ? (
-              <pre className="mt-6 whitespace-pre-wrap wrap-anywhere">
-                {note}
-              </pre>
-            ) : (
-              <p>{t.empty}</p>
-            ))}
+          {route === "document" && !loading && (
+            <DocumentView
+              key={documentId}
+              documentId={documentId}
+              t={t}
+              workspace={workspace}
+              history={records}
+            />
+          )}
           {route === "practice" &&
             (session ? (
               <Practice session={session} t={t} onStart={start} />
             ) : (
               <p>{t.emptyPractice}</p>
             ))}
-          {route === "report" && (
+          {route === "report" && settling && <p role="status">{t.saving}</p>}
+          {route === "report" && !settling && !incomplete && !loading && (
             <Report
               t={t}
               history={records}

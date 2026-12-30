@@ -32,6 +32,7 @@ export function importMatch({
 export interface LibraryStorage {
   match(copy: DocumentCopy): Promise<ImportMatch>;
   create(copy: DocumentCopy): Promise<Document>;
+  readDocument(id: string): Promise<Document>;
   open(id: string): Promise<Document>;
   list(): Promise<DocumentSummary[]>;
   rename(id: string, name: string): Promise<void>;

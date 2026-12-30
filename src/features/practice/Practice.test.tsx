@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { Database, LocalLibrary } from "../../infrastructure/database";
+import { createWorkspace } from "../../app/workspace";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import * as random from "../../infrastructure/random";
@@ -523,7 +525,7 @@ test("early finish reports Forgotten separately from Unanswered and excludes unf
   await user.keyboard("{Alt>}h{/Alt}");
   await user.click(screen.getByRole("button", { name: "Finish practice" }));
   await screen.findByRole("heading", { name: "Practice Report" });
-  expect(screen.getByText("50%")).toBeTruthy();
+  expect(await screen.findByText("50%")).toBeTruthy();
   expect(screen.getByText("Unanswered 1")).toBeTruthy();
   expect(screen.getByText("Redis")).toBeTruthy();
   expect(screen.getByText("Forgetting count 1")).toBeTruthy();
@@ -567,7 +569,7 @@ test("a corrected self-assessment and an unanswered item do not offer a Retry Ro
   await user.keyboard("{Alt>}r{/Alt}{Enter}");
   await user.click(screen.getByRole("button", { name: "Finish practice" }));
   await screen.findByRole("heading", { name: "Practice Report" });
-  expect(screen.getByText("First-pass forgotten 0")).toBeTruthy();
+  expect(await screen.findByText("First-pass forgotten 0")).toBeTruthy();
   expect(screen.queryByRole("button", { name: /Retry/ })).toBeNull();
 });
 
@@ -596,4 +598,53 @@ test("revisiting the report keeps the open Retry Round and discarding it returns
   expect(confirm).toHaveBeenCalledWith(expect.stringContaining("retry round"));
   expect(await screen.findByText("Retry rounds 0")).toBeTruthy();
   expect(screen.getByText("Forgetting count 1")).toBeTruthy();
+});
+
+test("Document history shows the selected Document's cumulative forgetting even after a recovery", async () => {
+  const user = userEvent.setup();
+  await startWithDraft(user);
+  await user.keyboard("{Alt>}r{/Alt}");
+  const press = async (name: string) =>
+    user.click(await screen.findByRole("button", { name }));
+  await press("Finish practice");
+  await press("Retry forgotten items");
+  await user.type(
+    await screen.findByRole("textbox", { name: "Answer" }),
+    "Redis",
+  );
+  await press("Finish round");
+  await user.click(
+    await screen.findByRole("link", { name: "Document history" }),
+  );
+  const history = await screen.findByRole("region", {
+    name: "Practice history",
+  });
+  expect(history.textContent).toContain("Retry rounds 1");
+  expect(history.textContent).toContain("Recovered 1");
+  expect(history.textContent).toContain("Independent recall 0%");
+  expect(screen.getByText("Forgetting count 1")).toBeTruthy();
+});
+
+test("a failed settlement keeps its recovery notice without hiding a later committed report", async () => {
+  const db = new Database("report-recovery");
+  const storage = new LocalLibrary(db);
+  const workspace = createWorkspace(storage);
+  const doc = await storage.create({ name: "a", source: "Redis" });
+  const plan = startPractice(doc, 0)!;
+  const first = workspace.practice.start(plan);
+  await workspace.practice.saved();
+  vi.spyOn(storage, "writePractice").mockRejectedValueOnce(new Error("full"));
+  first.finish();
+  await workspace.practice.saved();
+  const second = workspace.practice.start(plan);
+  second.reveal(second.items[0]!);
+  second.finish();
+  await workspace.practice.saved();
+  history.replaceState(null, "", "#/report");
+  render(<App initialWorkspace={workspace} />);
+  expect(screen.getByRole("alert")).toBeTruthy();
+  expect(
+    screen.getByRole("button", { name: "Retry forgotten items" }),
+  ).toBeTruthy();
+  await db.delete();
 });

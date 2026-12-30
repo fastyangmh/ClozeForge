@@ -6,14 +6,7 @@ import { retrySummary, summarize } from "../../domain/learning/report";
 import { startFresh } from "./draw";
 import type { PracticeHistory } from "./session";
 
-function percent(value: number | null) {
-  return value === null ? "—" : value + "%";
-}
-
-function duration(ms: number) {
-  const seconds = Math.floor(ms / 1000);
-  return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
-}
+import { percent, duration, Rates } from "./Rates";
 
 export function Report({
   t,
@@ -34,14 +27,6 @@ export function Report({
   const { counts, rates, selected, answered, weak } = summarize(results);
   const { forgetting } = history;
   const retry = retrySummary(report);
-  const metrics = [
-    "recalled",
-    "assisted",
-    "forgotten",
-    "selfAssessed",
-    "firstAttempt",
-    "hintUse",
-  ] as const;
   return (
     <div className="mt-6 space-y-6 tabular-nums">
       <section className="space-y-4 rounded-2xl border border-line bg-panel p-5 sm:p-7">
@@ -66,21 +51,7 @@ export function Report({
             </p>
           </div>
         </div>
-        <p className="border-t border-line pt-4 text-sm text-muted">
-          {t.rateBase}
-        </p>
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-5 sm:grid-cols-3 md:grid-cols-2 lg:grid-cols-3">
-          {metrics.map((metric) => (
-            <div key={metric}>
-              <dt className="text-sm font-medium text-muted">
-                {t.rates[metric]}
-              </dt>
-              <dd className="mt-1 text-xl font-semibold">
-                {percent(rates[metric])}
-              </dd>
-            </div>
-          ))}
-        </dl>
+        <Rates t={t} rates={rates} />
       </section>
       <section className="space-y-3 rounded-2xl border border-line bg-panel p-5 sm:p-7">
         <h3 className="font-semibold">
@@ -118,6 +89,12 @@ export function Report({
             href="#/library"
           >
             {t.done}
+          </a>
+          <a
+            className={buttonVariants({ variant: "ghost" })}
+            href={"#/document/" + report.documentId}
+          >
+            {t.documentHistory}
           </a>
         </div>
       </section>

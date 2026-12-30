@@ -13,12 +13,13 @@ function listenForRouteChange(update: () => void) {
   return () => window.removeEventListener("hashchange", update);
 }
 
-function currentRoute() {
-  return routes.find((route) => location.hash === "#/" + route) ?? "library";
-}
-
 export function useRoute() {
-  return useSyncExternalStore(listenForRouteChange, currentRoute);
+  const hash = useSyncExternalStore(listenForRouteChange, () => location.hash);
+  const documentId = hash.match(/^#\/document\/([A-Za-z0-9_-]+)$/)?.[1];
+  const route = documentId
+    ? "document"
+    : (routes.find((route) => hash === "#/" + route) ?? "library");
+  return { route, documentId };
 }
 
 function listenForResize(update: () => void) {
