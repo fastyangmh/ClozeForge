@@ -5,7 +5,7 @@ import { startPractice } from "../domain/cloze/practice";
 import { backupDue } from "../domain/document/backup";
 
 const day = 86400000;
-test("30 days from first note or confirmed full export, even after purge, opt-out and re-enabling", async () => {
+test("30 days from first Document or confirmed full export, even after purge, opt-out and re-enabling", async () => {
   const db = new Database();
   const library = new LocalLibrary(db);
   const clock = vi.spyOn(Date, "now").mockReturnValue(day);
@@ -147,4 +147,16 @@ test("an interrupted erasure leaves every record and generation intact", async (
     ...JSON.parse(await library.exportBackup()),
     exportedAt: null,
   }).toEqual({ ...JSON.parse(before), exportedAt: null });
+});
+
+test("format 3 carries the reminder switch explicitly while format 2 still imports with the original default", async () => {
+  const library = new LocalLibrary(new Database());
+  const latest = JSON.parse(await library.exportBackup());
+  expect(latest).toMatchObject({ formatVersion: 3, reminders: true });
+  delete latest.reminders;
+  await expect(library.previewBackup(JSON.stringify(latest))).rejects.toThrow();
+  await library.changeBackupSchedule({ enabled: false });
+  latest.formatVersion = 2;
+  await (await library.previewBackup(JSON.stringify(latest))).replace();
+  expect((await library.backupSchedule()).enabled).toBe(true);
 });

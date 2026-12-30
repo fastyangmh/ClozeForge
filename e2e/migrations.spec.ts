@@ -59,7 +59,7 @@ test("upgrade an old profile, restore a pending Retry Round elsewhere and replay
   const raw = await readFile(file, "utf8");
   expect(raw).not.toContain("old guess");
   expect(JSON.parse(raw)).toMatchObject({
-    formatVersion: 2,
+    formatVersion: 3,
     plans: expect.arrayContaining([
       expect.objectContaining({
         engineVersion: 1,
@@ -87,7 +87,7 @@ test("upgrade an old profile, restore a pending Retry Round elsewhere and replay
     await expect(copy.getByRole("alert")).toContainText("Check rule 1");
     await expect(copy.getByRole("table")).toHaveCount(0);
     await copy.getByLabel("JSON backup").setInputFiles(file);
-    await expect(copy.getByText("Backup format v2")).toBeVisible();
+    await expect(copy.getByText("Backup format v3")).toBeVisible();
     for (const name of ["Documents", "Completed", "Unfinished"])
       await expect(
         copy

@@ -20,7 +20,7 @@ test("new exports distinguish the producer, store, transfer contract, draw and r
   const exported = await library.exportBackup();
   const data = JSON.parse(exported);
   expect(data).toMatchObject({
-    formatVersion: 2,
+    formatVersion: 3,
     appVersion: version,
     schemaVersion: db.verno,
     clozeEngineVersion: 2,
@@ -30,7 +30,7 @@ test("new exports distinguish the producer, store, transfer contract, draw and r
   expect(exported).not.toContain("unretained");
   const copy = new LocalLibrary(new Database("copy"));
   for (const invalid of [
-    { formatVersion: 3 },
+    { formatVersion: 4 },
     { schemaVersion: -1 },
     { reviewAlgorithmVersion: 2 },
     { clozeEngineVersion: 3 },
@@ -240,6 +240,7 @@ test("first schema notes without excerpts can be moved via new and legacy backup
   const legacyData = {
     ...data,
     formatVersion: 1,
+    reminders: undefined,
     schemaVersion: undefined,
     reviewAlgorithmVersion: undefined,
     clozeEngineVersion: undefined,
@@ -287,6 +288,7 @@ test("an early backup with a submitted draft is sanitized before an upgraded re-
   const legacyData = {
     ...data,
     formatVersion: 1,
+    reminders: undefined,
     schemaVersion: undefined,
     reviewAlgorithmVersion: undefined,
     clozeEngineVersion: undefined,

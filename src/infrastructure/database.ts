@@ -1,5 +1,7 @@
 import {
   newSchedule,
+  changeSchedule,
+  startSchedule,
   type BackupSchedule,
   type ScheduleChange,
 } from "../domain/document/backup";
@@ -680,13 +682,7 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
       async () => {
         await this.checkGeneration();
         const schedule = await this.backupSchedule();
-        if ("enabled" in change) schedule.enabled = change.enabled;
-        else
-          schedule.lastExport = Math.max(
-            schedule.lastExport ?? 0,
-            change.lastExport,
-          );
-        await this.db.backups.put(schedule, "schedule");
+        await this.db.backups.put(changeSchedule(schedule, change), "schedule");
       },
     );
   }
@@ -828,11 +824,8 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
         await this.checkGeneration();
         const now = Date.now();
         const schedule = await this.backupSchedule();
-        if (schedule.startedAt === null)
-          await this.db.backups.put(
-            { ...schedule, startedAt: now },
-            "schedule",
-          );
+        const next = startSchedule(schedule, now);
+        if (next !== schedule) await this.db.backups.put(next, "schedule");
         await documents.add({
           ...(draw && { draw }),
           id: document.id,
