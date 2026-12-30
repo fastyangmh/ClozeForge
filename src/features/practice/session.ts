@@ -1,3 +1,4 @@
+import { newId } from "../../infrastructure/random";
 import {
   itemResult,
   retrySummary,
@@ -39,10 +40,27 @@ type Piece = {
   item: SessionItem;
 };
 
-export type CompletedSession = PracticeRecord & { plan: PracticeSession };
+export type CompletedSession = PracticeRecord & {
+  id: string;
+  plan: PracticeSession;
+};
+export type PracticeProgress = {
+  id: string;
+  updatedAt: number;
+  status: "paused" | "inProgress";
+  durationMs: number;
+  focus: number;
+  occurrence: number;
+  items: { key: string; progress: Progress }[];
+  primary: PracticeRecord | null;
+};
+export type SavedPractice = {
+  plan: PracticeSession;
+  progress: PracticeProgress;
+};
 type Lifecycle =
   | { status: "paused"; durationMs: number }
-  | { status: "inProgress"; since: number; durationMs: number }
+  | { status: "inProgress"; since: number | null; durationMs: number }
   | { status: "completed"; report: CompletedSession }
   | { status: "discarded" };
 export type PracticeHistory = {
@@ -61,7 +79,7 @@ function elapsed(
   current: Extract<Lifecycle, { status: "inProgress" }>,
   at: number,
 ) {
-  return current.durationMs + Math.max(0, at - current.since);
+  return current.durationMs + Math.max(0, at - (current.since ?? at));
 }
 
 export function beginPractice(
@@ -89,7 +107,11 @@ function beginRound(
   now: () => number,
   history: StoreApi<PracticeHistory>,
   original: CompletedSession | null,
+  saved?: PracticeProgress,
 ) {
+  const id = original?.id ?? saved?.id ?? newId();
+  let occurrence = saved?.occurrence ?? 0;
+  let focusPending = false;
   const lifecycle = createStore<Lifecycle>(() => ({
     status: "inProgress",
     since: now(),
@@ -125,19 +147,63 @@ function beginRound(
     return item;
   });
   for (const list of pieces.values()) list.sort((a, b) => a.start - b.start);
-  const first = items[0];
+  const first = items[saved?.focus ?? 0];
   if (!first) throw new Error("Practice requires at least one item");
   const active = createStore<SessionItem>(() => first);
 
   const completed = createStore<number>(() => 0);
+  if (saved) {
+    items.forEach((item, index) => {
+      const row = saved.items[index];
+      if (row?.key !== item.key) throw new Error("Mismatched Session Item");
+      item.progress.setState(row.progress, true);
+    });
+    completed.setState(
+      items.filter((item) => item.progress.getState().outcome !== "unanswered")
+        .length,
+    );
+    lifecycle.setState(
+      { status: "paused", durationMs: saved.durationMs },
+      true,
+    );
+  }
+  function snapshot(): SavedPractice | null {
+    const current = lifecycle.getState();
+    if (current.status === "completed" || current.status === "discarded")
+      return null;
+    const at = now();
+    return {
+      plan: original?.plan ?? plan,
+      progress: {
+        id,
+        updatedAt: at,
+        status: current.status,
+        durationMs:
+          current.status === "paused"
+            ? current.durationMs
+            : elapsed(current, at),
+        focus: active.getState().number - 1,
+        occurrence,
+        items: items.map(({ key, progress }) => {
+          const state = progress.getState();
+          return {
+            key,
+            progress: { ...state, ...endFocus(state, at), composing: false },
+          };
+        }),
+        primary: original ? (history.getState().records.at(-1) ?? null) : null,
+      },
+    };
+  }
   function requestHint(item: SessionItem, at: number) {
     if (!running()) return;
     const { outcome, hints, composing } = item.progress.getState();
     if (outcome !== "unanswered" || composing || hints.exhausted) return;
     item.progress.setState({ hints: nextHint(item.answer, hints, at) });
   }
-  function focus(item: SessionItem) {
+  function focus(item: SessionItem, index = 0) {
     if (!running()) return;
+    occurrence = index;
     active.setState(item, true);
     const state = item.progress.getState();
     if (state.outcome === "unanswered" && state.focusedAt === null)
@@ -172,6 +238,7 @@ function beginRound(
     if (state.composing) return;
     const next = revealAnswer(state, now());
     if (!next) return;
+    occurrence = occurrenceIndex;
     active.setState(item, true);
     item.progress.setState({
       ...next,
@@ -188,6 +255,21 @@ function beginRound(
     active.setState(item, true);
     item.progress.setState(next);
   }
+  function setVisible(visible: boolean) {
+    const current = lifecycle.getState();
+    if (current.status !== "inProgress" || visible === (current.since !== null))
+      return;
+    const at = now();
+    if (!visible) blur(active.getState());
+    lifecycle.setState(
+      {
+        status: "inProgress",
+        durationMs: elapsed(current, at),
+        since: visible ? at : null,
+      },
+      true,
+    );
+  }
   function pause() {
     const current = lifecycle.getState();
     if (current.status !== "inProgress") return;
@@ -203,11 +285,12 @@ function beginRound(
   }
   function resume() {
     const current = lifecycle.getState();
-    if (current.status === "paused")
-      lifecycle.setState(
-        { status: "inProgress", durationMs: current.durationMs, since: now() },
-        true,
-      );
+    focusPending = true;
+    if (current.status !== "paused") return;
+    lifecycle.setState(
+      { status: "inProgress", durationMs: current.durationMs, since: now() },
+      true,
+    );
   }
   function finish() {
     const current = lifecycle.getState();
@@ -233,7 +316,7 @@ function beginRound(
           ],
         }
       : { ...settle(results, duration, at), retries: [] };
-    const report = { plan: original?.plan ?? plan, ...record };
+    const report = { id, plan: original?.plan ?? plan, ...record };
     lifecycle.setState({ status: "completed", report }, true);
     for (const { item, state, timing } of snapshots) {
       if (state.draft || state.composing || state.focusedAt !== null)
@@ -262,7 +345,16 @@ function beginRound(
     return check(item, item.progress.getState().draft, true);
   }
   return {
+    id,
     plan,
+    snapshot,
+    setVisible,
+    focusedOccurrence: () => occurrence,
+    takeFocusRequest: () => {
+      const requested = focusPending;
+      focusPending = false;
+      return requested;
+    },
     retry: original ? { number: original.retries.length + 1 } : null,
     lifecycle,
     history,
@@ -287,3 +379,26 @@ function beginRound(
 
 export type ActivePractice = ReturnType<typeof beginPractice>;
 export type { Piece };
+
+export function restorePractice(
+  { plan, progress }: SavedPractice,
+  now: () => number = Date.now,
+  history = createHistory(),
+) {
+  Object.freeze(plan.version);
+  const { primary, id } = progress;
+  const original = primary ? { ...primary, id, plan } : null;
+  if (primary && original)
+    history.setState({
+      records: [primary],
+      latest: original,
+      forgetting: updateForgettingCounts(new Map(), primary),
+    });
+  const byKey = new Map(plan.items.map((item) => [item.key, item]));
+  const items = progress.items.map(({ key }) => {
+    const item = byKey.get(key);
+    if (!item) throw new Error("Missing Session Item");
+    return item;
+  });
+  return beginRound({ ...plan, items }, now, history, original, progress);
+}

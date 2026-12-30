@@ -1,3 +1,5 @@
+import { beginPractice } from "../features/practice/session";
+import { startPractice } from "../domain/cloze/practice";
 import { preferenceValues, usePreferences } from "../app/preferences";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { Database, LocalLibrary } from "./database";
@@ -20,7 +22,7 @@ test("an imported copy keeps its own identity and immutable version after renami
   await library.favorite(original.id, true);
   db.close();
   await db.open();
-  expect(db.verno).toBe(1);
+  expect(db.verno).toBe(2);
   const saved = await library.open(original.id);
   expect(saved.version).toEqual(original.version);
   expect(Object.isFrozen(saved.version)).toBe(true);
@@ -113,4 +115,25 @@ test("a change to one grading flag preserves a different change from another tab
     trim: false,
     ignoreCase: false,
   });
+});
+
+test("save progress against a single immutable plan, then remove it on discard", async () => {
+  const document = await library.create({ name: "cache", source: "Redis" });
+  const session = beginPractice(startPractice(document, 5)!, () => 100);
+  const item = session.items[0]!;
+  await library.writePractice({ kind: "save", ...session.snapshot()! });
+  session.requestHint(item, 100);
+  session.check(item, "Red");
+  session.pause();
+  await library.writePractice({ kind: "save", ...session.snapshot()! });
+  db.close();
+  await db.open();
+  expect(await db.plans.count()).toBe(1);
+  const saved = await library.readPractice();
+  expect(saved).toEqual(session.snapshot());
+  expect(saved!.plan.version.id).toBe(document.version.id);
+  await library.writePractice({ kind: "discard", id: session.id });
+  expect(await library.readPractice()).toBeNull();
+  expect(await db.plans.count()).toBe(0);
+  expect(await library.list()).toHaveLength(1);
 });

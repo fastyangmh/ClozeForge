@@ -131,6 +131,22 @@ export function Practice({
   const { plan } = session;
   const status = useStore(session.lifecycle, (state) => state.status);
   useEffect(() => () => session.blur(session.active.getState()), [session]);
+  useEffect(() => {
+    if (status !== "inProgress" || !session.takeFocusRequest()) return;
+    const { number } = session.active.getState();
+    const field =
+      document.querySelector<HTMLElement>(
+        '[data-item="' +
+          number +
+          '"][data-occurrence="' +
+          session.focusedOccurrence() +
+          '"], [data-assess="' +
+          number +
+          '"]',
+      ) ?? document.querySelector<HTMLElement>("[data-practice] [data-item]");
+    field?.focus({ preventScroll: true });
+    field?.scrollIntoView?.({ block: "center" });
+  }, [status, session]);
   const discard = (
     <Button
       variant="ghost"

@@ -11,14 +11,14 @@ import {
   Settings,
   TextCursorInput,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Library } from "../features/library/Library";
 import type { PracticeSession } from "../domain/cloze/practice";
 import {
-  beginPractice,
-  beginRetry,
-  createHistory,
-} from "../features/practice/session";
+  ProgressFailure,
+  ResumePractice,
+  usePracticeTime,
+} from "../features/practice/Recovery";
 import { Practice, confirmDiscard } from "../features/practice/Practice";
 import { Appearance } from "./Appearance";
 import { routes, useCompactLayout, useRoute } from "./navigation";
@@ -47,7 +47,7 @@ export function App({ initialWorkspace }: { initialWorkspace?: Workspace }) {
   const compact = useCompactLayout() || route === "practice";
   const heading = useRef<HTMLHeadingElement>(null);
   const lastRoute = useRef(route);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (lastRoute.current !== route) heading.current?.focus();
     lastRoute.current = route;
   }, [route]);
@@ -55,14 +55,18 @@ export function App({ initialWorkspace }: { initialWorkspace?: Workspace }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const open = compact ? drawerOpen : desktopOpen;
   const setOpen = compact ? setDrawerOpen : setDesktopOpen;
-  const [session, setSession] = useState<ReturnType<
-    typeof beginPractice
-  > | null>(null);
-  const [history] = useState(createHistory);
-  const records = useStore(history);
+  const { practice } = workspace;
+  const session = useStore(practice.current);
+  const records = useStore(practice.history);
+  const name = useStore(
+    workspace.state,
+    (s) =>
+      s.entries.find((d) => d.id === session?.plan.version.documentId)?.name,
+  );
+  usePracticeTime(session, route === "practice");
   function start(plan: PracticeSession) {
     if (session && !confirmDiscard(session, t)) return;
-    setSession(beginPractice(plan, Date.now, history));
+    practice.start(plan);
     if (route !== "practice") location.assign("#/practice");
   }
   const status = session?.lifecycle.getState().status;
@@ -71,9 +75,7 @@ export function App({ initialWorkspace }: { initialWorkspace?: Workspace }) {
   function retry() {
     if (!retryOpen) {
       if (session && !confirmDiscard(session, t)) return;
-      const round = beginRetry(history);
-      if (!round) return;
-      setSession(round);
+      if (!practice.startRetry()) return;
     }
     location.assign("#/practice");
   }
@@ -149,6 +151,10 @@ export function App({ initialWorkspace }: { initialWorkspace?: Workspace }) {
           >
             {t[route]}
           </h2>
+          <ProgressFailure practice={practice} t={t} />
+          {route === "library" && session && (
+            <ResumePractice session={session} t={t} name={name} />
+          )}
           {(failed || preferences === "failed") && (
             <div
               role="alert"

@@ -1,3 +1,7 @@
+import {
+  createPracticeWorkspace,
+  type PracticeStorage,
+} from "../features/practice/persistence";
 import { createStore } from "zustand";
 import type { Document } from "../domain/document/document";
 import type {
@@ -13,13 +17,14 @@ import {
   type Labels,
 } from "./preferences";
 
-type Storage = LibraryStorage & {
-  loadPreferences(): Promise<SavedPreferences | undefined>;
-  savePreferences(
-    values: SavedPreferences,
-    previous: SavedPreferences,
-  ): Promise<void>;
-};
+type Storage = LibraryStorage &
+  PracticeStorage & {
+    loadPreferences(): Promise<SavedPreferences | undefined>;
+    savePreferences(
+      values: SavedPreferences,
+      previous: SavedPreferences,
+    ): Promise<void>;
+  };
 
 type State = {
   note: string;
@@ -43,6 +48,7 @@ function pastedName(source: string) {
 export function createWorkspace(
   storage: Storage = new LocalLibrary(new Database()),
 ) {
+  const practice = createPracticeWorkspace(storage);
   const state = createStore<State>(() => ({
     note: "",
     current: null,
@@ -77,6 +83,7 @@ export function createWorkspace(
       const [entries, defaults] = await Promise.all([
         storage.list(),
         storage.loadPreferences(),
+        practice.load(),
       ]);
       if (defaults) usePreferences.setState(defaults);
       previous = preferenceValues(usePreferences.getState());
@@ -131,6 +138,7 @@ export function createWorkspace(
   }
   return {
     state,
+    practice,
     load,
     retry: () => (retryAction ? run(retryAction) : load()),
     savePreferences,

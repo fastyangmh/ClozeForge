@@ -151,6 +151,12 @@ const messages = {
     errors: "Incorrect checks",
     pause: "Pause",
     paused: "Practice paused",
+    unfinished: "Unfinished practice",
+    exportProgress: "Export progress",
+    progressFailed:
+      "Practice progress could not be saved. Retry or export before leaving.",
+    recoveryWarning:
+      "This plaintext recovery file contains your note and learning data, including unfinished drafts. Keep it private. Export now?",
     resume: "Resume",
     discard: "Discard",
     confirmDiscard:
@@ -292,6 +298,11 @@ const messages = {
     errors: "答錯次數",
     pause: "暫停",
     paused: "練習已暫停",
+    unfinished: "未完成的練習",
+    exportProgress: "匯出進度",
+    progressFailed: "無法儲存練習進度。離開前請重試或匯出。",
+    recoveryWarning:
+      "這份明文復原檔包含筆記和學習資料，包括未完成的草稿。請妥善保管。確定要匯出嗎？",
     resume: "繼續練習",
     discard: "捨棄",
     confirmDiscard:
