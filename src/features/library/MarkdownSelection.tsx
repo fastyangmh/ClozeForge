@@ -1,3 +1,4 @@
+import { FilterOptions } from "./FilterOptions";
 import type { Eligibility } from "../../domain/document/eligibility";
 import type { Labels } from "../../app/preferences";
 
@@ -24,22 +25,12 @@ export function MarkdownSelection({
         {(["blocks", "inline"] as const).map((group) => (
           <fieldset key={group}>
             <legend className="mb-1 font-semibold">{t[group]}</legend>
-            {groups[group].map((key) => (
-              <label
-                key={key}
-                className="flex min-h-9 cursor-pointer items-center gap-3"
-              >
-                <input
-                  type="checkbox"
-                  className="size-4 accent-primary"
-                  checked={value[key]}
-                  onChange={(event) =>
-                    onChange({ ...value, [key]: event.target.checked })
-                  }
-                />
-                {t[key]}
-              </label>
-            ))}
+            <FilterOptions
+              keys={groups[group]}
+              value={value}
+              onChange={onChange}
+              t={t}
+            />
           </fieldset>
         ))}
       </div>

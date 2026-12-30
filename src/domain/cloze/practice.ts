@@ -28,7 +28,16 @@ export function startPractice(
     }
   }
   const item = candidates[(seed >>> 0) % candidates.length];
-  return item ? { version, seed, tree, item, eligibility, stopWords } : null;
+  return item
+    ? {
+        version,
+        seed,
+        tree,
+        item,
+        eligibility: Object.freeze({ ...eligibility }),
+        stopWords: Object.freeze({ ...stopWords }),
+      }
+    : null;
 }
 
 export type PracticeSession = NonNullable<ReturnType<typeof startPractice>>;

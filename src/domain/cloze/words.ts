@@ -7,7 +7,7 @@ const englishStops = new Set(
   ),
 );
 const chineseStops = new Set(
-  "的 了 在 是 和 中 與 或 為 及 將 也 有 就 到 這 那 一個 以及 可以 我們 它 其 而 對 於 從 把".split(
+  "的 了 在 是 和 中 與 或 為 及 將 也 有 就 到 這 那 一個 以及 可以 我們 它 其 而 對 於 從 把 這是 那是 也是 它的 是在 這個 那個 這些 那些".split(
     " ",
   ),
 );
@@ -16,8 +16,20 @@ const english = new Intl.Segmenter("en", { granularity: "word" });
 const chinese = new Intl.Segmenter("zh-TW", { granularity: "word" });
 
 // Match technical punctuation before the language segmenter sees it.
-const technical =
-  /(?<!\w)(?:C(?:\+\+|#)|\.NET|[a-z]+\/\d+(?:\.\d+)*|[a-f\d]{0,4}(?::[a-f\d]{0,4}){2,7}|[a-z\d]+(?:[-_.][a-z\d]+)+)(?!\w)/gi;
+const technicalForms = [
+  /(?:C\+\+|C#|\.NET)(?:\d+(?:\.\d+)*)?/,
+  /[a-z]+\/\d+(?:\.\d+)*/,
+  /v?\d+(?:\.\d+){2}(?:-[\da-z-]+(?:\.[\da-z-]+)*)?\+[\da-z-]+(?:\.[\da-z-]+)*/,
+  /(?:[a-f\d]{0,4}:){2,7}(?:(?:\d{1,3}\.){3}\d{1,3}|[a-f\d]{1,4}|(?<=::))/,
+  /\d{1,3}(?:,\d{3})+(?:\.\d+)?/,
+  /[a-z\d]+(?:[-_.](?!C(?:\+\+|#)|HTTP\/\d)[a-z\d]+)+/,
+];
+const technical = new RegExp(
+  "(?<!\\w)(?:" +
+    technicalForms.map((form) => form.source).join("|") +
+    ")(?!\\w)",
+  "gi",
+);
 
 export function wordCandidates(text: string, filters = defaultStopWords) {
   const candidates: { index: number; segment: string }[] = [];

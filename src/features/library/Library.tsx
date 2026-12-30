@@ -1,3 +1,4 @@
+import { FilterOptions } from "./FilterOptions";
 import { createDocument } from "../../domain/document/document";
 import {
   startPractice,
@@ -141,23 +142,15 @@ export function Library({
             {t.filters}
           </summary>
           <div className="grid pb-5 sm:grid-cols-2">
-            {(["english", "chinese"] as const).map((key) => (
-              <label
-                key={key}
-                className="flex min-h-9 cursor-pointer items-center gap-3"
-              >
-                <input
-                  type="checkbox"
-                  className="size-4 accent-primary"
-                  checked={stopWords[key]}
-                  onChange={(event) => {
-                    setStopWords({ ...stopWords, [key]: event.target.checked });
-                    setNoWords(false);
-                  }}
-                />
-                {t[key]}
-              </label>
-            ))}
+            <FilterOptions
+              keys={["english", "chinese"]}
+              value={stopWords}
+              t={t}
+              onChange={(next) => {
+                setStopWords(next);
+                setNoWords(false);
+              }}
+            />
           </div>
         </details>
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line p-4 sm:px-6">

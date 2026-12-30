@@ -65,3 +65,18 @@ test("technical punctuation maps back to visible leaf spans in mixed-language Ma
   expect(startPractice(doc, 1)?.item.answer).toBe("HTTP/2");
   expect(startPractice(doc, 2)?.item.answer).toBe("6379");
 });
+
+test("the session keeps its filter settings if the next draw changes", () => {
+  const eligibility = { ...defaultEligibility };
+  const filters = { chinese: true, english: true };
+  const session = startPractice(
+    createDocument("cache", "Redis"),
+    3,
+    eligibility,
+    filters,
+  );
+  filters.english = false;
+  eligibility.plain = false;
+  expect(session?.stopWords.english).toBe(true);
+  expect(session?.eligibility.plain).toBe(true);
+});
