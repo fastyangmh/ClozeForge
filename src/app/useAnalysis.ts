@@ -86,9 +86,17 @@ export function useAnalysis(
     setStatus("idle");
   }, []);
   useLayoutEffect(() => {
-    window.addEventListener("hashchange", cancel);
+    // React may mount this screen before the browser delivers the hashchange
+    // that brought us here. Only a subsequent navigation invalidates the job.
+    let route = location.hash;
+    function navigate() {
+      if (route === location.hash) return;
+      route = location.hash;
+      cancel();
+    }
+    window.addEventListener("hashchange", navigate);
     return () => {
-      window.removeEventListener("hashchange", cancel);
+      window.removeEventListener("hashchange", navigate);
       active.current?.abort();
     };
   }, [cancel]);
