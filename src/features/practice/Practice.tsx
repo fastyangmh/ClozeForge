@@ -38,30 +38,49 @@ function Feedback({ session, t }: Props) {
   );
   const bar = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
-    const input = document.activeElement;
-    if (
-      !bar.current ||
-      !(
-        input instanceof HTMLInputElement ||
-        input instanceof HTMLTextAreaElement
-      ) ||
-      !bar.current.parentElement?.contains(input)
-    )
-      return;
-    const blank = input.closest("[data-blank]") ?? input;
-    const limit = bar.current.getBoundingClientRect().top;
-    const rect = blank.getBoundingClientRect();
-    const bottom =
-      rect.height + 16 < limit
-        ? rect.bottom
-        : input.getBoundingClientRect().bottom;
-    const overlap = bottom + 8 - limit;
-    if (overlap > 0) window.scrollBy(0, overlap);
+    const footer = bar.current;
+    if (!footer) return;
+    const viewport = window.visualViewport;
+    function keepVisible() {
+      if (!footer) return;
+      const input = document.activeElement;
+      const editing =
+        (input instanceof HTMLInputElement ||
+          input instanceof HTMLTextAreaElement) &&
+        footer.parentElement?.contains(input);
+      const top = viewport?.offsetTop ?? 0;
+      const height = viewport?.height ?? window.innerHeight;
+      // A touch keyboard can shrink just the visual viewport, leaving the
+      // layout viewport and sticky footer underneath the keyboard.
+      const inset =
+        editing && viewport?.scale === 1
+          ? Math.max(0, window.innerHeight - height - top)
+          : 0;
+      footer.style.bottom = inset + "px";
+      footer.style.maxHeight = Math.floor(height * 0.45) + "px";
+      if (!editing) return;
+      const blank = input.closest("[data-blank]") ?? input;
+      const limit = Math.min(footer.getBoundingClientRect().top, top + height);
+      const frame = blank.getBoundingClientRect();
+      const rect =
+        frame.height + 16 < limit - top ? frame : input.getBoundingClientRect();
+      if (rect.bottom + 8 > limit) window.scrollBy(0, rect.bottom + 8 - limit);
+      else if (rect.top < top + 8) window.scrollBy(0, rect.top - top - 8);
+    }
+    keepVisible();
+    window.addEventListener("resize", keepVisible);
+    viewport?.addEventListener("resize", keepVisible);
+    document.addEventListener("focusin", keepVisible);
+    return () => {
+      window.removeEventListener("resize", keepVisible);
+      viewport?.removeEventListener("resize", keepVisible);
+      document.removeEventListener("focusin", keepVisible);
+    };
   }, [incorrect, number, completed, errors, hints, t]);
   return (
     <footer
       ref={bar}
-      className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-2 rounded-b-2xl border-t border-line bg-panel px-4 py-3"
+      className="sticky bottom-0 z-10 flex flex-wrap overflow-y-auto items-center justify-between gap-2 rounded-b-2xl border-t border-line bg-panel px-4 py-3"
     >
       <div className="flex items-center gap-2 text-sm tabular-nums">
         {canNavigate && (

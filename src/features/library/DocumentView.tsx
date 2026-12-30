@@ -55,7 +55,12 @@ export function DocumentView({
           t={t}
         />
       ) : (
-        <pre className="max-h-96 overflow-auto rounded-2xl border border-line bg-panel p-5 whitespace-pre-wrap wrap-anywhere">
+        <pre
+          tabIndex={0}
+          role="region"
+          aria-label={t.documentSource}
+          className="max-h-96 overflow-auto rounded-2xl border border-line bg-panel p-5 whitespace-pre-wrap wrap-anywhere"
+        >
           {note}
         </pre>
       )}

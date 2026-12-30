@@ -77,8 +77,8 @@ MVP 後續規劃包含可重複使用的練習設定檔、跨文件複習與間�
 
 使用 Node.js 24 LTS（見 `.nvmrc`）與 pnpm 10.34.10（`npm install --global pnpm@10.34.10`）。
 首次設定或升級 Playwright 時，安裝專案套件後執行
-`pnpm exec playwright install --with-deps chromium`，安裝對應的 Chromium 與系統函式庫。
-若已有系統函式庫，只需執行 `pnpm exec playwright install chromium`。
+`pnpm exec playwright install --with-deps chromium firefox webkit`，安裝對應的 Chromium 與系統函式庫。
+若已有系統函式庫，只需執行 `pnpm exec playwright install chromium firefox webkit`。
 
 使用 WSL 時，建議將專案放在 Linux 檔案系統，避免從掛載的 Windows 磁碟載入套件時發生測試程序啟動逾時。
 
@@ -96,7 +96,8 @@ Vitest 執行單元與整合測試，行、陳述式、函式及分支覆蓋率�
 
 執行 `pnpm dev` 啟動開發伺服器。`pnpm build` 將靜態應用程式輸出至 `dist/`。
 建置後可執行 `pnpm preview` 預覽，或使用 `pnpm test:e2e` 自動啟動獨立預覽，
-以 Chromium 驗證桌面及行動版。測試時請保留 4173 連接埠。
+執行 Chromium 桌面與行動版完整測試，以及 Firefox 和 WebKit 跨引擎無障礙檢查。
+詳見[瀏覽器驗證範圍與待測項目](docs/testing/browsers.md)。測試時請保留 4173 連接埠。
 `pnpm check` 會先建置再執行瀏覽器測試。
 
 專案採單一套件，`src/app` 組裝 React 應用程式，`src/features` 放置使用者操作流程，

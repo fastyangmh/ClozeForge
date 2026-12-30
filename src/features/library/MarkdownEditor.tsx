@@ -153,7 +153,12 @@ function Source({
           )}
         </>
       ) : (
-        <pre className="max-h-96 overflow-auto p-5 whitespace-pre-wrap wrap-anywhere">
+        <pre
+          tabIndex={0}
+          role="region"
+          aria-label={t.documentSource}
+          className="max-h-96 overflow-auto p-5 whitespace-pre-wrap wrap-anywhere"
+        >
           {base.source}
         </pre>
       )}

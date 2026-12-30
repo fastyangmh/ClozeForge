@@ -37,7 +37,12 @@ export function renderMarkdown(
         );
       });
       return (
-        <div className="overflow-x-auto">
+        <div
+          tabIndex={0}
+          role="region"
+          aria-label={t.cell}
+          className="overflow-x-auto"
+        >
           <table>
             <thead>{rows[0]}</thead>
             <tbody>{rows.slice(1)}</tbody>
@@ -100,7 +105,12 @@ export function renderMarkdown(
         );
       case "code":
         return (
-          <pre className="overflow-x-auto rounded-lg bg-background p-3">
+          <pre
+            tabIndex={0}
+            role="region"
+            aria-label={t.code}
+            className="overflow-x-auto rounded-lg bg-background p-3"
+          >
             <code>{text(node)}</code>
           </pre>
         );
