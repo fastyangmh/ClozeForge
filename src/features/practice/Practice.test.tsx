@@ -648,3 +648,37 @@ test("a failed settlement keeps its recovery notice without hiding a later commi
   ).toBeTruthy();
   await db.delete();
 });
+test("Custom Only hides eligible delimiters, preserves literal code and resolves every marked Occurrence in place", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(screen.getByRole("radio", { name: "Custom only" }));
+  await user.click(screen.getByRole("textbox"));
+  await user.paste(
+    "A {{  **data** base }} or {{data base}}. `{{code}}` {{the}}",
+  );
+  await user.click(screen.getByRole("button", { name: "Start practice" }));
+  const article = await screen.findByRole("article");
+  expect(article.textContent).toBe("A  or . {{code}} ");
+  expect(screen.getByText("2 items")).toBeTruthy();
+  expect(screen.getByText("3 positions")).toBeTruthy();
+  const first = screen.getAllByRole("textbox", { name: "Answer 1" })[0]!;
+  await user.type(first, "data base");
+  expect(article.textContent).toBe("A data base or data base. {{code}} ");
+  expect(article.querySelector("strong")?.textContent).toBe("data");
+  await user.keyboard("the");
+  expect(article.textContent).toBe("A data base or data base. {{code}} the");
+});
+
+test("turning off template parsing keeps literal braces in Mixed practice", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(screen.getByRole("radio", { name: "Mixed" }));
+  await user.click(screen.getByRole("checkbox", { name: /Recognize/ }));
+  await user.click(screen.getByRole("textbox"));
+  await user.paste("{{Redis}}");
+  await user.click(screen.getByRole("button", { name: "Start practice" }));
+  const article = await screen.findByRole("article");
+  expect(article.textContent).toBe("{{}}");
+  await user.type(screen.getByRole("textbox"), "Redis");
+  expect(article.textContent).toBe("{{Redis}}");
+});

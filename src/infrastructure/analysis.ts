@@ -1,3 +1,4 @@
+import { includesType } from "../domain/cloze/selection";
 import { defaultGrading } from "../domain/learning/grade";
 import { defaultStopWords } from "../domain/cloze/words";
 import { defaultEligibility } from "../domain/document/eligibility";
@@ -52,6 +53,8 @@ export async function analyzeDocument(
     plan.version.revision !== version.revision ||
     plan.version.source !== version.source ||
     plan.clozeType !== (input.settings.clozeType ?? "word") ||
+    plan.parseMarks !== (input.settings.parseMarks ?? true) ||
+    plan.mixedTypes !== (input.settings.mixedTypes ?? "word") ||
     plan.seed !== input.seed ||
     !Number.isSafeInteger(plan.engineVersion) ||
     plan.engineVersion < 1 ||
@@ -70,7 +73,7 @@ export async function analyzeDocument(
     !plan.items.length ||
     plan.items.some(
       (item) =>
-        item.type !== plan.clozeType ||
+        !includesType(plan, item.type) ||
         !item.key ||
         !item.answer ||
         !item.occurrences.length ||

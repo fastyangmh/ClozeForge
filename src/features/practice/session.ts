@@ -124,7 +124,13 @@ function beginRound(
     durationMs: 0,
   }));
   const running = () => lifecycle.getState().status === "inProgress";
-  const pieces = new Map<number, Piece[]>();
+  type Delimiter = { start: number; end: number; delimiter: true };
+  const pieces = new Map<number, (Piece | Delimiter)[]>();
+  function addPiece(nodeOffset: number, piece: Piece | Delimiter) {
+    const list = pieces.get(nodeOffset) ?? [];
+    list.push(piece);
+    pieces.set(nodeOffset, list);
+  }
   let positions = 0;
   const items = plan.items.map(({ key, type, answer, occurrences }, index) => {
     const progress = createStore<Progress>(() => ({
@@ -136,10 +142,14 @@ function beginRound(
     }));
     const item = { key, type, number: index + 1, answer, progress };
     positions += occurrences.length;
-    for (const [occurrenceIndex, { spans }] of occurrences.entries()) {
+    for (const [
+      occurrenceIndex,
+      { spans, delimiters },
+    ] of occurrences.entries()) {
+      for (const { nodeOffset, start, end } of delimiters ?? [])
+        addPiece(nodeOffset, { start, end, delimiter: true });
       spans.forEach(({ nodeOffset, start, end }, part) => {
-        const list = pieces.get(nodeOffset) ?? [];
-        list.push({
+        addPiece(nodeOffset, {
           start,
           end,
           isFirstSpan: part === 0,
@@ -147,7 +157,6 @@ function beginRound(
           occurrenceIndex,
           item,
         });
-        pieces.set(nodeOffset, list);
       });
     }
     return item;
@@ -232,7 +241,7 @@ function beginRound(
     if (state.outcome !== "unanswered" || state.composing) return false;
     // Textarea values always use LF, even when the Document Version uses CRLF.
     const expected =
-      item.type === "sentence" ? answer.replace(/\r\n?/g, "\n") : answer;
+      item.type !== "word" ? answer.replace(/\r\n?/g, "\n") : answer;
     const correct = grade(expected, draft, plan.grading, item.type);
     if (!correct && !(explicit && draft.trim())) {
       progress.setState({ draft, incorrect: false });

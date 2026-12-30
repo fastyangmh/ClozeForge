@@ -206,7 +206,7 @@ export function Practice({
           </div>
         )}
       </div>
-      {plan.clozeType === "sentence" && (
+      {plan.items.some((item) => item.type !== "word") && (
         <p className="px-6 pt-4 text-sm text-muted sm:px-10">
           {t.sentenceKeys}
         </p>
@@ -223,6 +223,7 @@ export function Practice({
             const parts = pieces.map((piece) => {
               const before = node.value.slice(cursor, piece.start);
               cursor = piece.end;
+              if ("delimiter" in piece) return before;
               return (
                 <Fragment key={piece.start}>
                   {before}

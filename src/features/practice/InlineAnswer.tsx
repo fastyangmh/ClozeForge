@@ -34,7 +34,7 @@ export function InlineAnswer({
 }) {
   const { item, isFirstSpan } = piece;
   const input = useRef<AnswerField>(null);
-  const multiline = item.type === "sentence";
+  const multiline = item.type !== "word";
   const Field = multiline ? "textarea" : "input";
   const clueId = useId();
 

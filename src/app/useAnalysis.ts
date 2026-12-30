@@ -11,11 +11,13 @@ import type { PracticeInput } from "../infrastructure/analysis-task";
 // Send only generation settings to the worker, leaving UI actions and saved trees behind.
 export function practiceSettings({
   clozeType = "word",
+  parseMarks = true,
+  mixedTypes = "word",
   eligibility,
   stopWords,
   grading,
 }: Required<PracticeSettings>) {
-  return { clozeType, eligibility, stopWords, grading };
+  return { clozeType, parseMarks, mixedTypes, eligibility, stopWords, grading };
 }
 
 type Status = "idle" | "saving" | "analyzing" | "empty" | "failed";
