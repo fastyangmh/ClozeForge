@@ -3,7 +3,11 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import * as random from "../../infrastructure/random";
 import { afterEach, expect, test, vi } from "vitest";
-import { usePreferences } from "../../app/preferences";
+import { beginPractice } from "./session";
+import { Practice } from "./Practice";
+import { createDocument } from "../../domain/document/document";
+import { startPractice } from "../../domain/cloze/practice";
+import { useLanguage, usePreferences } from "../../app/preferences";
 import { App } from "../../app/App";
 
 afterEach(() => {
@@ -413,4 +417,53 @@ test("a short Word distinguishes the number of Hint Events from the highest leve
   for (let n = 0; n < 3; n++) await user.click(hint);
   expect(hint).toHaveProperty("disabled", true);
   expect(screen.getByText("3 characters · Hints 3 · Level 4")).toBeTruthy();
+});
+
+test("revealing an unanswered item restores every eligible Occurrence and offers a keyboard assessment", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(screen.getByRole("textbox"));
+  await user.paste("Re**dis** and Redis");
+  await user.click(screen.getByRole("button", { name: "Start practice" }));
+  const [first] = await screen.findAllByRole("textbox");
+  await user.click(first!);
+  await user.keyboard("{Alt>}r{/Alt}");
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(screen.getByRole("article").textContent?.match(/Redis/g)).toHaveLength(
+    2,
+  );
+  expect(screen.getByRole("status").textContent).toBe("Forgotten");
+  expect(screen.getByRole("progressbar")).toHaveProperty("value", 1);
+  const action = screen.getByRole("button", { name: "Mark my answer correct" });
+  expect(document.activeElement).toBe(action);
+  await user.keyboard("{Enter}");
+  expect(screen.getByRole("status").textContent).toBe("Self-assessed correct");
+  expect(
+    screen.queryByRole("button", { name: "Mark my answer correct" }),
+  ).toBeNull();
+  expect(screen.getByRole("progressbar")).toHaveProperty("value", 1);
+});
+
+test("leaving Practice while typing stops the item timer and retains the draft", async () => {
+  let at = 0;
+  const user = userEvent.setup();
+  const session = beginPractice(
+    startPractice(createDocument("note", "Redis"), 0)!,
+    () => at,
+  );
+  function Screen() {
+    return <Practice session={session} t={useLanguage()} onStart={vi.fn()} />;
+  }
+  const view = render(<Screen />);
+  await user.type(screen.getByRole("textbox"), "Re");
+  at = 200;
+  view.unmount();
+  at = 5000;
+  render(<Screen />);
+  const field = screen.getByRole("textbox");
+  expect(field).toHaveProperty("value", "Re");
+  await user.click(field);
+  at += 300;
+  await user.keyboard("dis");
+  expect(session.items[0]!.progress.getState().durationMs).toBe(500);
 });

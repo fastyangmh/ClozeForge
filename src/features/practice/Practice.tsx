@@ -5,7 +5,7 @@ import {
 } from "../../domain/cloze/practice";
 import { RotateCcw, Shuffle, ChevronLeft, ChevronRight } from "lucide-react";
 import { InlineAnswer, move } from "./InlineAnswer";
-import { Fragment, useLayoutEffect, useRef } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef } from "react";
 import { useStore } from "zustand";
 import type { Labels } from "../../app/preferences";
 import { Button } from "../../app/ui/Button";
@@ -17,12 +17,14 @@ type Props = { session: ActivePractice; t: Labels };
 function Feedback({ session, t }: Props) {
   const completed = useStore(session.completed);
   const { progress, number } = useStore(session.active);
-  const canNavigate = session.items.length - completed > 1;
+
   const hints = useStore(progress, (state) => state.hints);
   const outcome = useStore(progress, (state) => state.outcome);
+  const canNavigate =
+    session.items.length - completed > (outcome === "unanswered" ? 1 : 0);
   const last = hints.events.at(-1);
   const errors = useStore(progress, (state) => state.errors);
-  const result = useStore(progress, (state) => state.result);
+  const incorrect = useStore(progress, (state) => state.incorrect);
   const disabled = useStore(
     progress,
     (state) => state.composing || !state.draft.trim(),
@@ -45,7 +47,7 @@ function Feedback({ session, t }: Props) {
         : input.getBoundingClientRect().bottom;
     const overlap = bottom + 8 - limit;
     if (overlap > 0) window.scrollBy(0, overlap);
-  }, [result, number, completed, errors, hints, t]);
+  }, [incorrect, number, completed, errors, hints, t]);
   return (
     <footer
       ref={bar}
@@ -85,7 +87,11 @@ function Feedback({ session, t }: Props) {
       </span>
       <div className="text-sm">
         <span role="status" className="font-medium">
-          {outcome === "assisted" ? t.assisted : result && t[result]}
+          {outcome === "recalled"
+            ? t.correct
+            : outcome === "unanswered"
+              ? incorrect && t.retry
+              : t[outcome]}
         </span>
         {last && (
           <div className="text-xs text-muted" aria-live="polite">
@@ -96,13 +102,13 @@ function Feedback({ session, t }: Props) {
             })}
           </div>
         )}
-        {result === "retry" && (
+        {incorrect && (
           <div className="text-xs text-muted">
             {t.errors} {errors}
           </div>
         )}
       </div>
-      {result !== "correct" && (
+      {outcome === "unanswered" && (
         <Button onClick={session.submit} disabled={disabled}>
           {t.check}
         </Button>
@@ -117,6 +123,7 @@ export function Practice({
   onStart,
 }: Props & { onStart: (plan: PracticeSession) => void }) {
   const { plan } = session;
+  useEffect(() => () => session.blur(session.active.getState()), [session]);
   function redraw() {
     const next = redrawPractice(plan, practiceSeed());
     if (next) onStart(next);
