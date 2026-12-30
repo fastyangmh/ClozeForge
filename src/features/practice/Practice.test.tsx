@@ -352,10 +352,8 @@ test("strict matching overrides tolerances for inline and explicit checks, inclu
       screen.getByRole("checkbox", { name: "Ignore case" }) as HTMLInputElement
     ).matches(":disabled"),
   ).toBe(true);
-  await user.click(screen.getByRole("button", { name: "Start practice" }));
   for (const action of ["Start practice", "Replay selection", "Fresh draw"]) {
-    if (action !== "Start practice")
-      await user.click(screen.getByRole("button", { name: action }));
+    await user.click(screen.getByRole("button", { name: action }));
     const field = await screen.findByRole("textbox", { name: "Answer" });
     await user.type(field, "kafka{Enter}");
     expect(field.getAttribute("aria-invalid")).toBe("true");

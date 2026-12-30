@@ -9,7 +9,7 @@ export const defaultGrading = {
 
 export type Grading = typeof defaultGrading;
 
-function matchText(text: string, settings: Grading) {
+function normalizeForGrading(text: string, settings: Grading) {
   let value = text;
   if (settings.foldWidth) {
     // Only full-width Latin letters and digits. Compatibility normalization also changes symbols.
@@ -35,5 +35,8 @@ export function grade(
   settings = defaultGrading,
 ) {
   if (settings.strict) return answer === submitted;
-  return matchText(answer, settings) === matchText(submitted, settings);
+  return (
+    normalizeForGrading(answer, settings) ===
+    normalizeForGrading(submitted, settings)
+  );
 }

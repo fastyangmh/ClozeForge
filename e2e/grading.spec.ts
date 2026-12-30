@@ -16,6 +16,14 @@ for (const locale of ["en", "zh-TW"]) {
       const answer = page.getByRole("textbox", {
         name: zh ? "答案" : "Answer",
       });
+      async function checkRetry(wrong: string, correct: string) {
+        await start.press("Enter");
+        await answer.fill(wrong);
+        await answer.press("Enter");
+        await expect(answer).toHaveAttribute("aria-invalid", "true");
+        await answer.fill(correct);
+        await expect(page.getByRole("article")).toHaveText("API42");
+      }
       const options = page.getByText(zh ? "答案比對" : "Answer matching");
       const strict = page.getByRole("checkbox", {
         name: zh ? "嚴格比對" : "Strict matching",
@@ -32,12 +40,7 @@ for (const locale of ["en", "zh-TW"]) {
       await expect(strict).not.toBeChecked();
       await expect(ignoreCase).toBeChecked();
       await ignoreCase.press("Space");
-      await start.press("Enter");
-      await answer.fill("api42");
-      await answer.press("Enter");
-      await expect(answer).toHaveAttribute("aria-invalid", "true");
-      await answer.fill("ＡＰＩ４２");
-      await expect(page.getByRole("article")).toHaveText("API42");
+      await checkRetry("api42", "ＡＰＩ４２");
       await page.goBack();
       await options.press("Enter");
       await strict.press("Space");
@@ -48,12 +51,7 @@ for (const locale of ["en", "zh-TW"]) {
           () => document.documentElement.scrollWidth <= innerWidth,
         ),
       ).toBe(true);
-      await start.press("Enter");
-      await answer.fill("ＡＰＩ４２");
-      await answer.press("Enter");
-      await expect(answer).toHaveAttribute("aria-invalid", "true");
-      await answer.fill("API42");
-      await expect(page.getByRole("article")).toHaveText("API42");
+      await checkRetry("ＡＰＩ４２", "API42");
       expect(errors).toEqual([]);
     },
   );
