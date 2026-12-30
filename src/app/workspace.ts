@@ -580,6 +580,18 @@ export function createWorkspace(
   return {
     state,
     browser: browserStorage,
+    async readyForUpdate() {
+      const paste = await readyForBackup();
+      const { proposal, invalidated, restoring } = state.getState();
+      return (
+        !paste &&
+        !proposal &&
+        !invalidated &&
+        !restoring &&
+        practice.current.getState()?.lifecycle.getState().status !==
+          "inProgress"
+      );
+    },
     editors,
     refreshEntries,
     watchSchedule: () =>

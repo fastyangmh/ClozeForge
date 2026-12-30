@@ -1,3 +1,7 @@
+import { createHash } from "node:crypto";
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { transformWithOxc, type Plugin } from "vite";
 import { defaultClientConditions } from "vite";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
@@ -21,7 +25,7 @@ export default defineConfig({
     },
     cssTarget: ["chrome123", "firefox120", "safari17.5"],
   },
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), offlineBuild()],
   test: {
     setupFiles: ["test/setup.ts"],
     include: ["src/**/*.test.{ts,tsx}"],
@@ -34,3 +38,44 @@ export default defineConfig({
     },
   },
 });
+
+// Include lazy chunks and inline worker bundles, plus only the public UI assets.
+function offlineBuild(): Plugin {
+  return {
+    name: "clozeforge-offline",
+    apply: "build",
+    async writeBundle({ dir }, bundle) {
+      if (!dir) throw new Error("Missing build directory");
+      const path = "worker/service-worker.ts";
+      const { code } = await transformWithOxc(
+        await readFile(path, "utf8"),
+        path,
+      );
+      const files = new Set([
+        ...Object.keys(bundle),
+        "index.html",
+        "books.svg",
+        "manifest.webmanifest",
+        "icon-180.png",
+        "icon-192.png",
+        "icon-512.png",
+      ]);
+      const assets = await Promise.all(
+        [...files].sort().map(async (file) => {
+          const hash = createHash("sha256")
+            .update(await readFile(join(dir, file)))
+            .digest("base64");
+          return [file, "sha256-" + hash];
+        }),
+      );
+      const version = createHash("sha256")
+        .update(code)
+        .update(JSON.stringify(assets))
+        .digest("hex");
+      await writeFile(
+        join(dir, "sw.js"),
+        "const build = " + JSON.stringify({ version, assets }) + ";\n" + code,
+      );
+    },
+  };
+}

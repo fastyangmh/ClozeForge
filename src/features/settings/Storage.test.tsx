@@ -169,3 +169,41 @@ test("a quota error does not prevent emptying unrelated trash or reaching a sepa
   expect(confirm.mock.calls[1]?.[0]).toContain("unsaved");
   expect(workspace.state.getState().preferences).toBe("failed");
 });
+
+test("show offline limitations and use a browser install offer only on request", async () => {
+  const { user } = await setup();
+  await screen.findByText(/Online only.*HTTPS or localhost/);
+  const prompt = vi.fn().mockResolvedValue({ outcome: "dismissed" });
+  const offered = Object.assign(
+    new Event("beforeinstallprompt", { cancelable: true }),
+    { prompt },
+  );
+  window.dispatchEvent(offered);
+  const install = await screen.findByRole("button", {
+    name: "Install ClozeForge",
+  });
+  expect(offered.defaultPrevented).toBe(true);
+  expect(prompt).not.toHaveBeenCalled();
+  await user.click(install);
+  expect(prompt).toHaveBeenCalledTimes(1);
+  expect(
+    screen.queryByRole("button", { name: "Install ClozeForge" }),
+  ).toBeNull();
+});
+
+test("an update cannot reload over a paste, pending import or a failed write", async () => {
+  const { workspace } = await setup();
+  workspace.state.setState({ note: "Private draft" });
+  expect(await workspace.readyForUpdate()).toBe(false);
+  workspace.state.setState({ note: "", failed: true });
+  await expect(workspace.readyForUpdate()).rejects.toThrow();
+  workspace.state.setState({ failed: false });
+  expect(await workspace.readyForUpdate()).toBe(true);
+  const source = { name: "local.md", source: "Value" };
+  await workspace.inspectImport(source, new AbortController().signal);
+  await workspace.inspectImport(
+    { ...source, source: "Another" },
+    new AbortController().signal,
+  );
+  expect(await workspace.readyForUpdate()).toBe(false);
+});

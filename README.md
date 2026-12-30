@@ -30,6 +30,27 @@ The planned app runs entirely in the browser. It will copy imported notes into I
 
 **Back up before changing browsers, profiles, devices or deployment origins.** Changing the scheme, host or port can open a different library. Clearing site data can remove it. The MVP will export a complete, readable JSON backup and one original Markdown file at a time. Keep backups private. Restoring a backup replaces the destination library after confirmation. Automatic synchronization and encrypted export are later work.
 
+## Practice offline
+
+Serve the complete production build over HTTPS or on localhost. For a local
+trial run `pnpm build`, then `pnpm preview`. Open the app while connected and
+wait for **Ready offline** in Library or Settings. Reopen the same address in
+the same browser profile. Where available, Settings offers installation or you
+can use the browser’s **Install** or **Add to Home Screen** menu. Check the
+library in the installed app before disconnecting. Some platforms isolate its
+storage.
+
+A Service Worker checks and caches the static files, including the fonts and
+workers. IndexedDB stores your library separately. Insecure HTTP on a LAN,
+development mode or restricted browser permissions can leave you online only.
+You can still practice while connected. If the cache is evicted, reconnect
+and reload. Keep an external backup in case the browser removes site data.
+
+When an update is available, pause or finish practice, save changes, back up in
+Settings and close other ClozeForge tabs. Choose **Apply update** to reload.
+A waiting version can also take over when all tabs close. Updates replace the
+application cache and preserve your local library.
+
 ## Delivery plan
 
 The [Core MVP specification and child issues](https://github.com/fastyangmh/ClozeForge/issues/1) contain acceptance criteria and prerequisites. Version names below are targets.

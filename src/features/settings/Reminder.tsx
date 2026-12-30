@@ -18,8 +18,6 @@ export function Reminder({
     (s) => s.entries.length + s.trash.length > 0,
   );
   const [now, setNow] = useState(Date.now);
-  const [waiting, setWaiting] = useState(false);
-  useEffect(() => workspace.browser.watchUpdate(setWaiting), [workspace]);
   useEffect(() => {
     const refresh = () => setNow(Date.now());
     const timer = setInterval(refresh, 60000);
@@ -31,14 +29,14 @@ export function Reminder({
       window.removeEventListener("focus", refresh);
     };
   }, []);
-  if (!waiting && !(hasDocuments && backupDue(schedule, now))) return null;
+  if (!hasDocuments || !backupDue(schedule, now)) return null;
   return (
     <a
       href="#/settings"
       className="mt-5 flex items-center gap-3 rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-primary underline underline-offset-4"
     >
       <Download size={18} aria-hidden />
-      {waiting ? t.localData.beforeUpdate : t.localData.due}
+      {t.localData.due}
     </a>
   );
 }

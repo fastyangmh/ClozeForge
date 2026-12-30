@@ -1,3 +1,4 @@
+import { OfflineStatus } from "../features/settings/OfflineStatus";
 import { Storage, Rescue } from "../features/settings/Storage";
 import { Reminder } from "../features/settings/Reminder";
 import { downloadMarkdown } from "../infrastructure/files";
@@ -48,6 +49,7 @@ export function App({ initialWorkspace }: { initialWorkspace?: Workspace }) {
     [workspace, invalidated],
   );
   const restoring = useStore(workspace.state, (s) => s.restoring);
+  const [applying, setApplying] = useState(false);
   const loading = useStore(workspace.state, (s) => s.loading);
   useEffect(
     () =>
@@ -159,7 +161,7 @@ export function App({ initialWorkspace }: { initialWorkspace?: Workspace }) {
   return (
     <>
       <header
-        inert={restoring}
+        inert={restoring || applying}
         className="flex h-16 items-center gap-2 border-b border-line bg-panel px-3 md:gap-4 md:px-6"
       >
         <Button
@@ -182,7 +184,7 @@ export function App({ initialWorkspace }: { initialWorkspace?: Workspace }) {
           <Appearance t={t} detailed={false} />
         )}
       </header>
-      <div inert={restoring} className="md:flex">
+      <div inert={restoring || applying} className="md:flex">
         <nav
           className="border-b border-line bg-panel p-3 md:min-h-[calc(100dvh-4rem)] md:w-56 md:shrink-0 md:border-r md:border-b-0 md:pt-7 lg:w-60"
           id="navigation"
@@ -226,6 +228,13 @@ export function App({ initialWorkspace }: { initialWorkspace?: Workspace }) {
           >
             {t[route]}
           </h2>
+          <OfflineStatus
+            t={t}
+            route={route}
+            workspace={workspace}
+            inProgress={status === "inProgress"}
+            onApplying={setApplying}
+          />
           <EditorFailures workspace={workspace} t={t} />
           <ProgressFailure practice={practice} t={t} />
           {locked && (route === "library" || route === "practice") && (
