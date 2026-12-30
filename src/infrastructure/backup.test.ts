@@ -334,3 +334,35 @@ test("a tampered hint cannot supply a free answer or disable all future hints", 
   hints.exhausted = true;
   await expect(second.previewBackup(JSON.stringify(data))).rejects.toThrow();
 });
+
+test("Sentence settings, original spans and multiline drafts survive backup, and older Word files default safely", async () => {
+  const doc = await first.create({
+    name: "Sentences",
+    source: "Node.js runs\r\non servers. 第二句！",
+  });
+  await first.savePreferences({
+    ...preferenceValues(usePreferences.getInitialState()),
+    clozeType: "sentence",
+  });
+  const plan = startPractice(doc, 0, { clozeType: "sentence" })!;
+  const session = beginPractice(plan, () => 100);
+  session.check(session.items[0]!, "Node.js\nruns");
+  session.pause();
+  await first.writePractice({ kind: "save", ...session.snapshot()! });
+  const exported = await first.exportBackup();
+  await (await second.previewBackup(exported)).replace();
+  expect((await second.loadPreferences())?.clozeType).toBe("sentence");
+  expect(await second.readPractice()).toEqual(session.snapshot());
+  const data = JSON.parse(exported);
+  data.plans[0].clozeType = "word";
+  await expect(second.previewBackup(JSON.stringify(data))).rejects.toThrow();
+  const old = beginPractice(startPractice(doc, 0)!);
+  await first.writePractice({ kind: "discard", id: session.id });
+  await first.writePractice({ kind: "save", ...old.snapshot()! });
+  const legacy = JSON.parse(await first.exportBackup());
+  delete legacy.preferences.clozeType;
+  delete legacy.plans[0].clozeType;
+  await (await second.previewBackup(JSON.stringify(legacy))).replace();
+  expect((await second.loadPreferences())?.clozeType).toBe("word");
+  expect((await second.readPractice())?.plan).toEqual(old.plan);
+});

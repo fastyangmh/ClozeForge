@@ -32,6 +32,7 @@ type Items = PracticeSession["items"];
 // Recreate trusted syntax from source. Validate the recorded spans directly
 // so that a different segmenter never gets to redraw a saved selection.
 function checkSelection({
+  clozeType,
   items,
   tree,
   eligibility,
@@ -57,7 +58,8 @@ function checkSelection({
   const spans: TextSpan[] = [];
   for (const item of items) {
     check(
-      !keys.has(item.key) &&
+      item.type === clozeType &&
+        !keys.has(item.key) &&
         item.key === itemKey(version.documentId, item.type, item.answer),
     );
     keys.add(item.key);

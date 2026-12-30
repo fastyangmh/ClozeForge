@@ -1,3 +1,4 @@
+import { sentenceCandidates } from "./sentences";
 import { defaultGrading, type Grading } from "../learning/grade";
 import { parseDocument } from "../document/parse";
 import type { Document } from "../document/document";
@@ -11,14 +12,16 @@ import {
 
 import { wordCandidates, defaultStopWords, type StopWords } from "./words";
 
+export type ClozeType = "word" | "sentence";
 type PracticeItem = {
   key: string;
-  type: "word";
+  type: ClozeType;
   answer: string;
   occurrences: ReturnType<typeof mapOccurrence>[];
 };
 
 export type PracticeSettings = {
+  clozeType?: ClozeType;
   eligibility?: Eligibility;
   stopWords?: StopWords;
   grading?: Grading;
@@ -36,6 +39,7 @@ export function startPractice(
   document: Document,
   seed: number,
   {
+    clozeType = "word",
     eligibility = defaultEligibility,
     stopWords = defaultStopWords,
     grading = defaultGrading,
@@ -45,12 +49,16 @@ export function startPractice(
   const tree = parseDocument(version);
   const groups = new Map<string, PracticeItem>();
   for (const run of eligibleRuns(tree, eligibility)) {
-    for (const { index, segment } of wordCandidates(run.text, stopWords)) {
+    const candidates =
+      clozeType === "sentence"
+        ? sentenceCandidates(run.text)
+        : wordCandidates(run.text, stopWords);
+    for (const { index, segment } of candidates) {
       // Canonical content retains case and symbols even if grading accepts variants.
-      const key = itemKey(version.documentId, "word", segment);
+      const key = itemKey(version.documentId, clozeType, segment);
       let item = groups.get(key);
       if (!item) {
-        item = { key, type: "word", answer: segment, occurrences: [] };
+        item = { key, type: clozeType, answer: segment, occurrences: [] };
         groups.set(key, item);
       }
       item.occurrences.push(mapOccurrence(run, index, index + segment.length));
@@ -65,6 +73,7 @@ export function startPractice(
     seed,
     tree,
     percentage,
+    clozeType,
     grading: Object.freeze({ ...grading }),
     engineVersion: 1,
     items: [...groups.values()].filter((_, index) => selected.has(index)),

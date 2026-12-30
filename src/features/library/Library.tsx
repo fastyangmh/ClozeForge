@@ -42,6 +42,8 @@ export function Library({
   const {
     eligibility,
     setEligibility,
+    clozeType,
+    setClozeType,
     stopWords,
     setStopWords,
     grading,
@@ -68,6 +70,7 @@ export function Library({
     () =>
       usePreferences.subscribe((next, previous) => {
         if (
+          next.clozeType !== previous.clozeType ||
           next.grading !== previous.grading ||
           next.eligibility !== previous.eligibility ||
           next.stopWords !== previous.stopWords
@@ -126,7 +129,7 @@ export function Library({
         return {
           document,
 
-          settings: { eligibility, stopWords, grading },
+          settings: { clozeType, eligibility, stopWords, grading },
         };
     });
   }
@@ -237,24 +240,44 @@ export function Library({
             }}
           />
         )}
+        <fieldset className="flex flex-wrap items-center gap-4 border-t border-line px-5 py-3 text-sm">
+          <legend className="float-left mr-4 font-medium">{t.clozeType}</legend>
+          {(["word", "sentence"] as const).map((type) => (
+            <label
+              key={type}
+              className="flex cursor-pointer items-center gap-2"
+            >
+              <input
+                type="radio"
+                className="size-4 accent-primary"
+                name="cloze-type"
+                checked={clozeType === type}
+                onChange={() => setClozeType(type)}
+              />
+              {t[type]}
+            </label>
+          ))}
+        </fieldset>
         <MarkdownSelection
           value={eligibility}
           t={t}
           onChange={setEligibility}
         />
-        <details className="border-t border-line px-5 text-sm">
-          <summary className="cursor-pointer py-3 font-medium text-primary">
-            {t.filters}
-          </summary>
-          <div className="grid pb-5 sm:grid-cols-2">
-            <FilterOptions
-              keys={["english", "chinese"]}
-              value={stopWords}
-              t={t}
-              onChange={setStopWords}
-            />
-          </div>
-        </details>
+        {clozeType === "word" && (
+          <details className="border-t border-line px-5 text-sm">
+            <summary className="cursor-pointer py-3 font-medium text-primary">
+              {t.filters}
+            </summary>
+            <div className="grid pb-5 sm:grid-cols-2">
+              <FilterOptions
+                keys={["english", "chinese"]}
+                value={stopWords}
+                t={t}
+                onChange={setStopWords}
+              />
+            </div>
+          </details>
+        )}
         <details className="border-t border-line px-5 text-sm">
           <summary className="cursor-pointer py-3 font-medium text-primary">
             {t.matching}
@@ -322,7 +345,12 @@ export function Library({
         {!current && note.trim() && (
           <p className="px-6 pb-4 text-sm text-muted">{t.unsaved}</p>
         )}
-        <AnalysisStatus analysis={analysis} t={t} retry={start} />
+        <AnalysisStatus
+          clozeType={clozeType}
+          analysis={analysis}
+          t={t}
+          retry={start}
+        />
       </section>
       {preferences === "saved" && (
         <p className="mt-4 text-center text-sm text-primary">

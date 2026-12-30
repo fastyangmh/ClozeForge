@@ -7,12 +7,13 @@ import {
   Lightbulb,
   Pencil,
 } from "lucide-react";
-import { useId, useRef } from "react";
+import { useId, useLayoutEffect, useRef } from "react";
 import { useStore } from "zustand";
 import type { Labels } from "../../app/preferences";
 import { Button } from "../../app/ui/Button";
 import type { ActivePractice, Piece } from "./session";
 
+type AnswerField = HTMLInputElement | HTMLTextAreaElement;
 const outcomeIcons = {
   forgotten: Eye,
   selfAssessed: BadgeCheck,
@@ -32,12 +33,25 @@ export function InlineAnswer({
   text: string;
 }) {
   const { item, isFirstSpan } = piece;
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<AnswerField>(null);
+  const multiline = item.type === "sentence";
+  const Field = multiline ? "textarea" : "input";
   const clueId = useId();
 
   const state = useStore(item.progress, (value) =>
     isFirstSpan || value.outcome !== "unanswered" ? value : null,
   );
+  useLayoutEffect(() => {
+    const field = input.current;
+    if (
+      !(field instanceof HTMLTextAreaElement) ||
+      window.CSS?.supports?.("field-sizing", "content")
+    )
+      return;
+    field.style.height = "auto";
+    field.style.height =
+      field.scrollHeight + field.offsetHeight - field.clientHeight + "px";
+  }, [state?.draft]);
   if (!state) return null;
   const { draft, incorrect, hints } = state;
   if (state.outcome !== "unanswered") {
@@ -95,7 +109,7 @@ export function InlineAnswer({
     session.requestHint(item, Date.now());
     input.current?.focus({ preventScroll: true });
   }
-  function accept(field: HTMLInputElement, explicit = false) {
+  function accept(field: AnswerField, explicit = false) {
     if (
       session.check(item, field.value, explicit) &&
       field === document.activeElement
@@ -105,12 +119,21 @@ export function InlineAnswer({
   return (
     <span
       data-blank
-      className="mx-1 my-1.5 inline-flex w-56 max-w-full flex-col align-middle"
+      className={
+        "mx-1 my-1.5 inline-flex max-w-full flex-col align-middle " +
+        (multiline ? "w-[min(36rem,calc(100%-2rem))]" : "w-56")
+      }
     >
       <span className="flex items-center gap-1">
         <span className="group relative inline-flex min-w-0 flex-1 items-center">
-          <input
-            ref={input}
+          <Field
+            ref={(node: AnswerField | null) => {
+              input.current = node;
+            }}
+            rows={multiline ? 1 : undefined}
+            aria-keyshortcuts={
+              multiline ? "Control+Enter Meta+Enter" : undefined
+            }
             data-item={item.number}
             data-occurrence={piece.occurrenceIndex}
             tabIndex={tabIndex}
@@ -129,7 +152,7 @@ export function InlineAnswer({
             autoComplete="off"
             spellCheck={false}
             autoCapitalize="off"
-            className="scroll-mb-52 w-full min-w-0 rounded-md border border-primary bg-background pr-8 pl-2 py-1 font-normal aria-invalid:border-red-500"
+            className="resize-none [&:is(textarea)]:[field-sizing:content] scroll-mb-52 w-full min-w-0 rounded-md border border-primary bg-background pr-8 pl-2 py-1 font-normal aria-invalid:border-red-500"
             onFocus={() => session.focus(item, piece.occurrenceIndex)}
             onBlur={() => session.blur(item)}
             onCompositionStart={() => {
@@ -172,7 +195,10 @@ export function InlineAnswer({
                 )
               ) {
                 event.preventDefault();
-              } else if (event.key === "Enter") {
+              } else if (
+                event.key === "Enter" &&
+                (!multiline || event.ctrlKey || event.metaKey)
+              ) {
                 event.preventDefault();
                 accept(event.currentTarget, true);
               }
@@ -249,9 +275,7 @@ export function move(
   const root = origin.closest("[data-practice]");
   if (!root) return false;
   const fields = [
-    ...root.querySelectorAll<HTMLInputElement>(
-      'input[data-item][tabindex="0"]',
-    ),
+    ...root.querySelectorAll<AnswerField>('[data-item][tabindex="0"]'),
   ];
   if (direction === -1) fields.reverse();
   const target =

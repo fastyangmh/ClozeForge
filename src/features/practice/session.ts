@@ -30,6 +30,7 @@ type Progress = ResponseState & {
   incorrect: boolean;
 };
 type SessionItem = {
+  type: PracticeSession["items"][number]["type"];
   key: string;
   number: number;
   answer: string;
@@ -125,7 +126,7 @@ function beginRound(
   const running = () => lifecycle.getState().status === "inProgress";
   const pieces = new Map<number, Piece[]>();
   let positions = 0;
-  const items = plan.items.map(({ key, answer, occurrences }, index) => {
+  const items = plan.items.map(({ key, type, answer, occurrences }, index) => {
     const progress = createStore<Progress>(() => ({
       draft: "",
       ...newResponse(),
@@ -133,7 +134,7 @@ function beginRound(
       composing: false,
       revealedFrom: 0,
     }));
-    const item = { key, number: index + 1, answer, progress };
+    const item = { key, type, number: index + 1, answer, progress };
     positions += occurrences.length;
     for (const [occurrenceIndex, { spans }] of occurrences.entries()) {
       spans.forEach(({ nodeOffset, start, end }, part) => {
@@ -229,7 +230,10 @@ function beginRound(
     const { progress, answer } = item;
     const state = progress.getState();
     if (state.outcome !== "unanswered" || state.composing) return false;
-    const correct = grade(answer, draft, plan.grading);
+    // Textarea values always use LF, even when the Document Version uses CRLF.
+    const expected =
+      item.type === "sentence" ? answer.replace(/\r\n?/g, "\n") : answer;
+    const correct = grade(expected, draft, plan.grading);
     if (!correct && !(explicit && draft.trim())) {
       progress.setState({ draft, incorrect: false });
       return false;

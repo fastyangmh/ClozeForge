@@ -156,3 +156,40 @@ test("grading settings stay with the selected Practice Items without changing id
   expect(strict.items[0]?.occurrences).toHaveLength(2);
   expect(redrawPractice(strict, 1)?.grading).toEqual(strict.grading);
 });
+
+test("Sentence selection respects list items, cells, code, links and hard breaks, even without periods", () => {
+  const examples = [
+    ["- first entry\n- second entry", ["first entry", "second entry"]],
+    ["|A|B|\n|---|---|\n|C|D|", ["A", "B", "C", "D"]],
+    [
+      "Read this `internal` before next. [ignore](https://example.invalid) Some more!",
+      ["Read this", "before next", "Some more"],
+    ],
+    [
+      "one block\n\nnext paragraph  \nlast line",
+      ["one block", "next paragraph", "last line"],
+    ],
+  ] as const;
+  for (const [source, expected] of examples) {
+    const doc = createDocument("doc", source);
+    const chosen = expected.map(
+      (_, seed) =>
+        startPractice(doc, seed, { clozeType: "sentence" })!.items[0]!.answer,
+    );
+    expect(chosen).toEqual(expected);
+  }
+});
+
+test("Word and Sentence have separate identities even for the same text, and sentence replay retains every styled occurrence without delimiters", () => {
+  const doc = createDocument("doc", "**Redis**. Redis! Re**dis**？");
+  const sentence = startPractice(doc, 0, { clozeType: "sentence" })!;
+  const word = startPractice(doc, 0)!;
+  expect(sentence.items[0]).toMatchObject({
+    type: "sentence",
+    answer: "Redis",
+  });
+  expect(sentence.items[0]!.occurrences).toHaveLength(3);
+  expect(sentence.items[0]!.occurrences[2]!.spans).toHaveLength(2);
+  expect(sentence.items[0]!.key).not.toBe(word.items[0]!.key);
+  expect(redrawPractice(sentence, 12)?.items).toEqual(sentence.items);
+});
