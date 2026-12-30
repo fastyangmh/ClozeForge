@@ -195,13 +195,19 @@ export function App({ initialWorkspace }: { initialWorkspace?: Workspace }) {
           )}
           {route === "practice" &&
             (session ? (
-              <Practice session={session} t={t} onStart={start} />
+              <Practice
+                prepareDraw={workspace.prepareDraw}
+                session={session}
+                t={t}
+                onStart={start}
+              />
             ) : (
               <p>{t.emptyPractice}</p>
             ))}
           {route === "report" && settling && <p role="status">{t.saving}</p>}
           {route === "report" && !settling && !incomplete && !loading && (
             <Report
+              prepareDraw={workspace.prepareDraw}
               t={t}
               history={records}
               onStart={start}

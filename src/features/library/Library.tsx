@@ -1,17 +1,12 @@
 import { DrawPreview } from "./DrawPreview";
 import { AmountOptions } from "./AmountOptions";
 import { RuleEditor, type RuleEditorHandle } from "../practice/RuleEditor";
-import type { Document as Note } from "../../domain/document/document";
 import { ClozeOptions } from "./ClozeOptions";
 import {
   hasExtraction,
   selectsTypeWithoutExtraction,
 } from "../../domain/cloze/selection";
-import {
-  analysisInput,
-  useAnalysis,
-  practiceSettings,
-} from "../../app/useAnalysis";
+import { useAnalysis } from "../../app/useAnalysis";
 import { FilterOptions } from "./FilterOptions";
 import type { Workspace } from "../../app/workspace";
 import { Documents } from "./Documents";
@@ -148,24 +143,15 @@ export function Library({
     workspace.edit(source);
     requestAnimationFrame(() => editor.current?.focus());
   }
-  function drawInput(document: Note) {
-    return analysisInput(
-      document,
-      practiceSettings(usePreferences.getState()),
-      workspace.practice.history.getState().records,
-    );
-  }
   function preview() {
-    void analysis.run(
-      async (signal) => drawInput(await workspace.previewDocument(signal)),
-      true,
-    );
+    void analysis.run(workspace.previewDraw, true);
   }
   const retry = analysis.preview ? preview : start;
   function start() {
     void analysis.run(async () => {
       const document = await workspace.save(t);
-      if (document) return drawInput(document);
+      if (document)
+        return workspace.prepareDraw(document, usePreferences.getState());
     });
   }
 

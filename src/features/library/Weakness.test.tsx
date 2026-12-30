@@ -143,3 +143,83 @@ test("Mixed lists both eligible Sentences and Words as New, while mandatory mark
   expect(section.getByText("Kafka")).toBeTruthy();
   expect(section.getAllByText("Redis")).toHaveLength(1);
 });
+
+test("a learner can find and undo an ignored New Word after reopening a Document without re-running its rules", async () => {
+  const storage = new LocalLibrary(new Database());
+  const doc = await storage.create({
+    name: "Cache",
+    source: "Redis Redis Kafka",
+  });
+  const workspace = createWorkspace(storage);
+  await workspace.load();
+  history.replaceState(null, "", "/#/document/" + doc.id);
+  const view = render(<App initialWorkspace={workspace} />);
+  const user = userEvent.setup();
+  const press = async (name: RegExp) =>
+    user.click(await screen.findByRole("button", { name }));
+  await press(/^Include new items$/);
+  await press(/^Ignore Redis/);
+  expect(await screen.findByText("Ignored")).toBeTruthy();
+  view.unmount();
+  const reopened = createWorkspace(storage);
+  await reopened.load();
+  render(<App initialWorkspace={reopened} />);
+  await press(/^Ignored items/);
+  expect(await screen.findByText("Redis")).toBeTruthy();
+  expect(screen.queryByText("Kafka")).toBeNull();
+  await press(/^Undo ignore Redis/);
+  expect(await screen.findByText("No ignored items")).toBeTruthy();
+  expect(await storage.readIgnored(doc.id)).toEqual([]);
+});
+
+test("Fresh draw from a report reads today's Ignored Items while replay retains both original Occurrences", async () => {
+  const storage = new LocalLibrary(new Database());
+  const doc = await storage.create({
+    name: "Cache",
+    source: "Redis Redis Kafka",
+  });
+  const plan = startPractice(doc, 1, { amount: { kind: "all" } })!;
+  const first = beginPractice(plan);
+  first.reveal(first.items[0]!);
+  await storage.writePractice({ kind: "complete", report: first.finish()! });
+  const workspace = createWorkspace(storage);
+  await workspace.load();
+  await storage.setIgnored(doc.id, plan.items[0]!.key, true);
+  history.replaceState(null, "", "/#/report");
+  render(<App initialWorkspace={workspace} />);
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "Fresh draw" }));
+  const article = await screen.findByRole("article");
+  expect(within(article).getAllByRole("textbox")).toHaveLength(1);
+  expect(article.textContent).toContain("Redis Redis");
+  expect(plan.items[0]?.occurrences).toHaveLength(2);
+});
+
+test("preview and start from the same pasted Document exclude an ignored repeated Word even with a matching Include", async () => {
+  const storage = new LocalLibrary(new Database());
+  const source = "# Cache\n\nRedis Redis Kafka";
+  const doc = await storage.create(
+    { name: "Cache", source },
+    {
+      ...drawValues(usePreferences.getInitialState()),
+      amount: { kind: "all" },
+      rules: [
+        { kind: "include", enabled: true, pattern: "Redis|Kafka", flags: "" },
+      ],
+    },
+  );
+  const plan = startPractice(doc, 1, { amount: { kind: "all" } })!;
+  await storage.setIgnored(doc.id, plan.items[0]!.key, true);
+  const workspace = createWorkspace(storage);
+  await workspace.load();
+  workspace.edit(source);
+  render(<App initialWorkspace={workspace} />);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "Preview count" }));
+  const preview = await screen.findByRole("region", { name: "Draw preview" });
+  expect(preview.textContent).toContain("1 position");
+  await user.click(screen.getByRole("button", { name: "Start practice" }));
+  const article = await screen.findByRole("article");
+  expect(within(article).getAllByRole("textbox")).toHaveLength(1);
+  expect(article.textContent).toContain("Redis Redis");
+});

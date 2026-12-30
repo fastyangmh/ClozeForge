@@ -66,6 +66,7 @@ const preferences = z.strictObject({
   language: z.enum(["en", "zh-TW", "system"]),
   theme: z.enum(["light", "dark", "system"]),
 });
+const ignoredKeys = z.array(nonempty);
 const document = z.strictObject({
   id,
   versionId: id,
@@ -76,6 +77,7 @@ const document = z.strictObject({
   sourceLength: count,
   excerpt: text,
   draw: z.optional(draw),
+  ignoredKeys: z.optional(ignoredKeys),
 });
 const version = z.strictObject({
   id,
@@ -103,7 +105,6 @@ const selection = {
 };
 const target = z.int().check(z.positive());
 const shortfall = z.nullable(z.enum(["available", "overlap", "context"]));
-const ignoredKeys = z.array(nonempty);
 const plan = z.discriminatedUnion("engineVersion", [
   z.strictObject({
     ...selection,

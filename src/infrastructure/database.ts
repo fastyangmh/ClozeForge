@@ -1,3 +1,4 @@
+import { parseItemKey } from "../domain/cloze/identity";
 import { mergeSettings, type DrawChange } from "../domain/cloze/preferences";
 import {
   canSaveRound,
@@ -375,6 +376,23 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
         return draft;
       },
     };
+  }
+
+  async readIgnored(id: string) {
+    const entry = await this.db.documents.get(id);
+    if (!entry) throw new Error("Missing Document");
+    return entry.ignoredKeys ?? [];
+  }
+  async setIgnored(id: string, key: string, ignored: boolean) {
+    parseItemKey(key, id);
+    const { documents, replacements } = this.db;
+    await this.db.transaction("rw", documents, replacements, async () => {
+      await this.checkGeneration();
+      const keys = new Set(await this.readIgnored(id));
+      if (ignored) keys.add(key);
+      else keys.delete(key);
+      await documents.update(id, { ignoredKeys: [...keys] });
+    });
   }
 
   async readDraw(id: string) {

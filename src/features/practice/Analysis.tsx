@@ -1,13 +1,9 @@
-import type { HistoryEntry } from "../../domain/learning/history";
+import type { Workspace } from "../../app/workspace";
 import { useState } from "react";
 import { RuleEditor } from "./RuleEditor";
 import type { RegexRule } from "../../domain/cloze/rules";
 import { Shuffle } from "lucide-react";
-import {
-  analysisInput,
-  useAnalysis,
-  practiceSettings,
-} from "../../app/useAnalysis";
+import { useAnalysis, practiceSettings } from "../../app/useAnalysis";
 import type { Labels } from "../../app/preferences";
 import { Button } from "../../app/ui/Button";
 import type { PracticeSession } from "../../domain/cloze/practice";
@@ -32,7 +28,15 @@ export function AnalysisStatus({
               sentence: t.noSentences,
               custom: t.noMarks,
               mixed: t.noMixed,
-            }[clozeType]}
+            }[clozeType]}{" "}
+        {analysis.summary?.ignoredDocument && (
+          <a
+            className="text-primary underline"
+            href={"#/document/" + analysis.summary.ignoredDocument}
+          >
+            {t.ignoredItems}
+          </a>
+        )}
       </p>
     );
   if (analysis.status === "failed")
@@ -68,13 +72,13 @@ export function AnalysisProgress({
 }
 
 export function FreshDraw({
-  records,
+  prepareDraw,
   plan,
   t,
   compact = false,
   onStart,
 }: {
-  records: readonly HistoryEntry[];
+  prepareDraw: Workspace["prepareDraw"];
   plan: PracticeSession;
   t: Labels;
   compact?: boolean;
@@ -87,11 +91,7 @@ export function FreshDraw({
   const rules = override ?? settings.rules;
   function start() {
     void analysis.run(() =>
-      analysisInput(
-        { id: version.documentId, version },
-        { ...settings, rules },
-        records,
-      ),
+      prepareDraw({ id: version.documentId, version }, { ...settings, rules }),
     );
   }
   return (

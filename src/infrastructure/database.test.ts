@@ -137,3 +137,33 @@ test("save progress against a single immutable plan, then remove it on discard",
   expect(await db.plans.count()).toBe(0);
   expect(await library.list()).toHaveLength(1);
 });
+
+test("ignoring a Practice Item survives reopen, belongs to one Document and Cloze Type, and can be undone", async () => {
+  const copy = { name: "cache.md", source: "Redis Redis." };
+  const a = await library.create(copy);
+  const b = await library.create(copy);
+  const word = startPractice(a, 1)!.items[0]!;
+  await library.setIgnored(a.id, word.key, true);
+  db.close();
+  await db.open();
+  expect(await library.readIgnored(b.id)).toEqual([]);
+  expect(
+    (await library.list()).find((d) => d.id === a.id)?.ignoredKeys,
+  ).toEqual([word.key]);
+  const ignoredKeys = await library.readIgnored(a.id);
+  expect(
+    startPractice(a, 2, {
+      ignoredKeys,
+      rules: [{ kind: "include", enabled: true, pattern: "Redis", flags: "u" }],
+    }),
+  ).toBeNull();
+  expect(
+    startPractice(a, 2, {
+      ignoredKeys,
+      rules: [{ kind: "extract", enabled: true, pattern: "Redis", flags: "u" }],
+    })?.items[0],
+  ).toMatchObject({ answer: "Redis", type: "custom" });
+  await expect(library.setIgnored(b.id, word.key, true)).rejects.toThrow();
+  await library.setIgnored(a.id, word.key, false);
+  expect(await library.readIgnored(a.id)).toEqual([]);
+});

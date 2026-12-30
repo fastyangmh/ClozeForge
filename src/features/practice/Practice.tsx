@@ -1,3 +1,4 @@
+import type { Workspace } from "../../app/workspace";
 import { FreshDraw } from "./Analysis";
 import type { PracticeSession } from "../../domain/cloze/practice";
 import { RotateCcw, ChevronLeft, ChevronRight } from "lucide-react";
@@ -139,7 +140,11 @@ export function Practice({
   session,
   t,
   onStart,
-}: Props & { onStart: (plan: PracticeSession) => void }) {
+  prepareDraw,
+}: Props & {
+  prepareDraw: Workspace["prepareDraw"];
+  onStart: (plan: PracticeSession) => void;
+}) {
   const { plan } = session;
   const status = useStore(session.lifecycle, (state) => state.status);
   useEffect(() => () => session.blur(session.active.getState()), [session]);
@@ -206,7 +211,7 @@ export function Practice({
               {t.replay}
             </Button>
             <FreshDraw
-              records={session.history.getState().records}
+              prepareDraw={prepareDraw}
               key={session.id}
               compact
               plan={plan}
