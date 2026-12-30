@@ -5,7 +5,7 @@ import { version as appVersion } from "../../package.json";
 import { preferenceValues, usePreferences } from "../app/preferences";
 import type { Database } from "./database";
 
-export async function exportBackup(db: Database, draft: string) {
+export async function exportBackup(db: Database, draft?: string) {
   const snapshot = await db.transaction("r", db.tables, async () => ({
     format: "ClozeForge",
     formatVersion: 1,
@@ -16,7 +16,7 @@ export async function exportBackup(db: Database, draft: string) {
       preferenceValues(usePreferences.getInitialState()),
     documents: await db.documents.toArray(),
     versions: await db.versions.toArray(),
-    draft,
+    draft: draft ?? (await db.restoredDraft.get("current")) ?? "",
     plans: (await db.plans.toArray()).map(({ id, plan }) => {
       const {
         version,
@@ -67,6 +67,8 @@ async function inspectCurrent(db: Database) {
       progress,
       await db.preferences.get("defaults"),
       await db.closedRounds.count(),
+      await db.replacements.count(),
+      await db.restoredDraft.get("current"),
     ]);
     return { counts, stamp };
   });
@@ -104,11 +106,15 @@ async function replace(
     db.history,
     db.closedRounds,
     db.summaries,
+    db.restoredDraft,
   ];
-  await db.transaction("rw", stores, async () => {
+  await db.transaction("rw", [...stores, db.replacements], async () => {
     if ((await inspectCurrent(db)).stamp !== stamp)
       throw new Error("Library changed since preview");
+    const generation = await db.replacements.count();
+    await db.replacements.add(generation, generation);
     await Promise.all(stores.map((table) => table.clear()));
+    if (data.draft) await db.restoredDraft.add(data.draft, "current");
     await db.documents.bulkAdd(data.documents);
     await db.versions.bulkAdd(data.versions);
     await db.preferences.add(data.preferences, "defaults");

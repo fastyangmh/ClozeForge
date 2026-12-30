@@ -1,3 +1,4 @@
+import { pastedName } from "../domain/document/library";
 import {
   createPracticeWorkspace,
   type PracticeStorage,
@@ -20,7 +21,13 @@ import {
 
 type Storage = LibraryStorage &
   PracticeStorage &
-  Pick<LocalLibrary, "exportBackup" | "previewBackup"> & {
+  Pick<
+    LocalLibrary,
+    | "exportBackup"
+    | "previewBackup"
+    | "clearRestoredDraft"
+    | "readRestoredDraft"
+  > & {
     loadPreferences(): Promise<SavedPreferences | undefined>;
     savePreferences(
       values: SavedPreferences,
@@ -38,15 +45,6 @@ type State = {
   failed: boolean;
   preferences: "idle" | "saving" | "saved" | "failed";
 };
-
-function pastedName(source: string) {
-  return source
-    .trim()
-    .split(/\r?\n/, 1)[0]!
-    .replace(/^#{1,6}\s+/, "")
-    .trim()
-    .slice(0, 64);
-}
 
 export function createWorkspace(
   storage: Storage = new LocalLibrary(new Database()),
@@ -82,16 +80,26 @@ export function createWorkspace(
     return write;
   }
 
+  let restoredDraft: string | undefined;
+  async function clearRestoredDraft() {
+    if (!restoredDraft) return;
+    const previous = restoredDraft;
+    await storage.clearRestoredDraft(previous);
+    if (restoredDraft === previous) restoredDraft = undefined;
+  }
   async function load() {
     if (!state.getState().restoring) state.setState({ loading: true });
     try {
-      const [entries, defaults] = await Promise.all([
+      const [entries, defaults, draft] = await Promise.all([
         storage.list(),
         storage.loadPreferences(),
+        storage.readRestoredDraft(),
         practice.load(),
       ]);
       if (defaults) usePreferences.setState(defaults);
       previous = preferenceValues(usePreferences.getState());
+      restoredDraft = draft;
+      if (draft && !state.getState().note) state.setState({ note: draft });
       state.setState({ entries, failed: false });
     } catch {
       state.setState({ failed: true });
@@ -111,9 +119,10 @@ export function createWorkspace(
     try {
       const current = await action();
       const entries = await storage.list();
-      if (current && current !== true)
+      if (current && current !== true) {
+        await clearRestoredDraft();
         state.setState({ entries, current, note: current.version.source });
-      else state.setState({ entries });
+      } else state.setState({ entries });
       return current;
     } catch {
       retryAction = action;
@@ -139,6 +148,11 @@ export function createWorkspace(
   function edit(note: string) {
     if (retryAction) state.setState({ failed: false });
     retryAction = undefined;
+    if (restoredDraft) {
+      writes = writes.then(clearRestoredDraft).catch(() => {
+        state.setState({ failed: true });
+      });
+    }
     state.setState({ note, current: null });
   }
   async function readyForBackup() {

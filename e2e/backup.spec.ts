@@ -99,3 +99,52 @@ for (const locale of ["en", "zh-TW"]) {
     },
   );
 }
+
+test("a stale tab cannot revive an exercise after Replace, and a restored paste survives reload", async ({
+  page,
+  context,
+}) => {
+  const errors = watchForErrors(page);
+  await page.goto("/");
+  const markdown = page.getByRole("textbox", { name: "Markdown note" });
+  await markdown.fill("Unsaved note");
+  await page.goto("/#/settings");
+  page.once("dialog", (dialog) => dialog.accept());
+  const file = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download backup" }).click();
+  const incoming = await (await file).path();
+  await page.goto("/");
+  await markdown.fill("Redis");
+  await page.getByRole("button", { name: "Start practice" }).click();
+  await answerFields(page).fill("Red");
+  await page.getByRole("button", { name: "Pause" }).click();
+  const other = await context.newPage();
+  const otherErrors = watchForErrors(other);
+  try {
+    await other.goto("/#/settings");
+    await other.getByLabel("JSON backup").setInputFiles(incoming);
+    await expect(other.getByRole("row").last().getByRole("cell")).toHaveText([
+      "1",
+      "0",
+    ]);
+    other.once("dialog", (dialog) => dialog.accept());
+    await other.getByRole("button", { name: "Replace library" }).click();
+    await expect(other.getByRole("status")).toHaveText("Backup restored.");
+    await page.getByRole("button", { name: "Resume", exact: true }).click();
+    await expect(page.getByRole("alert")).toContainText(
+      "Practice progress could not be saved",
+    );
+    await other.goto("/");
+    await other.reload();
+    await expect(
+      other.getByRole("textbox", { name: "Markdown note" }),
+    ).toHaveValue("Unsaved note");
+    await expect(other.getByRole("alert")).toHaveCount(0);
+    await expect(
+      other.getByRole("button", { name: "Resume", exact: true }),
+    ).toHaveCount(0);
+    expect(errors.concat(otherErrors)).toEqual([]);
+  } finally {
+    await other.close();
+  }
+});

@@ -9,8 +9,13 @@ import {
   type TextSpan,
 } from "../domain/document/eligibility";
 import { fromEvents } from "../domain/learning/history";
-import { type ItemResult } from "../domain/learning/report";
-import { hintStages } from "../domain/learning/hints";
+import {
+  needsRetry,
+  validateResponse,
+  type ItemResult,
+} from "../domain/learning/report";
+import { pastedName } from "../domain/document/library";
+import { itemKey } from "../domain/cloze/practice";
 import type { PracticeSession } from "../domain/cloze/practice";
 import type { PracticeProgress } from "../features/practice/session";
 
@@ -55,8 +60,7 @@ function checkSelection({
   for (const item of items) {
     check(
       !keys.has(item.key) &&
-        item.key ===
-          JSON.stringify([version.documentId, item.type, item.answer]),
+        item.key === itemKey(version.documentId, item.type, item.answer),
     );
     keys.add(item.key);
     for (const occurrence of item.occurrences) {
@@ -90,47 +94,26 @@ function checkSelection({
   }
 }
 
-function checkResponse({
-  answer,
-  attempts,
-  hints,
-  outcome,
-  revealedAt,
-  assessedAt,
-  durationMs,
-}: Omit<ItemResult, "key">) {
-  const correct = attempts.at(-1)?.correct;
-  check(!attempts.slice(0, -1).some((a) => a.correct));
-  check(attempts.reduce((sum, a) => sum + a.durationMs, 0) <= durationMs);
-  if (hints.length) {
-    const stages = hintStages(answer);
-    check(hints.every((hint, index) => hint.level === stages[index]?.level));
-  }
-  if (assessedAt !== null) check(revealedAt !== null);
-  if (revealedAt !== null) {
-    check(
-      !correct &&
-        outcome === (assessedAt !== null ? "selfAssessed" : "forgotten"),
-    );
-  } else
-    check(
-      outcome ===
-        (correct ? (hints.length ? "assisted" : "recalled") : "unanswered"),
-    );
-}
-
-function checkRound(items: Items, results: readonly ItemResult[]) {
+function checkRound(
+  items: Items,
+  results: readonly ItemResult[],
+  retry: boolean,
+) {
   check(items.length > 0 && results.length === items.length);
   return items.filter(({ key, answer }, index) => {
     const result = results[index]!;
     check(result.key === key && result.answer === answer);
-    checkResponse(result);
-    return result.outcome === "forgotten" || result.outcome === "unanswered";
+    validateResponse(result);
+    return needsRetry(result.outcome, retry);
   });
 }
 
 function checkProgress(items: Items, progress: PracticeProgress) {
   const focused = items[progress.focus];
+  // Earlier snapshots could retain the occurrence of a previously focused item.
+  const active = progress.items[progress.focus]?.progress;
+  if (active?.outcome === "selfAssessed")
+    progress.occurrence = active.revealedFrom;
   check(
     focused?.occurrences[progress.occurrence] &&
       progress.items.length === items.length,
@@ -138,26 +121,35 @@ function checkProgress(items: Items, progress: PracticeProgress) {
   for (const [index, { key, progress: p }] of progress.items.entries()) {
     const item = items[index]!;
     check(item.key === key && item.occurrences[p.revealedFrom]);
-    checkResponse({ ...p, answer: item.answer, hints: p.hints.events });
+    const evidence = validateResponse({
+      ...p,
+      answer: item.answer,
+      hints: p.hints.events,
+    });
+    check(
+      evidence.clue === p.hints.clue &&
+        evidence.exhausted === p.hints.exhausted &&
+        evidence.length === p.hints.length,
+    );
     check((p.outcome === "unanswered" && !p.incorrect) || !p.draft);
     check(p.errors === p.attempts.filter((a) => !a.correct).length);
-    check(
-      p.focusedMsAtLastAttempt ===
-        p.attempts.reduce((sum, a) => sum + a.durationMs, 0),
-    );
+    check(p.focusedMsAtLastAttempt === evidence.attemptedMs);
   }
 }
 
 function restorePlan(
   { id, versionId, ...selection }: Backup["plans"][number],
   versions: Map<string, DocumentVersion>,
+  trees: Map<string, PracticeSession["tree"]>,
 ) {
   const version = versions.get(versionId);
   check(version);
+  const tree = trees.get(versionId) ?? parseDocument(version);
+  trees.set(versionId, tree);
   const plan: PracticeSession = {
     ...selection,
     version,
-    tree: parseDocument(version),
+    tree,
   };
   checkSelection(plan);
   return { id, plan };
@@ -178,8 +170,12 @@ export function restoreRecords(data: Backup) {
       version?.documentId === doc.id &&
         version.source.length === doc.sourceLength,
     );
+    if (!doc.name.trim()) doc.name = pastedName(version.source);
   }
-  const plans = byId(data.plans.map((row) => restorePlan(row, versions)));
+  const trees = new Map<string, PracticeSession["tree"]>();
+  const plans = byId(
+    data.plans.map((row) => restorePlan(row, versions, trees)),
+  );
   const history = byId(data.history);
   const remaining = new Map<string, Items>();
   for (const row of history.values()) {
@@ -189,12 +185,9 @@ export function restoreRecords(data: Backup) {
         plan.version.id === row.versionId &&
         plan.version.documentId === row.documentId,
     );
-    checkRound(plan.items, row.results);
-    let targets = plan.items.filter(
-      (_, i) => row.results[i]?.outcome === "forgotten",
-    );
+    let targets = checkRound(plan.items, row.results, false);
     for (const round of row.retries)
-      targets = checkRound(targets, round.results);
+      targets = checkRound(targets, round.results, true);
     remaining.set(row.id, targets);
   }
   const progress = byId(

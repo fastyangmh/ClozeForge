@@ -39,7 +39,7 @@ const preferences = z.strictObject({
 const document = z.strictObject({
   id,
   versionId: id,
-  name: nonempty,
+  name: text,
   favorite: flag,
   createdAt: instant,
   openedAt: instant,

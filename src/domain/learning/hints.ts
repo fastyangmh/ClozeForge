@@ -44,6 +44,6 @@ export function nextHint(
   };
 }
 
-export function recallOutcome(hints: HintHistory) {
+export function recallOutcome(hints: Pick<HintHistory, "events">) {
   return hints.events.length ? "assisted" : "recalled";
 }

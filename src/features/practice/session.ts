@@ -262,6 +262,7 @@ function beginRound(
     if (!running()) return;
     const next = selfAssess(item.progress.getState(), now());
     if (!next) return;
+    occurrence = item.progress.getState().revealedFrom;
     active.setState(item, true);
     item.progress.setState(next);
   }

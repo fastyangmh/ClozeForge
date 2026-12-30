@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "vitest";
+import { beforeEach, afterEach, expect, test } from "vitest";
 import { Database, LocalLibrary } from "./database";
 import {
   beginPractice,
@@ -11,8 +11,13 @@ import { version } from "../../package.json";
 
 const source = new Database("source");
 const destination = new Database("destination");
-const first = new LocalLibrary(source);
-const second = new LocalLibrary(destination);
+let first: LocalLibrary;
+let second: LocalLibrary;
+beforeEach(() => {
+  first = new LocalLibrary(source);
+  second = new LocalLibrary(destination);
+  usePreferences.setState(usePreferences.getInitialState());
+});
 afterEach(async () => {
   await Promise.all(
     [source, destination].map((db) => db.delete({ disableAutoOpen: false })),
@@ -255,4 +260,77 @@ test("the open workspace replaces its scratch note, preferences, active progress
   await receiver.practice.saved();
   expect((await second.readPractice())?.progress.id).toBe(report.id);
   expect(await destination.progress.count()).toBe(1);
+});
+
+test("a restored Library draft survives reopening until replaced or saved as a document", async () => {
+  const { createWorkspace } = await import("../app/workspace");
+  const preview = await second.previewBackup(
+    await first.exportBackup("unsaved"),
+  );
+  await preview.replace();
+  const workspace = createWorkspace(second);
+  await workspace.load();
+  expect(workspace.state.getState().note).toBe("unsaved");
+  const doc = await second.create({ name: "New", source: "Other" });
+  await workspace.open(doc.id);
+  const again = createWorkspace(second);
+  await again.load();
+  expect(again.state.getState().note).toBe("");
+});
+
+test("a restored library rejects stale writes and settlement from an old tab", async () => {
+  const doc = await second.create({ name: "Old", source: "Redis" });
+  const old = new LocalLibrary(destination);
+  const active = beginPractice(startPractice(doc, 1)!);
+  await old.writePractice({ kind: "save", ...active.snapshot()! });
+  await (await second.previewBackup(await first.exportBackup())).replace();
+  active.check(active.items[0]!, "Re");
+  await expect(
+    old.writePractice({ kind: "save", ...active.snapshot()! }),
+  ).rejects.toThrow();
+  await expect(
+    old.writePractice({ kind: "complete", report: active.finish()! }),
+  ).rejects.toThrow();
+  await expect(
+    old.savePreferences(preferenceValues(usePreferences.getInitialState())),
+  ).rejects.toThrow();
+  expect(await second.readPractice()).toBeNull();
+  expect((await second.readHistory()).records).toHaveLength(0);
+  expect(await second.list()).toHaveLength(0);
+});
+
+test("a legacy self-assessment uses its revealed occurrence even after visiting a different repeated item", async () => {
+  const doc = await first.create({
+    name: "Old",
+    source: "Redis Kafka 快取 MySQL Git Rust Nginx Vim Swift Java\n\n快取",
+  });
+  const session = beginPractice(startPractice(doc, 0)!);
+  session.reveal(session.items[0]!);
+  session.focus(session.items[1]!, 1);
+  session.assessCorrect(session.items[0]!);
+  session.pause();
+  const saved = session.snapshot()!;
+  expect(saved.progress.occurrence).toBe(0);
+  await first.writePractice({
+    kind: "save",
+    ...saved,
+    progress: { ...saved.progress, occurrence: 1 },
+  });
+  await (await second.previewBackup(await first.exportBackup())).replace();
+  expect((await second.readPractice())?.progress.occurrence).toBe(0);
+});
+
+test("local notes with legacy empty names remain portable", async () => {
+  await first.create({ name: "", source: "# \n\nRedis" });
+  await (await second.previewBackup(await first.exportBackup())).replace();
+  expect((await second.list())[0]?.name.trim()).toBeTruthy();
+});
+
+test("a tampered hint cannot supply a free answer or disable all future hints", async () => {
+  await fixture();
+  const data = JSON.parse(await first.exportBackup());
+  const hints = data.progress[0].items[0].progress.hints;
+  hints.clue = "Redis";
+  hints.exhausted = true;
+  await expect(second.previewBackup(JSON.stringify(data))).rejects.toThrow();
 });
