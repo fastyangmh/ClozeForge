@@ -12,13 +12,18 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test("Sentence mode keeps terminal punctuation visible, requires the full answer after hints, and supports a multiline draft", async () => {
+async function startSentence(source: string) {
   const user = userEvent.setup();
   render(<App />);
   await user.click(screen.getByRole("radio", { name: "Sentence" }));
   await user.click(screen.getByRole("textbox"));
-  await user.paste("**Node.js** runs\non servers!");
+  await user.paste(source);
   await user.click(screen.getByRole("button", { name: "Start practice" }));
+  return user;
+}
+
+test("Sentence practice keeps terminal punctuation visible, requires the full answer after hints, and supports a multiline draft", async () => {
+  const user = await startSentence("**Node.js** runs\non servers!");
   const field = await screen.findByRole("textbox", { name: "Answer" });
   expect(field.tagName).toBe("TEXTAREA");
   expect(screen.getByRole("article").textContent).toBe("!");
@@ -40,12 +45,7 @@ test("Sentence mode keeps terminal punctuation visible, requires the full answer
 });
 
 test("IME guards prevent submission and assessment until composition ends", async () => {
-  const user = userEvent.setup();
-  render(<App />);
-  await user.click(screen.getByRole("radio", { name: "Sentence" }));
-  await user.click(screen.getByRole("textbox"));
-  await user.paste("推遲確認。");
-  await user.click(screen.getByRole("button", { name: "Start practice" }));
+  await startSentence("推遲確認。");
   const field = await screen.findByRole("textbox", { name: "Answer" });
   fireEvent.compositionStart(field);
   fireEvent.change(field, { target: { value: "推遲確認" } });
@@ -59,15 +59,19 @@ test("IME guards prevent submission and assessment until composition ends", asyn
 });
 
 test("Sentence diagnostics help learners recover without suggesting Word filters", async () => {
-  const user = userEvent.setup();
-  render(<App />);
-  await user.click(screen.getByRole("radio", { name: "Sentence" }));
-  await user.click(screen.getByRole("textbox"));
-  await user.paste("# Heading");
-  await user.click(screen.getByRole("button", { name: "Start practice" }));
+  await startSentence("# Heading");
   expect(await screen.findByRole("alert")).toHaveProperty(
     "textContent",
     expect.stringContaining("No eligible sentences"),
   );
   expect(screen.queryByText("Word filters")).toBeNull();
+});
+
+test("a full Sentence pasted with terminal punctuation is accepted in normalized grading", async () => {
+  const user = await startSentence("沒錯嗎？！");
+  const answer = await screen.findByRole("textbox", { name: "Answer" });
+  await user.click(answer);
+  await user.paste("沒錯嗎？！");
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(screen.getByRole("article").textContent).toBe("沒錯嗎？！");
 });

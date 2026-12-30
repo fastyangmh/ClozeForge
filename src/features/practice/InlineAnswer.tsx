@@ -121,7 +121,9 @@ export function InlineAnswer({
       data-blank
       className={
         "mx-1 my-1.5 inline-flex max-w-full flex-col align-middle " +
-        (multiline ? "w-[min(36rem,calc(100%-2rem))]" : "w-56")
+        (multiline
+          ? "w-[min(36rem,calc(100%-2rem))] in-[table]:min-w-64"
+          : "w-56")
       }
     >
       <span className="flex items-center gap-1">

@@ -1,4 +1,4 @@
-import { useAnalysis } from "../../app/useAnalysis";
+import { useAnalysis, practiceSettings } from "../../app/useAnalysis";
 import { FilterOptions } from "./FilterOptions";
 import type { Workspace } from "../../app/workspace";
 import { Documents } from "./Documents";
@@ -39,6 +39,7 @@ export function Library({
   t: Labels;
   onStart: (session: PracticeSession) => void;
 }) {
+  const defaults = usePreferences();
   const {
     eligibility,
     setEligibility,
@@ -48,7 +49,7 @@ export function Library({
     setStopWords,
     grading,
     setGrading,
-  } = usePreferences();
+  } = defaults;
   const {
     note,
     current,
@@ -128,8 +129,7 @@ export function Library({
       if (document)
         return {
           document,
-
-          settings: { clozeType, eligibility, stopWords, grading },
+          settings: practiceSettings(defaults),
         };
     });
   }

@@ -1,5 +1,5 @@
 import { Shuffle } from "lucide-react";
-import { useAnalysis } from "../../app/useAnalysis";
+import { useAnalysis, practiceSettings } from "../../app/useAnalysis";
 import type { Labels } from "../../app/preferences";
 import { Button } from "../../app/ui/Button";
 import type { PracticeSession } from "../../domain/cloze/practice";
@@ -64,12 +64,12 @@ export function FreshDraw({
   onStart: (plan: PracticeSession) => void;
 }) {
   const analysis = useAnalysis(onStart);
-  const { version, clozeType = "word", eligibility, stopWords, grading } = plan;
+  const { version } = plan;
+  const settings = practiceSettings(plan);
   function start() {
     void analysis.run(() => ({
       document: { id: version.documentId, version },
-
-      settings: { clozeType, eligibility, stopWords, grading },
+      settings,
     }));
   }
   return (
@@ -84,7 +84,7 @@ export function FreshDraw({
         {t.redraw}
       </Button>
       <AnalysisStatus
-        clozeType={clozeType}
+        clozeType={settings.clozeType}
         analysis={analysis}
         t={t}
         retry={start}

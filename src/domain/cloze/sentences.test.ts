@@ -39,3 +39,17 @@ test("technical initials and quoted Chinese sentences separate from neighbors", 
     "下一步",
   ]);
 });
+
+test("honorifics and references stay attached while units and complete statements can end sentences", () => {
+  expect(
+    answers(
+      "Ms. Lin sets a timeout of 10 ms. Retry once. See Ch. 2. Say no. Try again.",
+    ),
+  ).toEqual([
+    "Ms. Lin sets a timeout of 10 ms",
+    "Retry once",
+    "See Ch. 2",
+    "Say no",
+    "Try again",
+  ]);
+});

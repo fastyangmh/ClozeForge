@@ -233,7 +233,7 @@ function beginRound(
     // Textarea values always use LF, even when the Document Version uses CRLF.
     const expected =
       item.type === "sentence" ? answer.replace(/\r\n?/g, "\n") : answer;
-    const correct = grade(expected, draft, plan.grading);
+    const correct = grade(expected, draft, plan.grading, item.type);
     if (!correct && !(explicit && draft.trim())) {
       progress.setState({ draft, incorrect: false });
       return false;

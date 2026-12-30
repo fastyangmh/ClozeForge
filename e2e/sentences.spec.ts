@@ -71,3 +71,35 @@ for (const locale of ["en", "zh-TW"]) {
     },
   );
 }
+
+test("repeated Sentences in list items and separate table cells have usable space and share a draft", async ({
+  page,
+}) => {
+  const errors = watchForErrors(page);
+  await page.goto("/");
+  await page.getByRole("radio", { name: "Sentence" }).check();
+  await page
+    .getByRole("textbox")
+    .fill(
+      "- Hello world\n- Hello world\n\n| Hello world | Hello world |\n| --- | --- |\n| Hello world | Hello world |",
+    );
+  await page.getByRole("button", { name: "Start practice" }).click();
+  const fields = answerFields(page);
+  await expect(fields).toHaveCount(6);
+  const cell = page.getByRole("cell").first().getByRole("textbox");
+  expect(await cell.evaluate((field) => field.clientWidth)).toBeGreaterThan(
+    120,
+  );
+  await cell.fill("Hello");
+  await cell.press("Enter");
+  await expect(fields.first()).toHaveValue("Hello\n");
+  await fields.first().fill("Hello world");
+  await expect(fields).toHaveCount(0);
+  await expect(page.getByRole("cell").last()).toHaveText("Hello world");
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  expect(errors).toEqual([]);
+});
