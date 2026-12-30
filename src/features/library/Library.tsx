@@ -19,7 +19,8 @@ export function Library({
   t: Labels;
   onStart: (session: PracticeSession) => void;
 }) {
-  const { eligibility, setEligibility } = usePreferences();
+  const { eligibility, setEligibility, stopWords, setStopWords } =
+    usePreferences();
   const note = useStore(draft);
   const [reader] = useState(() => new FileReader());
   const fileInput = useRef<HTMLInputElement>(null);
@@ -49,7 +50,7 @@ export function Library({
       crypto.getRandomValues(new Uint32Array(4)).join("-"),
       note,
     );
-    const session = startPractice(document, seed ?? 0, eligibility);
+    const session = startPractice(document, seed ?? 0, eligibility, stopWords);
     if (!session) {
       setNoWords(true);
       return;
@@ -135,6 +136,30 @@ export function Library({
             setNoWords(false);
           }}
         />
+        <details className="border-t border-line px-5 text-sm">
+          <summary className="cursor-pointer py-3 font-medium text-primary">
+            {t.filters}
+          </summary>
+          <div className="grid pb-5 sm:grid-cols-2">
+            {(["english", "chinese"] as const).map((key) => (
+              <label
+                key={key}
+                className="flex min-h-9 cursor-pointer items-center gap-3"
+              >
+                <input
+                  type="checkbox"
+                  className="size-4 accent-primary"
+                  checked={stopWords[key]}
+                  onChange={(event) => {
+                    setStopWords({ ...stopWords, [key]: event.target.checked });
+                    setNoWords(false);
+                  }}
+                />
+                {t[key]}
+              </label>
+            ))}
+          </div>
+        </details>
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line p-4 sm:px-6">
           <span className="text-xs text-muted">
             {note.length} {t.characters}

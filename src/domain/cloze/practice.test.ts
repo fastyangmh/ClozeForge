@@ -50,3 +50,18 @@ test("Word spans can include enabled inline code without consuming backticks", (
     { nodeOffset: 2, start: 0, end: 3 },
   ]);
 });
+
+test("technical punctuation maps back to visible leaf spans in mixed-language Markdown", () => {
+  const doc = createDocument("cache", "**C**++ 的 HTTP/2 和 6379。");
+  expect(startPractice(doc, 0)?.item).toMatchObject({
+    answer: "C++",
+    occurrence: {
+      spans: [
+        { nodeOffset: 2, start: 0, end: 1 },
+        { nodeOffset: 5, start: 0, end: 2 },
+      ],
+    },
+  });
+  expect(startPractice(doc, 1)?.item.answer).toBe("HTTP/2");
+  expect(startPractice(doc, 2)?.item.answer).toBe("6379");
+});
