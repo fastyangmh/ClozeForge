@@ -149,6 +149,16 @@ export function createPracticeWorkspace(storage: PracticeStorage) {
     flushDraft: () => {
       if (timer !== undefined) flush();
     },
+    async refreshDocuments(available: ReadonlySet<string>) {
+      const active = current.getState();
+      if (active && !available.has(active.plan.version.documentId)) {
+        disconnect();
+        timer = undefined;
+        current.setState(null, true);
+      }
+      if (current.getState()) await refreshHistory();
+      else await load();
+    },
     resetAfterReplace: () => {
       disconnect();
       timer = undefined;

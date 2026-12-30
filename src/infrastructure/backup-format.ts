@@ -72,6 +72,7 @@ const document = z.strictObject({
   versionId: id,
   name: text,
   favorite: flag,
+  trashedAt: z.optional(instant),
   createdAt: instant,
   openedAt: instant,
   sourceLength: count,

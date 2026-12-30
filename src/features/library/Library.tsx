@@ -1,3 +1,4 @@
+import { Trash } from "./Trash";
 import { decodeMarkdown } from "../../infrastructure/files";
 import { ImportOptions } from "./ImportOptions";
 import { DrawPreview } from "./DrawPreview";
@@ -103,6 +104,13 @@ export function Library({
       }),
     [cancel, workspace],
   );
+  useEffect(
+    () =>
+      workspace.state.subscribe((next, previous) => {
+        if (previous.current && !next.current) cancel();
+      }),
+    [workspace, cancel],
+  );
   const [failed, setFailed] = useState(false);
   const [reading, setReading] = useState(false);
   const busy = reading || writing || !!proposal;
@@ -188,6 +196,7 @@ export function Library({
           />
         </div>
       )}
+      <Trash t={t} workspace={workspace} busy={busy} />
       <section className="mt-8 rounded-2xl border border-line bg-panel shadow-[0_4px_18px_-8px_#1a47341a]">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3 sm:px-6">
           <label
