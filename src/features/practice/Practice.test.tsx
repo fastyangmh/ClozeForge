@@ -554,3 +554,40 @@ test("discarding an old version leaves the current Library note unchanged", asyn
     expect.stringContaining("current Library note"),
   );
 });
+
+test("a corrected self-assessment and an unanswered item do not offer a Retry Round", async () => {
+  const { user, first } = await twoItems();
+  await user.click(first);
+  await user.keyboard("{Alt>}r{/Alt}{Enter}");
+  await user.click(screen.getByRole("button", { name: "Finish practice" }));
+  await screen.findByRole("heading", { name: "Practice Report" });
+  expect(screen.getByText("First-pass forgotten 0")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /Retry/ })).toBeNull();
+});
+
+test("revisiting the report keeps the open Retry Round and discarding it returns to the first pass", async () => {
+  const user = userEvent.setup();
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+  await startWithDraft(user);
+  await user.keyboard("{Alt>}r{/Alt}");
+  const press = async (name: string) =>
+    user.click(await screen.findByRole("button", { name }));
+  await press("Finish practice");
+  await press("Retry forgotten items");
+  await user.type(
+    await screen.findByRole("textbox", { name: "Answer" }),
+    "Red",
+  );
+  await press("Toggle navigation");
+  await user.click(screen.getByRole("link", { name: "Practice Report" }));
+  await press("Continue retry round");
+  expect(await screen.findByRole("textbox", { name: "Answer" })).toHaveProperty(
+    "value",
+    "Red",
+  );
+  expect(confirm).not.toHaveBeenCalled();
+  await press("Discard");
+  expect(confirm).toHaveBeenCalledWith(expect.stringContaining("retry round"));
+  expect(await screen.findByText("Retry rounds 0")).toBeTruthy();
+  expect(screen.getByText("Forgetting count 1")).toBeTruthy();
+});

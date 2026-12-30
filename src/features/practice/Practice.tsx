@@ -117,7 +117,8 @@ function Feedback({ session, t }: Props) {
 export function confirmDiscard(session: ActivePractice, t: Labels) {
   const status = session.lifecycle.getState().status;
   if (status === "discarded" || status === "completed") return true;
-  if (!window.confirm(t.confirmDiscard)) return false;
+  if (!window.confirm(session.retry ? t.confirmDiscardRound : t.confirmDiscard))
+    return false;
   session.discard();
   return true;
 }
@@ -134,7 +135,8 @@ export function Practice({
     <Button
       variant="ghost"
       onClick={() => {
-        if (confirmDiscard(session, t)) location.hash = "/library";
+        if (confirmDiscard(session, t))
+          location.hash = session.retry ? "/report" : "/library";
       }}
     >
       {t.discard}
@@ -165,20 +167,26 @@ export function Practice({
           <span>{t.itemCount(session.items.length)}</span>
           <span>{t.positionCount(session.positions)}</span>
         </div>
-        <div className="flex flex-wrap">
-          <Button variant="ghost" size="sm" onClick={() => onStart(plan)}>
-            <RotateCcw aria-hidden />
-            {t.replay}
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => startFresh(plan, onStart)}
-          >
-            <Shuffle aria-hidden />
-            {t.redraw}
-          </Button>
-        </div>
+        {session.retry ? (
+          <strong className="px-2 text-primary">
+            {t.retryRound} {session.retry.number}
+          </strong>
+        ) : (
+          <div className="flex flex-wrap">
+            <Button variant="ghost" size="sm" onClick={() => onStart(plan)}>
+              <RotateCcw aria-hidden />
+              {t.replay}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => startFresh(plan, onStart)}
+            >
+              <Shuffle aria-hidden />
+              {t.redraw}
+            </Button>
+          </div>
+        )}
       </div>
       <article className="space-y-5 p-6 leading-8 wrap-anywhere sm:p-10">
         {renderMarkdown(
@@ -226,7 +234,7 @@ export function Practice({
               if (session.finish()) location.hash = "/report";
             }}
           >
-            {t.finish}
+            {session.retry ? t.finishRound : t.finish}
           </Button>
         </div>
       </div>

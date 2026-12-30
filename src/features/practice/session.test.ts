@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { createDocument } from "../../domain/document/document";
-import { startPractice } from "../../domain/cloze/practice";
-import { beginPractice } from "./session";
+import { redrawPractice, startPractice } from "../../domain/cloze/practice";
+import { beginPractice, beginRetry } from "./session";
 
 test("Hint Events are recorded once per distinct stage and the complete answer earns Assisted", () => {
   const plan = startPractice(createDocument("note", "API API"), 0)!;
@@ -222,4 +222,100 @@ test("discarding a paused session clears all progress and can never settle it", 
     attempts: [],
     hints: { events: [] },
   });
+});
+
+test("Retry Rounds reuse the original occurrences and history, without settling again", () => {
+  const { session, item } = timedPractice(
+    "Redis Redis Kafka Java Docker Ubuntu Server Nginx Linux",
+    () => 10,
+  );
+  const { history } = session;
+  expect(beginRetry(history)).toBeNull();
+  session.reveal(item);
+  const other = session.items[1]!;
+  session.reveal(other);
+  session.assessCorrect(other);
+  const primary = session.finish()!;
+  const first = beginRetry(history)!;
+  expect(first.retry?.number).toBe(1);
+  expect(first.plan.version).toBe(primary.plan.version);
+  expect(first.items.map((i) => i.key)).toEqual([item.key]);
+  expect(first.positions).toBe(2);
+  first.reveal(first.items[0]!);
+  first.finish();
+  expect(first.finish()).toBeNull();
+  const second = beginRetry(history)!;
+  expect(second.retry?.number).toBe(2);
+  second.check(second.items[0]!, item.answer);
+  const report = second.finish()!;
+  expect(report.settled).toEqual(primary.settled);
+  expect(report.plan).toBe(primary.plan);
+  expect(report.retries.map((r) => r.results[0]?.outcome)).toEqual([
+    "forgotten",
+    "recalled",
+  ]);
+  expect(beginRetry(history)).toBeNull();
+  const { records, forgetting } = history.getState();
+  expect(forgetting.get(item.key)).toBe(1);
+  expect(records).toHaveLength(1);
+  expect(records[0]?.settled).toBe(primary.settled);
+  expect(records[0]?.retries).toEqual(report.retries);
+  expect(records[0]).not.toHaveProperty("plan");
+});
+
+test("discarding a retry preserves the previous report and a fresh draw records an independent session", () => {
+  const { session, item } = timedPractice("Redis", () => 10);
+  session.reveal(item);
+  const primary = session.finish();
+  const retry = beginRetry(session.history)!;
+  retry.check(retry.items[0]!, item.answer);
+  retry.discard();
+  expect(session.history.getState().latest).toBe(primary);
+  const fresh = beginPractice(
+    redrawPractice(session.plan, 81)!,
+    () => 20,
+    session.history,
+  );
+  expect(fresh.plan.seed).toBe(81);
+  expect(fresh.retry).toBeNull();
+  fresh.check(fresh.items[0]!, item.answer);
+  expect(fresh.finish()?.retries).toEqual([]);
+  expect(session.history.getState().records).toHaveLength(2);
+  expect(beginRetry(session.history)).toBeNull();
+});
+
+test("additional rounds keep unanswered items and remove assisted and self-assessed recoveries", () => {
+  const { session } = timedPractice(
+    "Redis Kafka Git Vim Java Rust Docker MySQL Postgres Nginx PHP SSH DNS Python HTML",
+    () => 10,
+  );
+  for (const item of session.items) session.reveal(item);
+  session.finish();
+  const first = beginRetry(session.history)!;
+  const [assisted, corrected, skipped] = first.items;
+  first.requestHint(assisted!, 20);
+  first.check(assisted!, assisted!.answer);
+  first.reveal(corrected!);
+  first.assessCorrect(corrected!);
+  first.finish();
+  const second = beginRetry(session.history)!;
+  expect(second.items.map((i) => i.key)).toEqual([skipped!.key]);
+  const report = second.finish()!;
+  expect(report.retries[0]?.results.map((r) => r.outcome)).toEqual([
+    "assisted",
+    "selfAssessed",
+    "unanswered",
+  ]);
+  expect(report.retries[1]?.results[0]?.hints).toEqual([]);
+  expect(report.settled.every((r) => r.outcome === "forgotten")).toBe(true);
+});
+
+test("a stale retry cannot overwrite a later settlement", () => {
+  const { session, item } = timedPractice("Redis", () => 10);
+  session.reveal(item);
+  session.finish();
+  const stale = beginRetry(session.history)!;
+  const fresh = beginPractice(session.plan, () => 40, session.history).finish();
+  expect(stale.finish()).toBeNull();
+  expect(session.history.getState().latest).toBe(fresh);
 });

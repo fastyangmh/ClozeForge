@@ -1,7 +1,7 @@
 import type { HintHistory } from "./hints";
 import type { ResponseState } from "./response";
 
-export type PrimaryResult = Pick<
+export type ItemResult = Pick<
   ResponseState,
   "outcome" | "attempts" | "revealedAt" | "assessedAt" | "durationMs"
 > & {
@@ -10,11 +10,11 @@ export type PrimaryResult = Pick<
   hints: HintHistory["events"];
 };
 
-function answeredResults(results: readonly PrimaryResult[]) {
+function answeredResults(results: readonly ItemResult[]) {
   return results.filter((item) => item.outcome !== "unanswered");
 }
 
-export function summarize(results: readonly PrimaryResult[]) {
+export function summarize(results: readonly ItemResult[]) {
   const answeredItems = answeredResults(results);
   const answered = answeredItems.length;
   const counts = {
@@ -50,10 +50,10 @@ export function summarize(results: readonly PrimaryResult[]) {
   };
 }
 
-export function primaryResult(
+export function itemResult(
   item: { key: string; answer: string },
   state: ResponseState,
-): PrimaryResult {
+): ItemResult {
   const { outcome, attempts, revealedAt, assessedAt, durationMs, hints } =
     state;
   return {
@@ -69,7 +69,7 @@ export function primaryResult(
 }
 
 export function settle(
-  results: readonly PrimaryResult[],
+  results: readonly ItemResult[],
   durationMs: number,
   completedAt: number,
 ) {
@@ -92,4 +92,34 @@ export function updateForgettingCounts(
       counts.set(item.key, (counts.get(item.key) ?? 0) + 1);
   }
   return counts;
+}
+
+export type RetryRound = Omit<Settlement, "settled">;
+
+export type PracticeRecord = Settlement & { retries: readonly RetryRound[] };
+
+export function retrySummary(primary: PracticeRecord) {
+  const { retries } = primary;
+  let totalDurationMs = primary.durationMs;
+  const remaining = new Set(
+    primary.settled.filter((r) => r.outcome === "forgotten").map((r) => r.key),
+  );
+  const firstForgotten = remaining.size;
+  let retryForgotten = 0;
+  for (const retry of retries) {
+    totalDurationMs += retry.durationMs;
+    for (const { key, outcome } of retry.results) {
+      if (!remaining.has(key)) continue;
+      if (outcome === "forgotten") retryForgotten++;
+      else if (outcome !== "unanswered") remaining.delete(key);
+    }
+  }
+  return {
+    firstForgotten,
+    totalDurationMs,
+    rounds: retries.length,
+    retryForgotten,
+    recovered: firstForgotten - remaining.size,
+    remaining,
+  };
 }
