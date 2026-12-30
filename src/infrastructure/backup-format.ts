@@ -7,9 +7,14 @@ const id = z.string().check(z.regex(/^[a-zA-Z0-9_-]+$/));
 const count = z.int().check(z.nonnegative());
 const instant = z.int().check(z.nonnegative(), z.maximum(8640000000000000));
 const flag = z.boolean();
-const clozeType = z.enum(["word", "sentence"]);
+const clozeType = z.enum(["word", "sentence", "custom"]);
 const settings = {
-  clozeType: z._default(clozeType, "word"),
+  clozeType: z._default(
+    z.enum(["word", "sentence", "custom", "mixed"]),
+    "word",
+  ),
+  parseMarks: z._default(flag, true),
+  mixedTypes: z._default(z.enum(["word", "sentence", "both"]), "word"),
   grading: z.strictObject({
     strict: flag,
     ignoreCase: flag,
@@ -57,6 +62,7 @@ const version = z.strictObject({
 const span = z.strictObject({ nodeOffset: count, start: count, end: count });
 const occurrence = z.strictObject({
   spans: z.array(span).check(z.minLength(1)),
+  delimiters: z.optional(z.array(span).check(z.minLength(2))),
 });
 const item = z.strictObject({
   key: nonempty,

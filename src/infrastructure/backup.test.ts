@@ -366,3 +366,62 @@ test("Sentence settings, original spans and multiline drafts survive backup, and
   expect((await second.loadPreferences())?.clozeType).toBe("word");
   expect((await second.readPractice())?.plan).toEqual(old.plan);
 });
+test("a Mixed backup keeps Custom marks, original syntax and drafts but rejects fabricated marks and delimiters", async () => {
+  const doc = await first.create({
+    name: "marked",
+    source:
+      "{{**data** base}} and storage.\n\nOne two three four five six seven eight nine ten.",
+  });
+  const plan = startPractice(doc, 0, {
+    clozeType: "mixed",
+    mixedTypes: "both",
+  })!;
+  await first.savePreferences({
+    ...preferenceValues(usePreferences.getInitialState()),
+    clozeType: "mixed",
+    mixedTypes: "both",
+  });
+  const session = beginPractice(plan, () => 108);
+  session.check(session.items[0]!, "data");
+  session.pause();
+  await first.writePractice({ kind: "save", ...session.snapshot()! });
+  const exported = await first.exportBackup();
+  await (await second.previewBackup(exported)).replace();
+  expect(await second.readPractice()).toEqual(session.snapshot());
+  expect((await second.loadPreferences())?.mixedTypes).toBe("both");
+  for (const tamper of [
+    (p: typeof plan) => {
+      p.items[0]!.occurrences[0]!.delimiters![0]!.end++;
+    },
+    (p: typeof plan) => {
+      p.parseMarks = false;
+    },
+    (p: typeof plan) => {
+      delete p.items[0]!.occurrences[0]!.delimiters;
+    },
+  ]) {
+    const data = JSON.parse(exported);
+    tamper(data.plans[0]);
+    await expect(second.previewBackup(JSON.stringify(data))).rejects.toThrow();
+  }
+});
+
+test("a manual mark immediately after an enabled code URL round-trips through a complete backup", async () => {
+  const doc = await first.create({
+    name: "edge",
+    source: "`https://example.invalid/`{{Redis}}",
+  });
+  const plan = startPractice(doc, 0, {
+    clozeType: "custom",
+    eligibility: {
+      ...usePreferences.getInitialState().eligibility,
+      inlineCode: true,
+    },
+  })!;
+  expect(plan.items[0]?.answer).toBe("Redis");
+  const session = beginPractice(plan, () => 90);
+  session.pause();
+  await first.writePractice({ kind: "save", ...session.snapshot()! });
+  await (await second.previewBackup(await first.exportBackup())).replace();
+  expect(await second.readPractice()).toEqual(session.snapshot());
+});

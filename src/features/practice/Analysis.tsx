@@ -17,7 +17,14 @@ export function AnalysisStatus({
   if (analysis.status === "empty")
     return (
       <p className="px-6 pb-4 font-medium" role="alert">
-        {clozeType === "sentence" ? t.noSentences : t.noWords}
+        {
+          {
+            word: t.noWords,
+            sentence: t.noSentences,
+            custom: t.noMarks,
+            mixed: t.noMixed,
+          }[clozeType]
+        }
       </p>
     );
   if (analysis.status === "failed")

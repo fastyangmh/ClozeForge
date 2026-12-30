@@ -1,3 +1,5 @@
+import { ClozeOptions } from "./ClozeOptions";
+import { includesType } from "../../domain/cloze/selection";
 import { useAnalysis, practiceSettings } from "../../app/useAnalysis";
 import { FilterOptions } from "./FilterOptions";
 import type { Workspace } from "../../app/workspace";
@@ -44,7 +46,7 @@ export function Library({
     eligibility,
     setEligibility,
     clozeType,
-    setClozeType,
+    parseMarks,
     stopWords,
     setStopWords,
     grading,
@@ -72,6 +74,8 @@ export function Library({
       usePreferences.subscribe((next, previous) => {
         if (
           next.clozeType !== previous.clozeType ||
+          next.parseMarks !== previous.parseMarks ||
+          next.mixedTypes !== previous.mixedTypes ||
           next.grading !== previous.grading ||
           next.eligibility !== previous.eligibility ||
           next.stopWords !== previous.stopWords
@@ -240,30 +244,13 @@ export function Library({
             }}
           />
         )}
-        <fieldset className="flex flex-wrap items-center gap-4 border-t border-line px-5 py-3 text-sm">
-          <legend className="float-left mr-4 font-medium">{t.clozeType}</legend>
-          {(["word", "sentence"] as const).map((type) => (
-            <label
-              key={type}
-              className="flex cursor-pointer items-center gap-2"
-            >
-              <input
-                type="radio"
-                className="size-4 accent-primary"
-                name="cloze-type"
-                checked={clozeType === type}
-                onChange={() => setClozeType(type)}
-              />
-              {t[type]}
-            </label>
-          ))}
-        </fieldset>
+        <ClozeOptions t={t} />
         <MarkdownSelection
           value={eligibility}
           t={t}
           onChange={setEligibility}
         />
-        {clozeType === "word" && (
+        {includesType(defaults, "word") && (
           <details className="border-t border-line px-5 text-sm">
             <summary className="cursor-pointer py-3 font-medium text-primary">
               {t.filters}
@@ -334,7 +321,12 @@ export function Library({
               </a>
             )}
             <Button
-              disabled={!note.trim() || busy || analysis.status === "analyzing"}
+              disabled={
+                !note.trim() ||
+                busy ||
+                analysis.status === "analyzing" ||
+                (clozeType === "custom" && !parseMarks)
+              }
               onClick={start}
             >
               {t.start}

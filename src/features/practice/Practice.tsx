@@ -7,9 +7,18 @@ import { useStore } from "zustand";
 import type { Labels } from "../../app/preferences";
 import { Button } from "../../app/ui/Button";
 import { renderMarkdown } from "./Markdown";
-import type { ActivePractice } from "./session";
+import { isMultiline, type ActivePractice } from "./session";
 
 type Props = { session: ActivePractice; t: Labels };
+
+function AnswerKeys({ session, t }: Props) {
+  const multiline = useStore(session.active, isMultiline);
+  return (
+    <p className="px-6 pt-4 text-sm text-muted sm:px-10">
+      {multiline ? t.sentenceKeys : t.wordKeys}
+    </p>
+  );
+}
 
 function Feedback({ session, t }: Props) {
   const completed = useStore(session.completed);
@@ -206,11 +215,7 @@ export function Practice({
           </div>
         )}
       </div>
-      {plan.clozeType === "sentence" && (
-        <p className="px-6 pt-4 text-sm text-muted sm:px-10">
-          {t.sentenceKeys}
-        </p>
-      )}
+      {plan.items.some(isMultiline) && <AnswerKeys session={session} t={t} />}
       <article className="space-y-5 p-6 leading-8 wrap-anywhere sm:p-10">
         {renderMarkdown(
           session.plan.tree,
@@ -223,6 +228,7 @@ export function Practice({
             const parts = pieces.map((piece) => {
               const before = node.value.slice(cursor, piece.start);
               cursor = piece.end;
+              if ("delimiter" in piece) return before;
               return (
                 <Fragment key={piece.start}>
                   {before}

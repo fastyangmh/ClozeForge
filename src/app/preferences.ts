@@ -1,4 +1,8 @@
-import type { ClozeType } from "../domain/cloze/practice";
+import {
+  selectionSettings,
+  type ClozeSelection,
+  type MixedTypes,
+} from "../domain/cloze/selection";
 import { defaultGrading, type Grading } from "../domain/learning/grade";
 import { defaultStopWords, type StopWords } from "../domain/cloze/words";
 import { useEffect, useSyncExternalStore } from "react";
@@ -13,8 +17,12 @@ type Language = "system" | "en" | "zh-TW";
 type Theme = "system" | "dark" | "light";
 
 export const usePreferences = create<{
-  clozeType: ClozeType;
-  setClozeType: (value: ClozeType) => void;
+  clozeType: ClozeSelection;
+  parseMarks: boolean;
+  setParseMarks: (value: boolean) => void;
+  mixedTypes: MixedTypes;
+  setMixedTypes: (value: MixedTypes) => void;
+  setClozeType: (value: ClozeSelection) => void;
   grading: Grading;
   setGrading: (next: Grading) => void;
   stopWords: StopWords;
@@ -26,7 +34,9 @@ export const usePreferences = create<{
   setTheme: (theme: Theme) => void;
   setLanguage: (language: Language) => void;
 }>((set) => ({
-  clozeType: "word",
+  ...selectionSettings({}),
+  setParseMarks: (parseMarks) => set({ parseMarks }),
+  setMixedTypes: (mixedTypes) => set({ mixedTypes }),
   setClozeType: (clozeType) => set({ clozeType }),
   grading: defaultGrading,
   setGrading: (grading) => set({ grading }),
@@ -42,13 +52,24 @@ export const usePreferences = create<{
 
 export function preferenceValues({
   clozeType,
+  parseMarks,
+  mixedTypes,
   grading,
   stopWords,
   eligibility,
   language,
   theme,
 }: ReturnType<typeof usePreferences.getState>) {
-  return { clozeType, grading, stopWords, eligibility, language, theme };
+  return {
+    clozeType,
+    parseMarks,
+    mixedTypes,
+    grading,
+    stopWords,
+    eligibility,
+    language,
+    theme,
+  };
 }
 export type SavedPreferences = ReturnType<typeof preferenceValues>;
 
@@ -142,6 +163,22 @@ const messages = {
     clozeType: "Cloze type",
     word: "Word",
     sentence: "Sentence",
+    custom: "Custom only",
+    mixed: "Mixed",
+    automatic: "Automatic questions",
+    both: "Word and Sentence",
+    recognizeMarks: "Recognize {{answer}} marks",
+    allMarks: "Practice every eligible mark outside code.",
+    reserveMarks:
+      "Keep all eligible marks, even above the target. Fill remaining slots automatically.",
+    literalMarks: "Treat braces as literal text in templates.",
+    disabledMarks: "Enable marks or choose another cloze type.",
+    noMarks:
+      "No eligible marks. Check your selection and add {{answer}} outside code.",
+    noMixed:
+      "No eligible items. Check the selected types and Markdown selection.",
+
+    wordKeys: "Enter checks your answer.",
     sentenceKeys: "Enter adds a line. Ctrl or ⌘ + Enter checks your answer.",
     noSentences:
       "No eligible sentences. Check your Markdown selection or add more text.",
@@ -341,6 +378,20 @@ const messages = {
     clozeType: "挖空類型",
     word: "單詞",
     sentence: "句子",
+    custom: "僅自訂",
+    mixed: "混合",
+    automatic: "自動出題類型",
+    both: "單詞與句子",
+    recognizeMarks: "辨識 {{答案}} 標記",
+    allMarks: "練習程式碼外所有符合條件的標記。",
+    reserveMarks:
+      "保留所有符合條件的標記，即使超過目標題數。剩餘名額會自動補題。",
+    literalMarks: "保留範本中的大括號原文。",
+    disabledMarks: "請啟用標記或選擇其他挖空類型。",
+    noMarks: "找不到可練習的標記。請確認挖空範圍，並在程式碼外加入 {{答案}}。",
+    noMixed: "找不到可練習的項目。請確認挖空類型和範圍。",
+
+    wordKeys: "按 Enter 檢查答案。",
     sentenceKeys: "按 Enter 換行，按 Ctrl 或 ⌘ 搭配 Enter 檢查答案。",
     noSentences: "找不到可練習的句子。請確認挖空範圍，或加入更多文字。",
     noWords: "找不到可練習的單詞。請確認挖空範圍和單詞篩選，或加入更多文字。",

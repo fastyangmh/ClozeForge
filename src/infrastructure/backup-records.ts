@@ -1,3 +1,5 @@
+import { manualMarks } from "../domain/cloze/manual";
+import { includesType } from "../domain/cloze/selection";
 import type { Backup } from "./backup-format";
 import { parseDocument } from "../domain/document/parse";
 import type { DocumentVersion } from "../domain/document/document";
@@ -31,13 +33,13 @@ type Items = PracticeSession["items"];
 
 // Recreate trusted syntax from source. Validate the recorded spans directly
 // so that a different segmenter never gets to redraw a saved selection.
-function checkSelection({
-  clozeType,
-  items,
-  tree,
-  eligibility,
-  version,
-}: PracticeSession) {
+function checkSelection(plan: PracticeSession) {
+  const { items, tree, eligibility, version } = plan;
+  const marks = new Map<string, string>();
+  if (includesType(plan, "custom"))
+    for (const { answer, occurrence } of manualMarks(tree, eligibility)) {
+      marks.set(JSON.stringify(occurrence), answer);
+    }
   const locations = new Map<
     number,
     ((span: TextSpan, answer: string) => TextSpan[] | undefined)[]
@@ -58,12 +60,22 @@ function checkSelection({
   const spans: TextSpan[] = [];
   for (const item of items) {
     check(
-      item.type === clozeType &&
+      includesType(plan, item.type) &&
         !keys.has(item.key) &&
         item.key === itemKey(version.documentId, item.type, item.answer),
     );
     keys.add(item.key);
     for (const occurrence of item.occurrences) {
+      if (item.type === "custom") {
+        const key = JSON.stringify(occurrence);
+        check(marks.get(key) === item.answer);
+        marks.delete(key);
+        // Marks are already verified against the same eligible prose used at generation.
+        // Enabling inline code for automatic questions can change URL boundaries.
+        spans.push(...occurrence.delimiters!, ...occurrence.spans);
+        continue;
+      }
+      check(!occurrence.delimiters);
       const first = occurrence.spans[0]!;
       check(
         locations.get(first.nodeOffset)?.some((find) => {
@@ -84,6 +96,7 @@ function checkSelection({
       spans.push(...occurrence.spans);
     }
   }
+  check(!marks.size);
   spans.sort((a, b) => a.nodeOffset - b.nodeOffset || a.start - b.start);
   for (let i = 1; i < spans.length; i++) {
     const previous = spans[i - 1]!,

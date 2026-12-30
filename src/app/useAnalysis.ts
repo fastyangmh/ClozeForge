@@ -1,3 +1,4 @@
+import { selectionSettings } from "../domain/cloze/selection";
 import { practiceSeed } from "../infrastructure/random";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
@@ -9,13 +10,9 @@ import { analyzeDocument } from "../infrastructure/analysis";
 import type { PracticeInput } from "../infrastructure/analysis-task";
 
 // Send only generation settings to the worker, leaving UI actions and saved trees behind.
-export function practiceSettings({
-  clozeType = "word",
-  eligibility,
-  stopWords,
-  grading,
-}: Required<PracticeSettings>) {
-  return { clozeType, eligibility, stopWords, grading };
+export function practiceSettings(settings: Required<PracticeSettings>) {
+  const { eligibility, stopWords, grading } = settings;
+  return { ...selectionSettings(settings), eligibility, stopWords, grading };
 }
 
 type Status = "idle" | "saving" | "analyzing" | "empty" | "failed";
