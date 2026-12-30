@@ -1,5 +1,6 @@
 import { Report } from "../features/practice/Report";
-import { createStore, useStore } from "zustand";
+import { createWorkspace, type Workspace } from "./workspace";
+import { useStore } from "zustand";
 import { clsx } from "clsx";
 import {
   BookOpen,
@@ -32,7 +33,16 @@ const icons = {
   settings: Settings,
 };
 
-export function App() {
+export function App({ initialWorkspace }: { initialWorkspace?: Workspace }) {
+  const [workspace] = useState(() => initialWorkspace ?? createWorkspace());
+  const loading = useStore(workspace.state, (s) => s.loading);
+  useEffect(
+    () =>
+      loading ? undefined : usePreferences.subscribe(workspace.savePreferences),
+    [workspace, loading],
+  );
+  const failed = useStore(workspace.state, (s) => s.failed);
+  const preferences = useStore(workspace.state, (s) => s.preferences);
   const route = useRoute();
   const compact = useCompactLayout() || route === "practice";
   const heading = useRef<HTMLHeadingElement>(null);
@@ -67,8 +77,9 @@ export function App() {
     }
     location.assign("#/practice");
   }
-  const [draft] = useState(() => createStore<string>(() => ""));
-  const note = useStore(draft, (text) => (route === "document" ? text : ""));
+  const note = useStore(workspace.state, (s) =>
+    route === "document" ? s.note : "",
+  );
   const t = useLanguage();
   const theme = usePreferences((state) => state.theme);
   useEffect(() => {
@@ -94,7 +105,9 @@ export function App() {
           </span>
           ClozeForge
         </h1>
-        {route !== "settings" && <Appearance t={t} detailed={false} />}
+        {!loading && route !== "settings" && (
+          <Appearance t={t} detailed={false} />
+        )}
       </header>
       <div className="md:flex">
         <nav
@@ -136,8 +149,26 @@ export function App() {
           >
             {t[route]}
           </h2>
-          {route === "library" && (
-            <Library draft={draft} t={t} onStart={start} />
+          {(failed || preferences === "failed") && (
+            <div
+              role="alert"
+              className="my-4 rounded-lg border border-line bg-panel p-4"
+            >
+              {t.storageError}{" "}
+              <Button
+                variant="outline"
+                onClick={() => {
+                  if (failed) void workspace.retry();
+                  if (preferences === "failed")
+                    void workspace.savePreferences();
+                }}
+              >
+                {t.retryStorage}
+              </Button>
+            </div>
+          )}
+          {!loading && route === "library" && (
+            <Library workspace={workspace} t={t} onStart={start} />
           )}
           {route === "document" &&
             (note.trim() ? (
@@ -162,7 +193,7 @@ export function App() {
               retryOpen={retryOpen}
             />
           )}
-          {route === "settings" && <Appearance t={t} detailed />}
+          {!loading && route === "settings" && <Appearance t={t} detailed />}
         </main>
       </div>
     </>

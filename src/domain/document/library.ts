@@ -1,0 +1,39 @@
+import type { Document } from "./document";
+
+export type DocumentSummary = {
+  id: string;
+  versionId: string;
+  name: string;
+  favorite: boolean;
+  createdAt: number;
+  openedAt: number;
+  sourceLength: number;
+  excerpt: string;
+};
+
+export type DocumentCopy = { name: string; source: string };
+export type ImportMatch =
+  { kind: "exact"; id: string } | { kind: "name" | "source" | "new" | "both" };
+export function importMatch({
+  exactId,
+  sameName,
+  sameSource,
+}: {
+  exactId: string | undefined;
+  sameName: boolean;
+  sameSource: boolean;
+}): ImportMatch {
+  if (exactId) return { kind: "exact", id: exactId };
+  if (sameName && sameSource) return { kind: "both" };
+  if (sameName) return { kind: "name" };
+  return { kind: sameSource ? "source" : "new" };
+}
+
+export interface LibraryStorage {
+  match(copy: DocumentCopy): Promise<ImportMatch>;
+  create(copy: DocumentCopy): Promise<Document>;
+  open(id: string): Promise<Document>;
+  list(): Promise<DocumentSummary[]>;
+  rename(id: string, name: string): Promise<void>;
+  favorite(id: string, value: boolean): Promise<void>;
+}

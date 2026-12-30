@@ -35,6 +35,17 @@ export const usePreferences = create<{
   setLanguage: (language) => set({ language }),
 }));
 
+export function preferenceValues({
+  grading,
+  stopWords,
+  eligibility,
+  language,
+  theme,
+}: ReturnType<typeof usePreferences.getState>) {
+  return { grading, stopWords, eligibility, language, theme };
+}
+export type SavedPreferences = ReturnType<typeof preferenceValues>;
+
 const messages = {
   en: {
     language: "Language",
@@ -50,6 +61,33 @@ const messages = {
     toggle: "Toggle navigation",
     navigation: "Navigation",
     markdown: "Markdown note",
+    recents: "Recently opened",
+    search: "Search by name",
+    sort: "Sort documents",
+    byName: "Name",
+    favorites: "Favorites",
+    favorite: "Favorite",
+    unfavorite: "Unfavorite",
+    rename: "Rename",
+    documentName: "Document name",
+    saveName: "Save name",
+    cancel: "Cancel",
+    openSaved: "Open",
+    noMatches: "No matching documents.",
+    bothMatches:
+      "This name and content each match a different document. Create a separate copy?",
+    sameName:
+      "A different note already has this name. Keep both as separate documents?",
+    sameSource:
+      "This content is already saved with another name. Create a separate copy?",
+    saveNote: "Save note",
+    savedNote: "Saved",
+    unsaved: "Save or start practice to keep this note.",
+    savedPreferences: "Settings saved",
+    storageError:
+      "Could not access local data. Check browser storage and try again.",
+    retryStorage: "Try again",
+
     file: "Markdown file",
     importFile: "Import .md",
     open: "Open document",
@@ -174,6 +212,29 @@ const messages = {
     toggle: "切換導覽列",
     navigation: "導覽",
     markdown: "Markdown 筆記",
+    recents: "最近開啟",
+    search: "搜尋文件名稱",
+    sort: "排序文件",
+    byName: "名稱",
+    favorites: "收藏",
+    favorite: "收藏",
+    unfavorite: "取消收藏",
+    rename: "重新命名",
+    documentName: "文件名稱",
+    saveName: "儲存名稱",
+    cancel: "取消",
+    openSaved: "開啟",
+    noMatches: "找不到符合的文件。",
+    bothMatches: "檔名和內容分別符合兩份不同的文件。要另存一份嗎？",
+    sameName: "已有同名文件，內容不同。要另存為獨立文件並保留兩份嗎？",
+    sameSource: "相同內容已用其他名稱儲存。要另存為獨立文件嗎？",
+    saveNote: "儲存筆記",
+    savedNote: "已儲存",
+    unsaved: "儲存或開始練習即可保留這份筆記。",
+    savedPreferences: "已儲存設定",
+    storageError: "無法存取本機資料，請檢查瀏覽器儲存空間後再試。",
+    retryStorage: "再試一次",
+
     file: "Markdown 檔案",
     importFile: "匯入 .md",
     open: "開啟文件",
