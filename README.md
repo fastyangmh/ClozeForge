@@ -4,7 +4,7 @@
 
 **Turn Markdown notes into active recall practice.** ClozeForge is a planned local-first web app for people who keep technical notes. Practice directly in the document, ask for a clue when you get stuck, then revisit the terms you had trouble recalling.
 
-> **Project status — design complete, implementation pending.** This repository contains the product plan and architecture decisions. The first runnable build, installation instructions and Docker image are still ahead. Start with [the application foundation](https://github.com/fastyangmh/ClozeForge/issues/2).
+> **Project status — application foundation.** The static shell and local checks are available. The learning workflows below are planned.
 
 ## What a session will look like
 
@@ -34,24 +34,48 @@ The planned app runs entirely in the browser. It will copy imported notes into I
 
 The [Core MVP specification and child issues](https://github.com/fastyangmh/ClozeForge/issues/1) contain acceptance criteria and prerequisites. Version names below are targets.
 
-| Target | Planned capability | First issue |
-|---|---|---|
-| M0–M1 · 0.1 alpha | Application shell and first Word exercise | [#2](https://github.com/fastyangmh/ClozeForge/issues/2) |
-| M2 · 0.2 alpha | Hints, self-assessment, report and retry | [#10](https://github.com/fastyangmh/ClozeForge/issues/10) |
-| M3 · 0.3 alpha | Local library, resume and initial backup | [#14](https://github.com/fastyangmh/ClozeForge/issues/14) |
-| M4 · 0.4 alpha | Sentence and Custom exercises, regex and background analysis | [#18](https://github.com/fastyangmh/ClozeForge/issues/18) |
-| M5 · 0.5 alpha | Explainable Weakness Review | [#24](https://github.com/fastyangmh/ClozeForge/issues/24) |
-| M6 · 0.6 beta | Revision history, recovery and data integrity | [#27](https://github.com/fastyangmh/ClozeForge/issues/27) |
-| M7 · 0.7 beta | Offline use, accessibility, privacy and deployment checks | [#33](https://github.com/fastyangmh/ClozeForge/issues/33) |
-| 1.0 candidate | Review release gates and a private 14-day trial | [#38](https://github.com/fastyangmh/ClozeForge/issues/38) |
+| Target            | Planned capability                                           | First issue                                               |
+| ----------------- | ------------------------------------------------------------ | --------------------------------------------------------- |
+| M0–M1 · 0.1 alpha | Application shell and first Word exercise                    | [#2](https://github.com/fastyangmh/ClozeForge/issues/2)   |
+| M2 · 0.2 alpha    | Hints, self-assessment, report and retry                     | [#10](https://github.com/fastyangmh/ClozeForge/issues/10) |
+| M3 · 0.3 alpha    | Local library, resume and initial backup                     | [#14](https://github.com/fastyangmh/ClozeForge/issues/14) |
+| M4 · 0.4 alpha    | Sentence and Custom exercises, regex and background analysis | [#18](https://github.com/fastyangmh/ClozeForge/issues/18) |
+| M5 · 0.5 alpha    | Explainable Weakness Review                                  | [#24](https://github.com/fastyangmh/ClozeForge/issues/24) |
+| M6 · 0.6 beta     | Revision history, recovery and data integrity                | [#27](https://github.com/fastyangmh/ClozeForge/issues/27) |
+| M7 · 0.7 beta     | Offline use, accessibility, privacy and deployment checks    | [#33](https://github.com/fastyangmh/ClozeForge/issues/33) |
+| 1.0 candidate     | Review release gates and a private 14-day trial              | [#38](https://github.com/fastyangmh/ClozeForge/issues/38) |
 
 After the MVP, priorities include reusable presets, cross-document review and spaced repetition. See the PRD for the P1–P3 boundaries.
 
-## Development and deployment plan
+## Local development
 
-The planned stack uses React, strict TypeScript, Vite and pnpm. Tailwind CSS, shadcn/ui, Lucide and Zustand support the interface. A framework-independent core uses unified/remark and `Intl.Segmenter`. Web Workers isolate expensive analysis and regex. Dexie manages IndexedDB. The test plan uses Vitest, Testing Library, Playwright and GitHub Actions.
+Use Node.js 24 LTS (see `.nvmrc`) and pnpm 10.34.10 (`npm install --global pnpm@10.34.10`).
+Once per machine or after a Playwright upgrade, install the matching Chromium
+browser and OS libraries with `pnpm exec playwright install --with-deps chromium`
+after installing packages. On a system with the libraries, use
+`pnpm exec playwright install chromium`.
 
-M0 will introduce the local development commands. M7 will document serving the same static build locally, on a static host or through Docker Compose. Offline startup requires initial caching on HTTPS or localhost. A container will serve application files while the browser owns each library.
+From a clean checkout with these prerequisites in place, run
+
+```sh
+pnpm install --frozen-lockfile
+pnpm check
+```
+
+All checks run locally. The first failure returns a nonzero exit code. Run
+`pnpm lint`, `pnpm format:check`, `pnpm typecheck` and `pnpm test:coverage` for
+individual checks. Vitest runs unit and integration tests with a minimum of
+80% for lines, statements, functions and branches. Use `pnpm test` for a faster
+run without coverage and `pnpm format` to apply formatting.
+
+Use `pnpm dev` for development. `pnpm build` writes the static app to `dist/`.
+Run `pnpm preview` to inspect it or `pnpm test:e2e` to start an isolated preview
+and test it in desktop and mobile Chromium. Leave port 4173 free for tests.
+`pnpm check` builds the app before running these tests.
+
+The single package contains the React entry point in `src/app`, workflows in
+`src/features`, framework-independent rules in `src/domain` and browser adapters
+in `src/infrastructure`.
 
 For contributions, read the [shared terminology](GLOSSARY.md) and [relevant decisions](docs/adr/) first, then pick an issue whose blockers are closed. Use the issue’s examples as behavior tests. Keep personal notes out of fixtures and public reports.
 
