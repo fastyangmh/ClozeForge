@@ -113,3 +113,63 @@ test("a failed Document write leaves the paste in place and retry saves exactly 
   ).toBeTruthy();
   expect(await storage.list()).toHaveLength(1);
 });
+
+test("opening a pasted draft for reading does not silently add a Document Version", async () => {
+  const storage = new LocalLibrary(new Database());
+  const user = userEvent.setup();
+  render(<App initialWorkspace={createWorkspace(storage)} />);
+  await user.type(screen.getByRole("textbox"), "Preview");
+  await user.click(screen.getByRole("link", { name: "Open document" }));
+  await screen.findByRole("heading", { name: "Document" });
+  expect(await storage.list()).toEqual([]);
+});
+
+test("rename, sort and reopen a favorite without replacing an unsaved draft on cancellation", async () => {
+  const storage = new LocalLibrary(new Database());
+  const workspace = createWorkspace(storage);
+  await storage.create({ name: "Zulu", source: "Kafka" });
+  await storage.create({ name: "Alpha", source: "Redis" });
+  await workspace.load();
+  const user = userEvent.setup();
+  render(<App initialWorkspace={workspace} />);
+  await user.click(screen.getByRole("button", { name: "Rename Zulu" }));
+  const field = screen.getByLabelText("Document name");
+  await user.clear(field);
+  await user.type(field, "Cache{Enter}");
+  await user.click(
+    await screen.findByRole("button", { name: "Favorite Cache" }),
+  );
+  await screen.findByRole("button", { name: "Unfavorite Cache" });
+  await user.selectOptions(screen.getByLabelText("Sort documents"), "byName");
+  expect(screen.getAllByRole("listitem")[0]?.textContent).toContain("Alpha");
+  await user.click(screen.getByRole("button", { name: "Favorites" }));
+  expect(screen.getAllByRole("listitem")).toHaveLength(1);
+  await user.type(screen.getByRole("searchbox"), "NONE");
+  expect(screen.getByText("No matching documents.")).toBeTruthy();
+  await user.clear(screen.getByRole("searchbox"));
+  await user.type(screen.getByRole("textbox"), "Draft");
+  vi.spyOn(window, "confirm")
+    .mockReturnValueOnce(false)
+    .mockReturnValueOnce(true);
+  await user.click(screen.getByRole("button", { name: "Open Cache" }));
+  expect(screen.getByRole("textbox")).toHaveProperty("value", "Draft");
+  await user.click(screen.getByRole("button", { name: "Open Cache" }));
+  expect(await screen.findByDisplayValue("Kafka")).toBeTruthy();
+});
+
+test("same-name copies with equal lengths offer distinct names for opening, renaming and favoriting", async () => {
+  const storage = new LocalLibrary(new Database());
+  const workspace = createWorkspace(storage);
+  await storage.create({ name: "sample.md", source: "Redis" });
+  await storage.create({ name: "sample.md", source: "Kafka" });
+  await workspace.load();
+  render(<App initialWorkspace={workspace} />);
+  for (const command of ["Open", "Rename", "Favorite"]) {
+    for (const answer of ["Redis", "Kafka"])
+      expect(
+        screen.getByRole("button", {
+          name: new RegExp(command + " sample.md.*" + answer),
+        }),
+      ).toBeTruthy();
+  }
+});

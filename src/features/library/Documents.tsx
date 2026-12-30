@@ -1,5 +1,5 @@
 import { FileText, Pencil, Search, Star } from "lucide-react";
-import { useState } from "react";
+import { memo, useState } from "react";
 import { useStore } from "zustand";
 import type { Workspace } from "../../app/workspace";
 import type { Labels } from "../../app/preferences";
@@ -18,8 +18,9 @@ function Row({
   t,
   onOpen,
   entry,
+  label,
   busy,
-}: Props & { entry: DocumentSummary }) {
+}: Props & { entry: DocumentSummary; label: string }) {
   const [renaming, setRenaming] = useState(false);
   const [value, setValue] = useState(entry.name);
   if (renaming)
@@ -29,8 +30,7 @@ function Row({
         onSubmit={async (event) => {
           event.preventDefault();
           if (!value.trim()) return;
-          await workspace.rename(entry.id, value);
-          if (!workspace.state.getState().failed) setRenaming(false);
+          if (await workspace.rename(entry.id, value)) setRenaming(false);
         }}
       >
         <input
@@ -53,13 +53,13 @@ function Row({
       <button
         type="button"
         className="flex min-w-0 flex-1 items-center gap-3 rounded-lg p-2 text-left hover:bg-accent"
-        aria-label={t.openSaved + " " + entry.name}
+        aria-label={t.openSaved + " " + label}
         disabled={busy}
         onClick={() => onOpen(entry.id)}
       >
         <FileText aria-hidden className="size-5 shrink-0 text-primary" />
         <span className="min-w-0 wrap-anywhere">
-          <span className="block font-medium">{entry.name}</span>
+          <span className="block font-medium">{label}</span>
           <span className="block text-xs text-muted">
             {entry.sourceLength} {t.characters} ·{" "}
             {new Date(entry.openedAt).toLocaleString(
@@ -72,7 +72,7 @@ function Row({
       <Button
         size="icon"
         variant="ghost"
-        aria-label={t.rename + " " + entry.name}
+        aria-label={t.rename + " " + label}
         disabled={busy}
         onClick={() => {
           setValue(entry.name);
@@ -85,9 +85,7 @@ function Row({
         size="icon"
         variant="ghost"
         aria-pressed={entry.favorite}
-        aria-label={
-          (entry.favorite ? t.unfavorite : t.favorite) + " " + entry.name
-        }
+        aria-label={(entry.favorite ? t.unfavorite : t.favorite) + " " + label}
         disabled={busy}
         onClick={() => workspace.favorite(entry)}
       >
@@ -100,12 +98,14 @@ function Row({
   );
 }
 
-export function Documents(props: Props) {
+export const Documents = memo(function Documents(props: Props) {
   const { t, workspace } = props;
   const entries = useStore(workspace.state, (s) => s.entries);
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState("recents");
   const [favorites, setFavorites] = useState(false);
+  const byName = new Map<string, number>();
+  for (const { name } of entries) byName.set(name, (byName.get(name) ?? 0) + 1);
   const filtered = entries.filter(
     (entry) =>
       (!favorites || entry.favorite) &&
@@ -154,7 +154,19 @@ export function Documents(props: Props) {
         <ul className="max-h-72 divide-y divide-line overflow-y-auto rounded-2xl border border-line bg-panel">
           {filtered.map((entry) => (
             <li key={entry.id}>
-              <Row {...props} entry={entry} />
+              <Row
+                {...props}
+                entry={entry}
+                label={
+                  byName.get(entry.name) === 1
+                    ? entry.name
+                    : entry.name +
+                      " · " +
+                      entry.excerpt +
+                      " · " +
+                      entry.id.slice(-6)
+                }
+              />
             </li>
           ))}
         </ul>
@@ -163,4 +175,4 @@ export function Documents(props: Props) {
       )}
     </section>
   );
-}
+});

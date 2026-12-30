@@ -74,6 +74,8 @@ const messages = {
     cancel: "Cancel",
     openSaved: "Open",
     noMatches: "No matching documents.",
+    bothMatches:
+      "This name and content each match a different document. Create a separate copy?",
     sameName:
       "A different note already has this name. Keep both as separate documents?",
     sameSource:
@@ -223,6 +225,7 @@ const messages = {
     cancel: "取消",
     openSaved: "開啟",
     noMatches: "找不到符合的文件。",
+    bothMatches: "檔名和內容分別符合兩份不同的文件。要另存一份嗎？",
     sameName: "已有同名文件，內容不同。要另存為獨立文件並保留兩份嗎？",
     sameSource: "相同內容已用其他名稱儲存。要另存為獨立文件嗎？",
     saveNote: "儲存筆記",

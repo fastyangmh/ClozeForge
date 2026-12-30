@@ -1,3 +1,4 @@
+import { answerFields } from "./answers";
 import { acceptDiscard } from "./discard";
 import { expect, test } from "@playwright/test";
 import { watchForErrors } from "./errors";
@@ -12,7 +13,7 @@ for (const locale of ["en", "zh-TW"]) {
     await page
       .getByRole("button", { name: zh ? "開始練習" : "Start practice" })
       .click();
-    const answers = page.getByRole("article").getByRole("textbox");
+    const answers = answerFields(page);
     const reveal = page.getByRole("button", {
       name: zh ? "公布答案" : "Reveal answer",
     });

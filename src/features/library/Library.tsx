@@ -7,7 +7,13 @@ import {
   type PracticeSession,
 } from "../../domain/cloze/practice";
 import { useStore } from "zustand";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 import { ArrowRight, FileText, LockKeyhole, Upload } from "lucide-react";
 import { Button, buttonVariants } from "../../app/ui/Button";
 import { MarkdownSelection } from "./MarkdownSelection";
@@ -64,16 +70,20 @@ export function Library({
     };
   }, [reader]);
 
-  function replaceDraft() {
+  const replaceDraft = useCallback(() => {
+    const { current, note } = workspace.state.getState();
     return !!current || !note || window.confirm(t.replace);
-  }
+  }, [workspace, t]);
 
-  async function open(id: string) {
-    if (!replaceDraft()) return;
-    setNoWords(false);
-    setFailed(false);
-    if (await workspace.open(id)) editor.current?.focus();
-  }
+  const open = useCallback(
+    async (id: string) => {
+      if (!replaceDraft()) return;
+      setNoWords(false);
+      setFailed(false);
+      if (await workspace.open(id)) editor.current?.focus();
+    },
+    [replaceDraft, workspace],
+  );
 
   async function start() {
     const seed = practiceSeed();
@@ -241,11 +251,6 @@ export function Library({
               <a
                 className={buttonVariants({ variant: "ghost" })}
                 href="#/document"
-                onClick={async (event) => {
-                  event.preventDefault();
-                  if ((await workspace.save(t)) && editor.current)
-                    location.assign("#/document");
-                }}
               >
                 {t.open}
               </a>

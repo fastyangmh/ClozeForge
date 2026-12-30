@@ -1,5 +1,9 @@
 import type { SavedPreferences } from "../app/preferences";
-import type { ImportMatch } from "../domain/document/library";
+import {
+  importMatch,
+  type DocumentCopy,
+  type ImportMatch,
+} from "../domain/document/library";
 import { Dexie, type Table } from "dexie";
 import {
   createDocument,
@@ -32,46 +36,40 @@ export class LocalLibrary implements LibraryStorage {
   loadPreferences() {
     return this.db.preferences.get("defaults");
   }
-  async savePreferences(values: SavedPreferences) {
-    await this.db.preferences.put(values, "defaults");
+  async savePreferences(next: SavedPreferences, previous?: SavedPreferences) {
+    const { preferences } = this.db;
+    await this.db.transaction("rw", preferences, async () => {
+      const stored = await preferences.get("defaults");
+      const merged =
+        stored && previous ? mergeSettings(stored, previous, next) : next;
+      await preferences.put(merged, "defaults");
+    });
   }
 
-  match(name: string, source: string): Promise<ImportMatch> {
+  match({ name, source }: DocumentCopy): Promise<ImportMatch> {
     const { documents, versions } = this.db;
-    return this.db.transaction(
-      "r",
-      documents,
-      versions,
-      async (): Promise<ImportMatch> => {
-        const candidates = await documents
-          .where("sourceLength")
-          .equals(source.length)
-          .toArray();
-        const copies = await versions.bulkGet(
-          candidates.map((d) => d.versionId),
-        );
-        let sameSource = false;
-        for (const [index, entry] of candidates.entries()) {
-          if (copies[index]?.source !== source) continue;
-          if (entry.name === name.trim())
-            return { kind: "exact", id: entry.id };
-          sameSource = true;
-        }
-        if (sameSource) return { kind: "source" };
-        return {
-          kind: (await documents.where("name").equals(name.trim()).count())
-            ? "name"
-            : "new",
-        };
-      },
-    );
+    return this.db.transaction("r", documents, versions, async () => {
+      const candidates = await documents
+        .where("sourceLength")
+        .equals(source.length)
+        .toArray();
+      const copies = await versions.bulkGet(candidates.map((d) => d.versionId));
+      const matching = candidates.filter(
+        (_, index) => copies[index]?.source === source,
+      );
+      return importMatch({
+        exactId: matching.find((d) => d.name === name.trim())?.id,
+        sameName: !!(await documents.where("name").equals(name.trim()).count()),
+        sameSource: matching.length > 0,
+      });
+    });
   }
 
   list() {
     return this.db.documents.orderBy("openedAt").reverse().toArray();
   }
 
-  async create(name: string, source: string) {
+  async create({ name, source }: DocumentCopy) {
     const document = createDocument(newId(), source, newId());
     const { documents, versions } = this.db;
     await this.db.transaction("rw", documents, versions, async () => {
@@ -84,6 +82,7 @@ export class LocalLibrary implements LibraryStorage {
         createdAt: now,
         openedAt: now,
         sourceLength: source.length,
+        excerpt: source.trim().slice(0, 48).replace(/\s+/g, " "),
       });
       await versions.add(document.version);
     });
@@ -117,4 +116,28 @@ export class LocalLibrary implements LibraryStorage {
     if (!(await this.db.documents.update(id, metadata)))
       throw new Error("Missing Document");
   }
+}
+
+// A different tab may have written other fields since this workspace loaded.
+function mergeSettings(
+  stored: SavedPreferences,
+  before: SavedPreferences,
+  next: SavedPreferences,
+) {
+  function changed<T extends object>(current: T, previous: T, values: T): T {
+    const result = { ...current };
+    for (const key in values)
+      if (values[key] !== previous[key]) result[key] = values[key];
+    return result;
+  }
+  return {
+    ...changed(stored, before, next),
+    grading: changed(stored.grading, before.grading, next.grading),
+    stopWords: changed(stored.stopWords, before.stopWords, next.stopWords),
+    eligibility: changed(
+      stored.eligibility,
+      before.eligibility,
+      next.eligibility,
+    ),
+  };
 }

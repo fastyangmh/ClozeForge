@@ -69,8 +69,7 @@ test("save a pasted note, explicitly keep another file with its name, search and
   await note.fill("# Cache.md\n\nRedis");
   await page.getByRole("button", { name: "Save note" }).click();
   const copies = page.getByRole("button", {
-    name: "Open Cache.md",
-    exact: true,
+    name: /^Open Cache\.md/,
   });
   await expect(copies).toHaveCount(1);
   const upload = () =>
@@ -87,12 +86,12 @@ test("save a pasted note, explicitly keep another file with its name, search and
   await expect(page.getByRole("button", { name: "Import .md" })).toBeEnabled();
   await expect(copies).toHaveCount(2);
   await page.reload();
-  await copies.nth(1).click();
+  await page.getByRole("button", { name: /^Open Cache\.md.*Redis/ }).click();
   await expect(note).toHaveValue("# Cache.md\n\nRedis");
   await page.reload();
   await copies.first().press("Enter");
   await expect(note).toHaveValue("# Cache.md\n\nRedis");
-  await copies.nth(1).click();
+  await page.getByRole("button", { name: /^Open Cache\.md.*Kafka/ }).click();
   await expect(note).toHaveValue("Kafka");
   expect(errors).toEqual([]);
 });
@@ -139,5 +138,25 @@ test("the Library sorts by name, filters favorites and warns before copying iden
   await expect(
     page.getByRole("textbox", { name: "Markdown note" }),
   ).toHaveValue("Postgres");
+  expect(errors).toEqual([]);
+});
+
+test("different tabs changing theme and language preserve both preferences", async ({
+  page,
+  context,
+}) => {
+  const other = await context.newPage();
+  const errors = watchForErrors(other);
+  await Promise.all([page.goto("/"), other.goto("/")]);
+  const language = other.getByRole("combobox", { name: "Language" });
+  await expect(language).toBeVisible();
+  await page.getByRole("combobox", { name: "Theme" }).selectOption("dark");
+  await expect(page.getByText("Settings saved")).toBeVisible();
+  await language.selectOption("zh-TW");
+  await expect(other.getByText("已儲存設定")).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("combobox", { name: "主題" })).toHaveValue(
+    "dark",
+  );
   expect(errors).toEqual([]);
 });

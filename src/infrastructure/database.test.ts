@@ -13,7 +13,7 @@ afterEach(async () => {
 
 test("an imported copy keeps its own identity and immutable version after renaming, favoriting and reopening the database", async () => {
   const source = "# 快取\r\n\r\nRedis\n";
-  const original = await library.create("cache.md", source);
+  const original = await library.create({ name: "cache.md", source: source });
   expect(original.id).not.toBe(original.version.id);
   expect(original.version.documentId).toBe(original.id);
   await library.rename(original.id, "Local cache");
@@ -35,17 +35,23 @@ test("an imported copy keeps its own identity and immutable version after renami
 });
 
 test("two chosen same-name copies have separate identities and exact matches require equal source", async () => {
-  const first = await library.create("note.md", "Redis");
-  const second = await library.create("note.md", "Kafka");
+  const first = await library.create({ name: "note.md", source: "Redis" });
+  const second = await library.create({ name: "note.md", source: "Kafka" });
   expect(first.id).not.toBe(second.id);
   expect(first.version.id).not.toBe(second.version.id);
-  expect(await library.match("note.md", "Kafka")).toEqual({
+  expect(await library.match({ name: "note.md", source: "Kafka" })).toEqual({
     kind: "exact",
     id: second.id,
   });
-  expect(await library.match("note.md", "Other")).toEqual({ kind: "name" });
-  expect(await library.match("new.md", "Redis")).toEqual({ kind: "source" });
-  expect(await library.match("new.md", "Other")).toEqual({ kind: "new" });
+  expect(await library.match({ name: "note.md", source: "Other" })).toEqual({
+    kind: "name",
+  });
+  expect(await library.match({ name: "new.md", source: "Redis" })).toEqual({
+    kind: "source",
+  });
+  expect(await library.match({ name: "new.md", source: "Other" })).toEqual({
+    kind: "new",
+  });
   await library.rename(second.id, "Queue");
   expect((await library.open(first.id)).version.source).toBe("Redis");
   expect((await library.list()).map((d) => d.name).sort()).toEqual([
@@ -60,9 +66,9 @@ test("failed version creation rolls back its metadata and invalid targets do not
   };
   db.versions.hook("creating", fail);
   try {
-    await expect(library.create("note.md", "test")).rejects.toThrow(
-      "Interrupted",
-    );
+    await expect(
+      library.create({ name: "note.md", source: "test" }),
+    ).rejects.toThrow("Interrupted");
   } finally {
     db.versions.hook("creating").unsubscribe(fail);
   }
@@ -84,4 +90,27 @@ test("language, theme and the practice defaults survive a database reopen withou
   db.close();
   await db.open();
   expect(await library.loadPreferences()).toEqual(next);
+});
+
+test("an import can share a name with one copy and content with a different copy", async () => {
+  await library.create({ name: "one.md", source: "Redis" });
+  await library.create({ name: "two.md", source: "Kafka" });
+  expect(await library.match({ name: "one.md", source: "Kafka" })).toEqual({
+    kind: "both",
+  });
+});
+
+test("a change to one grading flag preserves a different change from another tab", async () => {
+  const initial = preferenceValues(usePreferences.getInitialState());
+  const first = { ...initial, grading: { ...initial.grading, trim: false } };
+  const second = {
+    ...initial,
+    grading: { ...initial.grading, ignoreCase: false },
+  };
+  await library.savePreferences(first, initial);
+  await library.savePreferences(second, initial);
+  expect((await library.loadPreferences())?.grading).toMatchObject({
+    trim: false,
+    ignoreCase: false,
+  });
 });
