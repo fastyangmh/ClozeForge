@@ -1,3 +1,4 @@
+import { expect, type Page } from "@playwright/test";
 import type { AnalysisReply } from "../../src/infrastructure/analysis-task";
 
 declare global {
@@ -15,8 +16,24 @@ declare global {
   }
 }
 
+export async function importNote(page: Page, buffer: Buffer) {
+  await page.addInitScript(observePractice);
+  await page.goto("/");
+  await page
+    .getByLabel("Markdown file")
+    .setInputFiles({ name: "services.md", mimeType: "text/markdown", buffer });
+  await expect(
+    page.getByRole("button", { name: "Open services.md" }),
+  ).toBeVisible();
+}
+
 // Runs in the page. Keep the production Worker, grading and IndexedDB intact.
 export function observePractice() {
+  function answer(target: EventTarget | null): target is HTMLInputElement {
+    return (
+      target instanceof HTMLInputElement && target.hasAttribute("data-item")
+    );
+  }
   window.latency = [];
   let started = 0;
   // Measure the commit that replaces an answer with marked text. Keystroke
@@ -37,11 +54,7 @@ export function observePractice() {
   window.addEventListener(
     "input",
     (e) => {
-      if (!(
-        e.target instanceof HTMLInputElement &&
-        e.target.hasAttribute("data-item")
-      ))
-        return;
+      if (!answer(e.target)) return;
       started = performance.now();
       resolved.observe(e.target.closest("article")!, {
         subtree: true,
@@ -51,11 +64,7 @@ export function observePractice() {
     true,
   );
   window.addEventListener("input", (e) => {
-    if (
-      e.target instanceof HTMLInputElement &&
-      e.target.hasAttribute("data-item")
-    )
-      window.latency.push(performance.now() - started);
+    if (answer(e.target)) window.latency.push(performance.now() - started);
   });
   const random = crypto.getRandomValues.bind(crypto);
   crypto.getRandomValues = (values) =>

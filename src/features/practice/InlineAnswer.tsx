@@ -43,33 +43,47 @@ export function InlineAnswer({
   const { progress } = item;
   const state = useStore(
     progress,
-    useShallow(({ outcome, composing, incorrect, hints, revealedFrom }) =>
-      isFirstSpan || outcome !== "unanswered"
-        ? { outcome, composing, incorrect, hints, revealedFrom }
-        : null,
+    useShallow(
+      ({ draft, outcome, composing, incorrect, hints, revealedFrom }) =>
+        isFirstSpan || outcome !== "unanswered"
+          ? {
+              draft: multiline ? draft : undefined,
+              outcome,
+              composing,
+              incorrect,
+              hints,
+              revealedFrom,
+            }
+          : null,
     ),
   );
-  // Drafts may be shared by thousands of fields. Mirror only the text on
-  // each keystroke. Never reset the selection or IME of the typing field.
+  // A Word can appear thousands of times. Sync the input values without
+  // rerendering each occurrence or moving the active caret.
   useLayoutEffect(() => {
     const field = input.current;
-    if (!field) return;
-    const measure =
-      field instanceof HTMLTextAreaElement &&
-      !window.CSS?.supports?.("field-sizing", "content");
+    if (!(field instanceof HTMLInputElement)) return;
     const mirror = (draft: string) => {
       if (field.value !== draft) field.value = draft;
-      if (measure) {
-        field.style.height = "auto";
-        field.style.height =
-          field.scrollHeight + field.offsetHeight - field.clientHeight + "px";
-      }
     };
     mirror(progress.getState().draft);
     return progress.subscribe((next, previous) => {
       if (next.draft !== previous.draft) mirror(next.draft);
     });
   }, [progress, state?.outcome]);
+
+  // Keep multiline fields controlled so their height is measured after the
+  // browser commits the value, including Firefox composition and newlines.
+  useLayoutEffect(() => {
+    const field = input.current;
+    if (
+      !(field instanceof HTMLTextAreaElement) ||
+      window.CSS?.supports?.("field-sizing", "content")
+    )
+      return;
+    field.style.height = "auto";
+    field.style.height =
+      field.scrollHeight + field.offsetHeight - field.clientHeight + "px";
+  }, [state?.draft]);
   if (!state) return null;
   const { incorrect, hints } = state;
   if (state.outcome !== "unanswered") {
@@ -168,6 +182,7 @@ export function InlineAnswer({
                 .filter(Boolean)
                 .join(" ") || undefined
             }
+            value={state.draft}
             {...privateInput}
             autoCapitalize="off"
             className="resize-none [&:is(textarea)]:[field-sizing:content] scroll-mb-52 w-full min-w-0 rounded-md border border-primary bg-background pr-8 pl-2 py-1 font-normal aria-invalid:border-red-500"
