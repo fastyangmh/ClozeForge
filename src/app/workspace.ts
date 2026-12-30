@@ -205,12 +205,38 @@ export function createWorkspace(
 
   // A new draw uses current exclusions even when the other settings
   // come from a previous session. Replay and resume keep the saved plan.
-  async function prepareDraw(document: Document, settings: DrawSettings) {
+  async function prepareDraw(
+    document: Document,
+    settings: DrawSettings & { weakOnly?: boolean },
+  ) {
     const ignoredKeys = await storage.readIgnored(document.id);
     const draw = drawValues(settings);
     return {
       document,
-      settings: { ...draw, ignoredKeys },
+      settings: { ...draw, ignoredKeys, weakOnly: settings.weakOnly ?? false },
+      ...(draw.mode === "weakness" && {
+        records: practice.history
+          .getState()
+          .records.filter((r) => r.documentId === document.id)
+          .map(
+            ({
+              id,
+              documentId,
+              versionId,
+              durationMs,
+              completedAt,
+              results,
+            }) => ({
+              id,
+              documentId,
+              versionId,
+              durationMs,
+              completedAt,
+              results,
+              retries: [],
+            }),
+          ),
+      }),
       ...(draw.mode === "random" && {
         recency: practiceRecency(
           practice.history.getState().records,

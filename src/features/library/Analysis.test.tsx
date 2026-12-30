@@ -300,3 +300,44 @@ test("a late hashchange announcing the already mounted screen does not cancel it
   });
   await waitFor(() => expect(job.terminate).toHaveBeenCalledOnce());
 });
+
+async function completedNote() {
+  vi.stubGlobal("Worker", DeferredWorker);
+  const user = userEvent.setup();
+  render(<App />);
+  await user.type(screen.getByRole("textbox"), "Redis");
+  const click = async (name: string) =>
+    user.click(await screen.findByRole("button", { name }));
+  await click("Start practice");
+  await waitFor(() => expect(DeferredWorker.jobs).toHaveLength(1));
+  await act(async () => DeferredWorker.jobs[0]!.deliver());
+  await click("Reveal answer");
+  await click("Finish practice");
+  await screen.findByRole("button", { name: "Start Weakness Review" });
+  return { click, user };
+}
+test("a later Fresh draw cancels a pending Weakness Review on the same report", async () => {
+  const { click } = await completedNote();
+  await click("Start Weakness Review");
+  await waitFor(() => expect(DeferredWorker.jobs).toHaveLength(2));
+  await click("Fresh draw");
+  await waitFor(() => expect(DeferredWorker.jobs).toHaveLength(3));
+  expect(DeferredWorker.jobs[1]!.terminate).toHaveBeenCalledOnce();
+  await act(async () => DeferredWorker.jobs[1]!.deliver());
+  expect(screen.queryByRole("article")).toBeNull();
+  await act(async () => DeferredWorker.jobs[2]!.deliver());
+  expect(await screen.findByRole("article")).toBeTruthy();
+});
+
+test("ignoring a Practice Item while its Document review is being analyzed cancels the stale draw", async () => {
+  const { click, user } = await completedNote();
+  await user.click(screen.getByRole("link", { name: "Document history" }));
+  const ignore = await screen.findByRole("button", { name: /^Ignore Redis/ });
+  await click("Start Weakness Review");
+  await waitFor(() => expect(DeferredWorker.jobs).toHaveLength(2));
+  await user.click(ignore);
+  await screen.findByText("Ignored");
+  expect(DeferredWorker.jobs[1]!.terminate).toHaveBeenCalledOnce();
+  await act(async () => DeferredWorker.jobs[1]!.deliver());
+  expect(screen.queryByRole("article")).toBeNull();
+});

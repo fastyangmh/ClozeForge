@@ -186,6 +186,7 @@ export function App({ initialWorkspace }: { initialWorkspace?: Workspace }) {
           )}
           {route === "document" && !loading && (
             <DocumentView
+              onStart={start}
               key={documentId}
               documentId={documentId}
               t={t}
@@ -207,7 +208,7 @@ export function App({ initialWorkspace }: { initialWorkspace?: Workspace }) {
           {route === "report" && settling && <p role="status">{t.saving}</p>}
           {route === "report" && !settling && !incomplete && !loading && (
             <Report
-              prepareDraw={workspace.prepareDraw}
+              workspace={workspace}
               t={t}
               history={records}
               onStart={start}

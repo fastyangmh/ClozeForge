@@ -24,6 +24,7 @@ export function useAnalysis(
   const [results, setResults] = useState<RuleResult[]>([]);
   const [summary, setSummary] = useState<{
     seed: number;
+    reviewing: boolean;
     documentIdWithIgnoredItems: string | null;
     selected: number;
     positions: number;
@@ -71,6 +72,7 @@ export function useAnalysis(
     active.current = controller;
     setStatus("saving");
     let plan: PracticeSession | null;
+    let reviewing: boolean;
     let documentIdWithIgnoredItems: string | null = null;
     const seed = !testOnly && summary ? summary.seed : practiceSeed();
     try {
@@ -95,6 +97,7 @@ export function useAnalysis(
         setStatus(invalid >= 0 || items.length ? "idle" : "empty");
         return;
       }
+      reviewing = input.settings.mode === "weakness";
       if (input.settings.ignoredKeys?.length)
         documentIdWithIgnoredItems = input.document.id;
       let counts: RuleResult[] = [];
@@ -129,6 +132,7 @@ export function useAnalysis(
     if (testOnly || !plan)
       setSummary({
         seed,
+        reviewing,
         documentIdWithIgnoredItems,
         selected: plan?.items.length ?? 0,
         positions:

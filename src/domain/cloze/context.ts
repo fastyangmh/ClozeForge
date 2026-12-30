@@ -96,5 +96,11 @@ export function wordContext() {
       for (const index of indices) sentence.hidden.add(index);
     return true;
   }
-  return { indexRun, reserve, accept };
+  function reset() {
+    for (const { sentence } of places.values()) {
+      sentence.reserved = 0;
+      sentence.hidden.clear();
+    }
+  }
+  return { indexRun, reserve, accept, reset };
 }

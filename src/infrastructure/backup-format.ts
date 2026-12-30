@@ -117,6 +117,8 @@ const plan = z.discriminatedUnion("engineVersion", [
   z.strictObject({
     ...selection,
     engineVersion: z.literal(2),
+    mode: z._default(z.enum(["random", "custom", "weakness"]), "random"),
+    review: z.optional(z.strictObject({ only: flag, count: target })),
     percentage: percent,
     amount,
     ignoredKeys,

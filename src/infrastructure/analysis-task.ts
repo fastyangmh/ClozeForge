@@ -2,17 +2,17 @@ import type { RuleProgress, RuleResult } from "../domain/cloze/rules";
 import { parseBackup } from "./backup-format";
 import { restoreRecords } from "./backup-records";
 import {
+  type DrawHistory,
   analyzePractice,
   listCandidates,
   type PracticeSettings,
 } from "../domain/cloze/practice";
 import type { Document } from "../domain/document/document";
 
-export type PracticeInput = {
+export type PracticeInput = DrawHistory & {
   document: Document;
   seed: number;
   settings: PracticeSettings;
-  recency?: ReadonlyMap<string, number>;
 };
 export type AnalysisRequest =
   | { kind: "practice"; input: PracticeInput }
@@ -40,7 +40,7 @@ export function compute(job: AnalysisRequest, progress?: RuleProgress) {
   const { document, seed, settings } = input;
   return {
     kind: "practice" as const,
-    ...analyzePractice(document, seed, settings, progress, input.recency),
+    ...analyzePractice(document, seed, settings, progress, input),
   };
 }
 export type AnalysisReply =

@@ -1,3 +1,5 @@
+import { useRef } from "react";
+import { Review } from "./Review";
 import type { Workspace } from "../../app/workspace";
 import { RotateCcw } from "lucide-react";
 import type { Labels } from "../../app/preferences";
@@ -13,7 +15,7 @@ export function Report({
   t,
   history,
   onStart,
-  prepareDraw,
+  workspace,
   onRetry,
   retryOpen,
 }: {
@@ -21,9 +23,10 @@ export function Report({
   onRetry: () => void;
   retryOpen: boolean;
   history: PracticeHistory;
-  prepareDraw: Workspace["prepareDraw"];
+  workspace: Workspace;
   onStart: (plan: PracticeSession) => void;
 }) {
+  const pendingRef = useRef<(() => void) | null>(null);
   const report = history.latest;
   if (!report) return <p>{t.emptyReport}</p>;
   const { plan, results } = report;
@@ -101,6 +104,14 @@ export function Report({
           </a>
         </div>
       </section>
+      <Review
+        pendingRef={pendingRef}
+        key={report.id}
+        id={report.documentId}
+        onStart={onStart}
+        t={t}
+        workspace={workspace}
+      />
       <section>
         <h3 className="mb-3 text-xl font-semibold">{t.weakAnswers}</h3>
         {weak.length === 0 ? (
@@ -132,7 +143,8 @@ export function Report({
       </section>
       <div className="flex flex-wrap gap-2">
         <FreshDraw
-          prepareDraw={prepareDraw}
+          pendingRef={pendingRef}
+          prepareDraw={workspace.prepareDraw}
           key={report.id}
           plan={plan}
           onStart={onStart}

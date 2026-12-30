@@ -3,7 +3,7 @@ export type ClozeType = "word" | "sentence" | "custom";
 export type ClozeSelection = ClozeType | "mixed";
 export const mixedChoices = ["word", "sentence", "both"] as const;
 export type MixedTypes = (typeof mixedChoices)[number];
-export type PracticeMode = "random" | "custom";
+export type PracticeMode = "random" | "custom" | "weakness";
 type SelectionSettings = {
   mode: PracticeMode;
   clozeType: ClozeSelection;
@@ -42,4 +42,18 @@ export function canProduceType(
 
 export function hasExtraction(rules: readonly RegexRule[]) {
   return rules.some((rule) => rule.enabled && rule.kind === "extract");
+}
+
+export function validReview(
+  mode: PracticeMode,
+  review: { only: boolean; count: number } | undefined,
+  items: number,
+) {
+  if (mode !== "weakness") return review === undefined;
+  return (
+    !!review &&
+    Number.isSafeInteger(review.count) &&
+    review.count > 0 &&
+    (review.only ? review.count === items : review.count <= items)
+  );
 }

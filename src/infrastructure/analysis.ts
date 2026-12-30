@@ -1,6 +1,10 @@
 import { defaultAmount } from "../domain/cloze/amount";
 import type { RuleResult, RuleStages } from "../domain/cloze/rules";
-import { canProduceType, selectionSettings } from "../domain/cloze/selection";
+import {
+  canProduceType,
+  selectionSettings,
+  validReview,
+} from "../domain/cloze/selection";
 import { defaultGrading } from "../domain/learning/grade";
 import { defaultStopWords } from "../domain/cloze/words";
 import { defaultEligibility } from "../domain/document/eligibility";
@@ -155,6 +159,8 @@ export async function analyzeDocument(
     plan.tree.type !== "root" ||
     !plan.tree.children.length ||
     !plan.items.length ||
+    !validReview(plan.mode, plan.review, plan.items.length) ||
+    (plan.review && plan.review.only !== (input.settings.weakOnly ?? false)) ||
     plan.items.some(
       (item) =>
         !canProduceType(plan, item.type) ||
@@ -167,6 +173,7 @@ export async function analyzeDocument(
     throw new Error("Incomplete or stale Practice Session");
   plan.rules.forEach((rule) => Object.freeze(rule));
   Object.freeze(plan.rules);
+  if (plan.review) Object.freeze(plan.review);
   Object.freeze(plan.amount);
   Object.freeze(plan.ignoredKeys);
   Object.freeze(plan.version);
