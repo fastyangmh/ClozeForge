@@ -54,3 +54,38 @@ test("Settings previews an incoming library and offers a current backup before e
   await user.click(screen.getByRole("link", { name: "Library" }));
   expect(await screen.findByRole("button", { name: "Open New" })).toBeTruthy();
 });
+
+test("canceling a backup analysis terminates its worker and cannot replace any local records", async () => {
+  const user = userEvent.setup();
+  const storage = new LocalLibrary(new Database("cancel-restore"));
+  const workspace = createWorkspace(storage);
+  await storage.create({ name: "Keep", source: "Redis" });
+  await workspace.load();
+  history.replaceState(null, "", "#/settings");
+  render(<App initialWorkspace={workspace} />);
+  const terminate = vi.fn();
+  vi.stubGlobal(
+    "Worker",
+    class {
+      postMessage() {}
+      terminate = terminate;
+    },
+  );
+  try {
+    await user.upload(
+      screen.getByLabelText("JSON backup"),
+      new File([await storage.exportBackup()], "example.json", {
+        type: "application/json",
+      }),
+    );
+    await user.click(
+      await screen.findByRole("button", { name: "Cancel analysis" }),
+    );
+    expect(terminate).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(await storage.list()).toHaveLength(1);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

@@ -1,5 +1,6 @@
 import { defaultGrading, type Grading } from "../learning/grade";
-import { parseDocument, type Document } from "../document/document";
+import { parseDocument } from "../document/parse";
+import type { Document } from "../document/document";
 
 import {
   eligibleRuns,
@@ -17,7 +18,7 @@ type PracticeItem = {
   occurrences: ReturnType<typeof mapOccurrence>[];
 };
 
-type PracticeSettings = {
+export type PracticeSettings = {
   eligibility?: Eligibility;
   stopWords?: StopWords;
   grading?: Grading;

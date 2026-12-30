@@ -2,14 +2,13 @@ import { practiceSeed } from "../../infrastructure/random";
 import { FilterOptions } from "./FilterOptions";
 import type { Workspace } from "../../app/workspace";
 import { Documents } from "./Documents";
-import {
-  startPractice,
-  type PracticeSession,
-} from "../../domain/cloze/practice";
+import type { PracticeSession } from "../../domain/cloze/practice";
+import { useAnalysis, AnalysisStatus } from "../practice/Analysis";
 import { useStore } from "zustand";
 import {
   useCallback,
   useEffect,
+  useMemo,
   useEffectEvent,
   useRef,
   useState,
@@ -18,6 +17,18 @@ import { ArrowRight, FileText, LockKeyhole, Upload } from "lucide-react";
 import { Button, buttonVariants } from "../../app/ui/Button";
 import { MarkdownSelection } from "./MarkdownSelection";
 import { usePreferences, type Labels } from "../../app/preferences";
+
+// Chromium lays out every newline in a textarea as a separate break. For very
+// long saved files, render the complete source as text until editing is requested.
+function manyLines(source: string) {
+  let offset = 0;
+  for (let i = 0; i < 4000; i++) {
+    const next = source.indexOf("\n", offset);
+    if (next === -1) return false;
+    offset = next + 1;
+  }
+  return true;
+}
 
 export function Library({
   workspace,
@@ -43,11 +54,28 @@ export function Library({
     busy: writing,
     preferences,
   } = useStore(workspace.state);
+  const readingLongNote = useMemo(
+    () => !!current && manyLines(note),
+    [current, note],
+  );
   const fileName = useRef("");
   const editor = useRef<HTMLTextAreaElement>(null);
   const [reader] = useState(() => new FileReader());
   const fileInput = useRef<HTMLInputElement>(null);
-  const [noWords, setNoWords] = useState(false);
+  const analysis = useAnalysis(onStart);
+  const { cancel } = analysis;
+  useEffect(
+    () =>
+      usePreferences.subscribe((next, previous) => {
+        if (
+          next.grading !== previous.grading ||
+          next.eligibility !== previous.eligibility ||
+          next.stopWords !== previous.stopWords
+        )
+          cancel();
+      }),
+    [cancel],
+  );
   const [failed, setFailed] = useState(false);
   const [reading, setReading] = useState(false);
   const busy = reading || writing;
@@ -78,27 +106,25 @@ export function Library({
   const open = useCallback(
     async (id: string) => {
       if (!replaceDraft()) return;
-      setNoWords(false);
+      cancel();
       setFailed(false);
-      if (await workspace.open(id)) editor.current?.focus();
+      if (await workspace.open(id))
+        document.getElementById("markdown")?.focus();
     },
-    [replaceDraft, workspace],
+    [cancel, replaceDraft, workspace],
   );
 
-  async function start() {
-    const seed = practiceSeed();
-    const document = await workspace.save(t);
-    if (!document || !editor.current) return;
-    const session = startPractice(document, seed, {
-      eligibility,
-      stopWords,
-      grading,
+  function start() {
+    void analysis.run(async () => {
+      const seed = practiceSeed();
+      const document = await workspace.save(t);
+      if (document)
+        return {
+          document,
+          seed,
+          settings: { eligibility, stopWords, grading },
+        };
     });
-    if (!session) {
-      setNoWords(true);
-      return;
-    }
-    onStart(session);
   }
 
   function importNote(file: File) {
@@ -107,7 +133,7 @@ export function Library({
       return;
     }
     if (!replaceDraft()) return;
-    setNoWords(false);
+    cancel();
     setFailed(false);
     fileName.current = file.name;
     setReading(true);
@@ -164,24 +190,62 @@ export function Library({
             {t.fileError}
           </p>
         )}
-        <textarea
-          className="block min-h-60 w-full resize-y p-4 font-mono text-base leading-7 placeholder:text-muted focus-visible:-outline-offset-3 sm:min-h-72 sm:p-6"
-          ref={editor}
-          id="markdown"
-          readOnly={busy}
-          placeholder={t.placeholder}
-          value={note}
-          onChange={(event) => {
-            setNoWords(false);
-            workspace.edit(event.target.value);
-          }}
-        />
+        {readingLongNote ? (
+          <>
+            <pre
+              id="markdown"
+              tabIndex={0}
+              aria-label={t.markdown}
+              className="h-72 overflow-auto p-4 font-mono text-base leading-7 whitespace-pre-wrap wrap-anywhere sm:p-6"
+            >
+              {note}
+            </pre>
+            <div className="flex flex-wrap gap-2 p-3">
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                onClick={() => {
+                  cancel();
+                  workspace.edit(note);
+                  requestAnimationFrame(() => editor.current?.focus());
+                }}
+              >
+                {t.editCopy}
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={busy}
+                onClick={() => {
+                  cancel();
+                  workspace.edit("");
+                  requestAnimationFrame(() => editor.current?.focus());
+                }}
+              >
+                {t.newNote}
+              </Button>
+            </div>
+          </>
+        ) : (
+          <textarea
+            className="block min-h-60 w-full resize-y p-4 font-mono text-base leading-7 placeholder:text-muted focus-visible:-outline-offset-3 sm:min-h-72 sm:p-6"
+            ref={editor}
+            id="markdown"
+            readOnly={busy}
+            placeholder={t.placeholder}
+            value={note}
+            onChange={(event) => {
+              cancel();
+              workspace.edit(event.target.value);
+            }}
+          />
+        )}
         <MarkdownSelection
           value={eligibility}
           t={t}
           onChange={(next) => {
             setEligibility(next);
-            setNoWords(false);
           }}
         />
         <details className="border-t border-line px-5 text-sm">
@@ -195,7 +259,6 @@ export function Library({
               t={t}
               onChange={(next) => {
                 setStopWords(next);
-                setNoWords(false);
               }}
             />
           </div>
@@ -255,7 +318,10 @@ export function Library({
                 {t.open}
               </a>
             )}
-            <Button disabled={!note.trim() || busy} onClick={start}>
+            <Button
+              disabled={!note.trim() || busy || analysis.status === "analyzing"}
+              onClick={start}
+            >
               {t.start}
               <ArrowRight aria-hidden />
             </Button>
@@ -264,11 +330,7 @@ export function Library({
         {!current && note.trim() && (
           <p className="px-6 pb-4 text-sm text-muted">{t.unsaved}</p>
         )}
-        {noWords && (
-          <p className="px-6 pb-4 text-sm" role="alert">
-            {t.noWords}
-          </p>
-        )}
+        <AnalysisStatus analysis={analysis} t={t} retry={start} />
       </section>
       {preferences === "saved" && (
         <p className="mt-4 text-center text-sm text-primary">

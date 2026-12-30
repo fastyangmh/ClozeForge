@@ -1,6 +1,6 @@
-import { parseBackup } from "./backup-format";
+import { analyzeBackup } from "./analysis";
 import { rebuildStatistics } from "../domain/learning/history";
-import { restoreRecords } from "./backup-records";
+import type { restoreRecords } from "./backup-records";
 import { version as appVersion } from "../../package.json";
 import { preferenceValues, usePreferences } from "../app/preferences";
 import type { Database } from "./database";
@@ -74,8 +74,12 @@ async function inspectCurrent(db: Database) {
   });
 }
 
-export async function previewBackup(db: Database, text: string) {
-  const data = restoreRecords(parseBackup(text));
+export async function previewBackup(
+  db: Database,
+  text: string,
+  signal: AbortSignal,
+) {
+  const data = await analyzeBackup(text, signal);
   const { counts: current, stamp } = await inspectCurrent(db);
   const incoming = {
     documents: data.documents.length,

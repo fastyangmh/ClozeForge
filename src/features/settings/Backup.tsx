@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, useLayoutEffect } from "react";
 import { Download, HardDrive, Upload } from "lucide-react";
 import { Button } from "../../app/ui/Button";
 import type { Labels } from "../../app/preferences";
@@ -13,6 +13,9 @@ export function Backup({ workspace, t }: { workspace: Workspace; t: Labels }) {
   const [preview, setPreview] = useState<BackupPreview>();
   const [message, setMessage] = useState<Message>();
   const [busy, setBusy] = useState(false);
+  const active = useRef<AbortController | null>(null);
+  const [checking, setChecking] = useState(false);
+  useLayoutEffect(() => () => active.current?.abort(), []);
   async function run(action: () => Promise<void>, failure: Message) {
     setMessage(undefined);
     setBusy(true);
@@ -36,9 +39,21 @@ export function Backup({ workspace, t }: { workspace: Workspace; t: Labels }) {
   }
   function choose(selected: File) {
     setPreview(undefined);
+    const controller = new AbortController();
+    const { signal } = controller;
+    active.current = controller;
+    setChecking(true);
     void run(async () => {
-      const data = await readJsonFile(selected);
-      setPreview(await workspace.previewBackup(data));
+      try {
+        const data = await readJsonFile(selected);
+        const result = await workspace.previewBackup(data, signal);
+        if (!signal.aborted) setPreview(result);
+      } catch (error) {
+        if (!signal.aborted) throw error;
+      } finally {
+        active.current = null;
+        setChecking(false);
+      }
     }, "invalidBackup");
   }
   function replace() {
@@ -97,6 +112,18 @@ export function Backup({ workspace, t }: { workspace: Workspace; t: Labels }) {
           {t.chooseBackup}
         </Button>
       </div>
+      {checking && (
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <span role="status">{t.analyzing}</span>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => active.current?.abort()}
+          >
+            {t.cancelAnalysis}
+          </Button>
+        </div>
+      )}
       {message && (
         <p
           role={message === "restored" ? "status" : "alert"}

@@ -191,9 +191,9 @@ export function createWorkspace(
   return {
     state,
     exportBackup: async () => storage.exportBackup(await readyForBackup()),
-    previewBackup: async (text: string) => {
+    previewBackup: async (text: string, signal?: AbortSignal) => {
       await readyForBackup();
-      return storage.previewBackup(text);
+      return storage.previewBackup(text, signal);
     },
     replaceBackup,
     practice,

@@ -1,8 +1,6 @@
 import type { Backup } from "./backup-format";
-import {
-  parseDocument,
-  type DocumentVersion,
-} from "../domain/document/document";
+import { parseDocument } from "../domain/document/parse";
+import type { DocumentVersion } from "../domain/document/document";
 import {
   eligibleRuns,
   mapOccurrence,
