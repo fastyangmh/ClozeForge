@@ -28,7 +28,12 @@
     "lucide-react": "^1.97.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
+    "remark-frontmatter": "^5.0.0",
+    "remark-gfm": "^4.0.1",
+    "remark-math": "^6.0.0",
+    "remark-parse": "^11.0.0",
     "tailwindcss": "^4.3.5",
+    "unified": "^11.0.5",
     "zustand": "^5.1.1"
   },
   "devDependencies": {
@@ -37,6 +42,7 @@
     "@testing-library/dom": "^10.4.1",
     "@testing-library/react": "^16.3.0",
     "@testing-library/user-event": "^14.6.15",
+    "@types/mdast": "^4.0.4",
     "@types/node": "^24.0.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",

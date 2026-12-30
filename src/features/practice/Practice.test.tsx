@@ -1,0 +1,88 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, expect, test } from "vitest";
+import { App } from "../../app/App";
+
+afterEach(() => {
+  cleanup();
+  history.replaceState(null, "", "/");
+});
+
+test("an empty or excluded note stays in the Library with no session", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  const start = screen.getByRole("button", { name: "Start practice" });
+  expect(start).toHaveProperty("disabled", true);
+  await user.click(screen.getByRole("textbox"));
+  await user.paste("# Heading only");
+  await user.click(start);
+  expect(screen.getByRole("alert").textContent).toMatch(/no eligible words/i);
+  expect(screen.getByRole("heading", { name: "Library" })).toBeTruthy();
+});
+
+test("a learner retries a Word in its original Markdown context", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  const source =
+    "# Cache\n\nThe **Redis**.\n\n`6379`\n\n<img src='https://example.invalid/a' onerror='alert()'>";
+  await user.click(screen.getByRole("textbox"));
+  await user.paste(source);
+  await user.click(screen.getByRole("button", { name: "Start practice" }));
+  const field = await screen.findByRole("textbox", { name: "Answer" });
+  expect(screen.getByRole("heading", { name: "Cache" })).toBeTruthy();
+  expect(screen.getByText("6379")).toBeTruthy();
+  expect(screen.queryByRole("img")).toBeNull();
+  await user.type(field, "red{Enter}");
+  expect(screen.getByRole("status").textContent).toMatch(/try again/i);
+  await user.clear(field);
+  await user.type(field, "Redis{Enter}");
+  expect(screen.getByRole("status").textContent).toMatch(/correct/i);
+  expect(screen.getByText("Redis")).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Toggle navigation" }));
+  await user.click(screen.getByRole("link", { name: "Library" }));
+  expect(
+    await screen.findByRole("textbox", { name: "Markdown note" }),
+  ).toHaveProperty("value", source);
+});
+
+test("practice keeps Markdown structure and treats links, images and code as inert context", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(screen.getByRole("textbox"));
+  await user.paste(
+    [
+      "---",
+      "title: Metadata",
+      "---",
+      "> *Redis*  ",
+      "> ~~old~~",
+      "",
+      "- `example`",
+      "",
+      "1. [Docs](https://example.invalid)",
+      "",
+      "| The |",
+      "| --- |",
+      "| $x$ |",
+      "",
+      "---",
+      "",
+      "~~~js",
+      "alert(1)",
+      "~~~",
+      "",
+      "![local](private.jpg)",
+    ].join("\n"),
+  );
+  await user.click(screen.getByRole("button", { name: "Start practice" }));
+  const article = await screen.findByRole("article");
+  expect(article.textContent).not.toMatch(/Metadata|Redis/);
+  expect(screen.getAllByRole("list")).toHaveLength(2);
+  expect(screen.getByRole("table").textContent).toContain("x");
+  expect(screen.getByRole("separator")).toBeTruthy();
+  expect(screen.getByText("alert(1)")).toBeTruthy();
+  expect(screen.queryByRole("link")).toBeNull();
+  expect(screen.queryByRole("img")).toBeNull();
+  expect(screen.getByRole("textbox", { name: "Answer" })).toBeTruthy();
+});
