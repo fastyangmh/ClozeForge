@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, expect, test } from "vitest";
+import * as random from "../../infrastructure/random";
+import { afterEach, expect, test, vi } from "vitest";
 import { usePreferences } from "../../app/preferences";
 import { App } from "../../app/App";
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   usePreferences.setState(usePreferences.getInitialState());
   history.replaceState(null, "", "/");
 });
@@ -172,4 +174,83 @@ test("turning off only the Chinese stop words makes 的 eligible while 'the' sta
   expect(article.textContent).toBe("the ");
   await user.type(screen.getByRole("textbox"), "的{Enter}");
   expect(article.textContent).toBe("the 的");
+});
+
+test("one draft and answer resolve every eligible Occurrence while heading and code remain visible", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(screen.getByRole("textbox"));
+  await user.paste("# Kafka\n\nKafka and Kafka. **Kaf**ka.\n\n`Kafka`");
+  await user.click(screen.getByRole("button", { name: "Start practice" }));
+  const article = await screen.findByRole("article");
+  expect(screen.getByText("1 item")).toBeTruthy();
+  expect(screen.getByText("3 positions")).toBeTruthy();
+  const fields = screen.getAllByRole("textbox");
+  expect(fields).toHaveLength(3);
+  expect(article.textContent?.match(/Kafka/g)).toHaveLength(2);
+  await user.type(fields[1]!, "Ka");
+  expect(fields.map((field) => (field as HTMLInputElement).value)).toEqual([
+    "Ka",
+    "Ka",
+    "Ka",
+  ]);
+  await user.keyboard("fka{Enter}");
+  expect(screen.queryAllByRole("textbox")).toHaveLength(0);
+  expect(article.textContent?.match(/Kafka/g)).toHaveLength(5);
+  expect(article.querySelectorAll("h1 mark,code mark")).toHaveLength(0);
+});
+
+test("replay resets drafts on the saved selection and a fresh draw creates a new exercise", async () => {
+  vi.spyOn(random, "practiceSeed")
+    .mockReturnValueOnce(0)
+    .mockReturnValueOnce(1);
+  const user = userEvent.setup();
+  render(<App />);
+  await user.type(
+    screen.getByRole("textbox"),
+    "Redis Kafka MySQL Postgres Nginx Git Java Swift Scala Rust",
+  );
+  await user.click(screen.getByRole("button", { name: "Start practice" }));
+  const article = await screen.findByRole("article");
+  const selected = article.textContent;
+  expect(selected).not.toContain("Redis");
+  expect(selected).toContain("Kafka");
+  const fields = screen.getAllByRole("textbox");
+  expect(fields).toHaveLength(2);
+  await user.type(fields[1]!, "X");
+  expect(fields[0]).toHaveProperty("value", "");
+  await user.keyboard("{Enter}");
+  expect(fields[0]?.getAttribute("aria-describedby")).toBeNull();
+  expect(
+    screen.getByRole("textbox", {
+      name: "Answer 2",
+      description: /try again/i,
+    }),
+  ).toBe(fields[1]);
+  await user.click(fields[0]!);
+  expect(
+    screen.getByRole("textbox", {
+      name: "Answer 2",
+      description: /try again/i,
+    }),
+  ).toBe(fields[1]);
+  await user.click(screen.getByRole("button", { name: "Replay selection" }));
+  expect(screen.getByRole("article").textContent).toEqual(selected);
+  expect(screen.getByRole("textbox", { name: "Answer 2" })).toHaveProperty(
+    "value",
+    "",
+  );
+  await user.type(
+    screen.getByRole("textbox", { name: "Answer 1" }),
+    "new draft",
+  );
+  await user.click(screen.getByRole("button", { name: "Fresh draw" }));
+  expect(screen.getByRole("textbox", { name: "Answer 1" })).toHaveProperty(
+    "value",
+    "",
+  );
+  expect(screen.getByText("2 items")).toBeTruthy();
+  const fresh = screen.getByRole("article").textContent;
+  expect(fresh).toContain("Redis");
+  expect(fresh).not.toContain("Kafka");
 });

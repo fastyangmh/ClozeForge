@@ -1,3 +1,4 @@
+import { practiceSeed } from "../../infrastructure/random";
 import { FilterOptions } from "./FilterOptions";
 import { createDocument } from "../../domain/document/document";
 import {
@@ -46,12 +47,12 @@ export function Library({
   }, [draft, reader]);
 
   function start() {
-    const [seed] = crypto.getRandomValues(new Uint32Array(1));
+    const seed = practiceSeed();
     const document = createDocument(
       crypto.getRandomValues(new Uint32Array(4)).join("-"),
       note,
     );
-    const session = startPractice(document, seed ?? 0, eligibility, stopWords);
+    const session = startPractice(document, seed, eligibility, stopWords);
     if (!session) {
       setNoWords(true);
       return;
