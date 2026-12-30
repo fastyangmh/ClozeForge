@@ -39,13 +39,15 @@ test("mistakes without Hint Events still earn Recalled and a resolved item refus
   expect(item.progress.getState().hints.events).toHaveLength(0);
 });
 
+function timedPractice(source: string, now: () => number) {
+  const plan = startPractice(createDocument("doc", source), 0)!;
+  const session = beginPractice(plan, now);
+  return { session, item: session.items[0]! };
+}
+
 test("only submitted Attempts and focused time count toward Recalled after two corrections", () => {
   let at = 1000;
-  const session = beginPractice(
-    startPractice(createDocument("doc", "Redis"), 0)!,
-    () => at,
-  );
-  const item = session.items[0]!;
+  const { session, item } = timedPractice("Redis", () => at);
   expect(item.progress.getState().outcome).toBe("unanswered");
   session.focus(item);
   at += 200;
@@ -73,11 +75,7 @@ test("only submitted Attempts and focused time count toward Recalled after two c
 
 test("a Reveal without a submission defaults to Forgotten and can be Self-assessed correct exactly once", () => {
   let at = 700;
-  const session = beginPractice(
-    startPractice(createDocument("doc", "Redis Redis"), 0)!,
-    () => at,
-  );
-  const item = session.items[0]!;
+  const { session, item } = timedPractice("Redis Redis", () => at);
   session.assessCorrect(item);
   expect(item.progress.getState().outcome).toBe("unanswered");
   session.reveal(item);
@@ -103,11 +101,7 @@ test("a Reveal without a submission defaults to Forgotten and can be Self-assess
 
 test("correcting a revealed answer preserves prior Hint Events and submitted Attempts without storing text", () => {
   let at = 0;
-  const session = beginPractice(
-    startPractice(createDocument("doc", "Redis"), 0)!,
-    () => at,
-  );
-  const item = session.items[0]!;
+  const { session, item } = timedPractice("Redis", () => at);
   session.focus(item);
   session.requestHint(item, 100);
   at = 200;
@@ -126,4 +120,24 @@ test("correcting a revealed answer preserves prior Hint Events and submitted Att
     assessedAt: 400,
   });
   expect(JSON.stringify(item.progress.getState())).not.toContain("other");
+});
+
+test("after revealing a different item, the original item can be self-assessed without altering the other outcome", () => {
+  const session = beginPractice(
+    startPractice(
+      createDocument(
+        "test",
+        "Redis Kafka Git Vim Java Rust Docker MySQL Postgres Nginx",
+      ),
+      0,
+    )!,
+  );
+  const first = session.items[0]!,
+    second = session.items[1]!;
+  session.reveal(first);
+  session.reveal(second);
+  session.assessCorrect(first);
+  expect(first.progress.getState().outcome).toBe("selfAssessed");
+  expect(second.progress.getState().outcome).toBe("forgotten");
+  expect(session.completed.getState()).toBe(2);
 });

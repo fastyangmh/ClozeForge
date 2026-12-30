@@ -3,7 +3,11 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import * as random from "../../infrastructure/random";
 import { afterEach, expect, test, vi } from "vitest";
-import { usePreferences } from "../../app/preferences";
+import { beginPractice } from "./session";
+import { Practice } from "./Practice";
+import { createDocument } from "../../domain/document/document";
+import { startPractice } from "../../domain/cloze/practice";
+import { useLanguage, usePreferences } from "../../app/preferences";
 import { App } from "../../app/App";
 
 afterEach(() => {
@@ -438,4 +442,28 @@ test("revealing an unanswered item restores every eligible Occurrence and offers
     screen.queryByRole("button", { name: "Mark my answer correct" }),
   ).toBeNull();
   expect(screen.getByRole("progressbar")).toHaveProperty("value", 1);
+});
+
+test("leaving Practice while typing stops the item timer and retains the draft", async () => {
+  let at = 0;
+  const user = userEvent.setup();
+  const session = beginPractice(
+    startPractice(createDocument("note", "Redis"), 0)!,
+    () => at,
+  );
+  function Screen() {
+    return <Practice session={session} t={useLanguage()} onStart={vi.fn()} />;
+  }
+  const view = render(<Screen />);
+  await user.type(screen.getByRole("textbox"), "Re");
+  at = 200;
+  view.unmount();
+  at = 5000;
+  render(<Screen />);
+  const field = screen.getByRole("textbox");
+  expect(field).toHaveProperty("value", "Re");
+  await user.click(field);
+  at += 300;
+  await user.keyboard("dis");
+  expect(session.items[0]!.progress.getState().durationMs).toBe(500);
 });

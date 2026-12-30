@@ -15,7 +15,7 @@ type Progress = ResponseState & {
   composing: boolean;
   revealedFrom: number;
   draft: string;
-  result: "correct" | "retry" | null;
+  incorrect: boolean;
 };
 type SessionItem = {
   number: number;
@@ -41,7 +41,7 @@ export function beginPractice(
     const progress = createStore<Progress>(() => ({
       draft: "",
       ...newResponse(),
-      result: null,
+      incorrect: false,
       composing: false,
       revealedFrom: 0,
     }));
@@ -91,12 +91,12 @@ export function beginPractice(
     if (state.outcome !== "unanswered" || state.composing) return false;
     const correct = grade(answer, draft, plan.grading);
     if (!correct && !(explicit && draft.trim())) {
-      progress.setState({ draft, result: null });
+      progress.setState({ draft, incorrect: false });
       return false;
     }
     progress.setState({
       ...recordAttempt(state, now(), correct),
-      result: correct ? "correct" : "retry",
+      incorrect: !correct,
       draft: correct ? "" : draft,
     });
     if (correct) completed.setState((n) => n + 1);
@@ -111,7 +111,7 @@ export function beginPractice(
     item.progress.setState({
       ...next,
       draft: "",
-      result: null,
+      incorrect: false,
       revealedFrom: occurrenceIndex,
     });
     completed.setState((n) => n + 1);

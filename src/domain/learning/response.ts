@@ -13,7 +13,7 @@ export type ResponseState = {
   errors: number;
   durationMs: number;
   focusedAt: number | null;
-  lastAttemptMs: number;
+  focusedMsAtLastAttempt: number;
 };
 
 export function newResponse(): ResponseState {
@@ -26,7 +26,7 @@ export function newResponse(): ResponseState {
     errors: 0,
     durationMs: 0,
     focusedAt: null,
-    lastAttemptMs: 0,
+    focusedMsAtLastAttempt: 0,
   };
 }
 
@@ -42,14 +42,18 @@ export function recordAttempt(
   correct: boolean,
 ): ResponseState {
   const { durationMs } = endFocus(state, at);
-  const attempt = { at, correct, durationMs: durationMs - state.lastAttemptMs };
+  const attempt = {
+    at,
+    correct,
+    durationMs: durationMs - state.focusedMsAtLastAttempt,
+  };
   return {
     ...state,
     outcome: correct ? recallOutcome(state.hints) : "unanswered",
     attempts: [...state.attempts, attempt],
     errors: state.errors + Number(!correct),
     durationMs,
-    lastAttemptMs: durationMs,
+    focusedMsAtLastAttempt: durationMs,
     focusedAt: correct || state.focusedAt === null ? null : at,
   };
 }

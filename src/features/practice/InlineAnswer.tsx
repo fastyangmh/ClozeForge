@@ -13,6 +13,13 @@ import type { Labels } from "../../app/preferences";
 import { Button } from "../../app/ui/Button";
 import type { ActivePractice, Piece } from "./session";
 
+const outcomeIcons = {
+  forgotten: Eye,
+  selfAssessed: BadgeCheck,
+  recalled: Check,
+  assisted: Lightbulb,
+};
+
 export function InlineAnswer({
   piece,
   text,
@@ -32,16 +39,22 @@ export function InlineAnswer({
     isFirstSpan || value.outcome !== "unanswered" ? value : null,
   );
   if (!state) return null;
-  const { draft, result, hints } = state;
-  if (state.outcome === "forgotten" || state.outcome === "selfAssessed") {
+  const { draft, incorrect, hints } = state;
+  if (state.outcome !== "unanswered") {
     const forgotten = state.outcome === "forgotten";
-    const Icon = forgotten ? Eye : BadgeCheck;
+    const Icon = outcomeIcons[state.outcome];
     return (
       <>
         <mark className="rounded bg-accent font-medium text-primary">
           {text}
           {piece.isLastSpan && (
-            <Icon className="inline" aria-label={t[state.outcome]} size={16} />
+            <Icon
+              className="inline"
+              aria-label={
+                state.outcome === "recalled" ? t.correct : t[state.outcome]
+              }
+              size={16}
+            />
           )}
         </mark>
         {forgotten &&
@@ -60,18 +73,7 @@ export function InlineAnswer({
       </>
     );
   }
-  if (result === "correct")
-    return (
-      <mark className="rounded bg-accent font-medium text-primary">
-        {text}
-        {piece.isLastSpan &&
-          (state.outcome === "assisted" ? (
-            <Lightbulb className="inline" aria-label={t.assisted} size={16} />
-          ) : (
-            <Check className="inline" aria-hidden size={16} />
-          ))}
-      </mark>
-    );
+  const tabIndex = piece.occurrenceIndex === 0 ? 0 : -1;
 
   function reveal() {
     const article = input.current?.closest("article");
@@ -106,15 +108,15 @@ export function InlineAnswer({
           <input
             ref={input}
             data-item={item.number}
-            tabIndex={piece.occurrenceIndex === 0 ? 0 : -1}
+            tabIndex={tabIndex}
             aria-label={
               session.items.length === 1
                 ? t.answer
                 : t.answer + " " + item.number
             }
-            aria-invalid={result === "retry"}
+            aria-invalid={incorrect}
             aria-describedby={
-              [result === "retry" && "retry-description", hints.clue && clueId]
+              [incorrect && "retry-description", hints.clue && clueId]
                 .filter(Boolean)
                 .join(" ") || undefined
             }
@@ -177,7 +179,7 @@ export function InlineAnswer({
               ) {
                 item.progress.setState({
                   draft: event.currentTarget.value,
-                  result: null,
+                  incorrect: false,
                 });
               } else accept(event.currentTarget);
             }}
@@ -186,7 +188,7 @@ export function InlineAnswer({
             aria-hidden
             className="pointer-events-none absolute right-2 text-muted"
           >
-            {result === "retry" ? (
+            {incorrect ? (
               <CircleX size={16} />
             ) : (
               <>
@@ -202,7 +204,7 @@ export function InlineAnswer({
           aria-label={t.hint}
           title={t.hintKey}
           aria-keyshortcuts="Alt+H"
-          tabIndex={piece.occurrenceIndex === 0 ? 0 : -1}
+          tabIndex={tabIndex}
           disabled={hints.exhausted || state.composing}
           onClick={hint}
         >
@@ -214,7 +216,7 @@ export function InlineAnswer({
           aria-label={t.reveal}
           title={t.revealKey}
           aria-keyshortcuts="Alt+R"
-          tabIndex={piece.occurrenceIndex === 0 ? 0 : -1}
+          tabIndex={tabIndex}
           disabled={state.composing}
           onClick={reveal}
         >
