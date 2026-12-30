@@ -24,7 +24,7 @@ for (const locale of ["en", "zh-TW"]) {
     await answer.press("Enter");
     await expect(answer).toHaveAttribute("aria-invalid", "true");
     await answer.fill("C++");
-    await answer.press("Enter");
+    await expect(answer).toHaveCount(0);
     await expect(article).toHaveText("The C++ 的。");
     await page.goBack();
     await note.fill("The 的");
@@ -37,7 +37,7 @@ for (const locale of ["en", "zh-TW"]) {
     await start.click();
     await expect(article).toHaveText("的");
     await answer.fill("The");
-    await answer.press("Enter");
+    await expect(answer).toHaveCount(0);
     await expect(article).toHaveText("The 的");
     expect(errors).toEqual([]);
   });

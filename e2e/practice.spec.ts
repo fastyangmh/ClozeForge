@@ -39,10 +39,15 @@ for (const locale of ["en", "zh-TW"]) {
     await expect(page.getByRole("status")).toHaveText(
       zh ? "答案不正確，請再試一次。" : "Incorrect. Try again.",
     );
-    await answer.fill("Redis");
+    await answer.fill("Red");
     await page
       .getByRole("button", { name: zh ? "檢查答案" : "Check answer" })
       .click();
+    await expect(
+      page.getByText(zh ? "答錯次數 2" : "Incorrect checks 2"),
+    ).toBeVisible();
+    await answer.fill("Redis");
+    await expect(answer).toHaveCount(0);
     await expect(page.getByRole("status")).toHaveText(
       zh ? "答對了！" : "Correct!",
     );

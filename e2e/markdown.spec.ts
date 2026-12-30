@@ -35,7 +35,7 @@ for (const locale of ["en", "zh-TW"]) {
     await expect(article.getByRole("checkbox")).toBeChecked();
     const field = article.getByRole("textbox");
     await field.fill("Redis");
-    await field.press("Enter");
+    await expect(field).toHaveCount(0);
     await expect(article).toContainText("Redis");
     await page.goBack();
     await expect(page.getByRole("textbox")).toHaveValue(source);

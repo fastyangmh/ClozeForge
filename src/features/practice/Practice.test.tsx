@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import * as random from "../../infrastructure/random";
 import { afterEach, expect, test, vi } from "vitest";
@@ -253,4 +253,88 @@ test("replay resets drafts on the saved selection and a fresh draw creates a new
   const fresh = screen.getByRole("article").textContent;
   expect(fresh).toContain("Redis");
   expect(fresh).not.toContain("Kafka");
+});
+
+async function twoItems() {
+  vi.spyOn(random, "practiceSeed").mockReturnValue(0);
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(screen.getByRole("textbox"));
+  await user.paste(
+    "Redis Kafka 快取 MySQL Git Rust Nginx Vim Swift Java\n\nRedis",
+  );
+  await user.click(screen.getByRole("button", { name: "Start practice" }));
+  const [first, second, repeat] = await screen.findAllByRole("textbox");
+  if (!first || !second || !repeat) throw new Error("Missing Occurrence");
+  return { user, first, second, repeat };
+}
+
+test("accepted input advances to the next pending Practice Item and resolves repeated Occurrences", async () => {
+  const { user, first, second, repeat } = await twoItems();
+  await user.type(repeat, "Red");
+  expect(first).toHaveProperty("value", "Red");
+  expect(repeat.getAttribute("aria-invalid")).toBe("false");
+  await user.keyboard("is");
+  expect(document.activeElement).toBe(second);
+  expect(screen.getAllByRole("textbox")).toHaveLength(1);
+  expect(screen.getByRole("progressbar")).toHaveProperty("value", 1);
+});
+
+test("a Chinese IME can replace a matching candidate and commit it before focus moves", async () => {
+  const { user, first, second } = await twoItems();
+  await user.click(second);
+  fireEvent.compositionStart(second);
+  fireEvent.input(second, { target: { value: "快取" }, isComposing: true });
+  expect(second.isConnected).toBe(true);
+  expect(screen.getByRole("button", { name: "Check answer" })).toHaveProperty(
+    "disabled",
+    true,
+  );
+  fireEvent.input(second, { target: { value: "快" }, isComposing: true });
+  fireEvent.keyDown(second, { key: "Enter", isComposing: true, keyCode: 229 });
+  expect(second.getAttribute("aria-invalid")).toBe("false");
+  expect(document.activeElement).toBe(second);
+  fireEvent.input(second, { target: { value: "快取" }, isComposing: true });
+  fireEvent.compositionEnd(second, { data: "快取" });
+  expect(second.isConnected).toBe(false);
+  expect(document.activeElement).toBe(first);
+});
+
+test("Tab skips repeated Occurrences, Shift+Tab backtracks, and Escape releases focus without checking a draft", async () => {
+  const { user, first, second, repeat } = await twoItems();
+  await user.type(first, "Re");
+  await user.tab();
+  expect(document.activeElement).toBe(second);
+  await user.tab({ shift: true });
+  expect(document.activeElement).toBe(first);
+  await user.keyboard("{Escape}");
+  expect(document.activeElement).toBe(document.body);
+  expect(first.getAttribute("aria-invalid")).toBe("false");
+  await user.click(repeat);
+  await user.tab();
+  expect(document.activeElement).toBe(second);
+  expect(repeat).toHaveProperty("value", "Re");
+  await user.tab();
+  expect(document.activeElement).not.toBe(repeat);
+});
+
+test("only explicit checks count errors, repeated retries and floating navigation preserve drafts", async () => {
+  const { user, first, second, repeat } = await twoItems();
+  await user.type(first, "R");
+  expect(screen.queryByText(/incorrect checks/i)).toBeNull();
+  await user.keyboard("{Enter}{Enter}");
+  await user.click(screen.getByRole("button", { name: "Check answer" }));
+  expect(screen.getByText("Incorrect checks 3")).toBeTruthy();
+  expect(repeat.getAttribute("aria-invalid")).toBe("true");
+  await user.click(screen.getByRole("button", { name: "Next item" }));
+  expect(document.activeElement).toBe(second);
+  expect(screen.queryByText(/incorrect checks/i)).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Previous item" }));
+  expect(document.activeElement).toBe(first);
+  expect(first).toHaveProperty("value", "R");
+  await user.keyboard("edis");
+  expect(screen.getByRole("progressbar")).toHaveProperty("value", 1);
+  await user.type(second, "快取");
+  expect(screen.getByRole("progressbar")).toHaveProperty("value", 2);
+  expect(screen.getByRole("status").textContent).toBe("Correct!");
 });
