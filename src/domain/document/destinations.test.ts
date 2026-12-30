@@ -56,7 +56,10 @@ test("one parsed reference definition serves repeated links and images across th
     ),
   );
   const resolve = destinations(tree);
-  expect(tree.destinations?.size).toBe(1);
+  expect(Object.keys(tree.destinations ?? {})).toHaveLength(1);
+  expect(JSON.parse(JSON.stringify(tree.destinations))).toEqual(
+    tree.destinations,
+  );
   const first = resolve({
     type: "imageReference",
     identifier: "ref",
@@ -77,7 +80,8 @@ test("legacy trees without a usable reference index still support consent", () =
   const original = parseDocument(
     createDocument("Old", "[Manual](https://example.invalid)").version,
   );
-  const legacy = JSON.parse(JSON.stringify(original));
+  const legacy = structuredClone(original);
+  delete legacy.destinations;
   expect(
     destinations(legacy)({
       type: "link",

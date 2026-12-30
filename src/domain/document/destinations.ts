@@ -23,10 +23,10 @@ export function supportedImage(mime: string) {
   return /^image\/(png|jpeg|webp|gif|avif|bmp|apng)$/i.test(mime);
 }
 
-type Index = Map<string, WebDestination | undefined>;
+type Index = Record<string, WebDestination | null>;
 export type DocumentTree = Root & { destinations?: Index };
 export function indexDestinations(tree: Root): Index {
-  const index: Index = new Map();
+  const index: Index = {};
   function collect(node: Nodes) {
     if (
       node.type === "definition" ||
@@ -37,7 +37,8 @@ export function indexDestinations(tree: Root): Index {
         node.type === "definition"
           ? "id:" + node.identifier
           : "url:" + node.url;
-      if (!index.has(key)) index.set(key, webDestination(node.url));
+      if (!Object.hasOwn(index, key))
+        index[key] = webDestination(node.url) ?? null;
     }
     if ("children" in node) node.children.forEach(collect);
   }
@@ -47,11 +48,10 @@ export function indexDestinations(tree: Root): Index {
 
 export function destinations(tree: DocumentTree) {
   // Saved plans from before the index still use their original, immutable tree.
-  let index = tree.destinations instanceof Map ? tree.destinations : undefined;
+  let index = tree.destinations;
   return (node: Destination) => {
     index ??= indexDestinations(tree);
-    return index.get(
-      "url" in node ? "url:" + node.url : "id:" + node.identifier,
-    );
+    const key = "url" in node ? "url:" + node.url : "id:" + node.identifier;
+    return index[key] ?? undefined;
   };
 }
