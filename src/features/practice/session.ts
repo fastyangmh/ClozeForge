@@ -1,3 +1,9 @@
+import {
+  primaryResult,
+  updateForgettingCounts,
+  settle,
+  type Settlement,
+} from "../../domain/learning/report";
 import { nextHint } from "../../domain/learning/hints";
 import {
   revealAnswer,
@@ -18,6 +24,7 @@ type Progress = ResponseState & {
   incorrect: boolean;
 };
 type SessionItem = {
+  key: string;
   number: number;
   answer: string;
   progress: StoreApi<Progress>;
@@ -31,13 +38,45 @@ type Piece = {
   item: SessionItem;
 };
 
+export type CompletedSession = Settlement & { plan: PracticeSession };
+type Lifecycle =
+  | { status: "paused"; durationMs: number }
+  | { status: "inProgress"; since: number; durationMs: number }
+  | { status: "completed"; report: CompletedSession }
+  | { status: "discarded" };
+export type PracticeHistory = {
+  records: readonly Settlement[];
+  latest: CompletedSession | null;
+  forgetting: ReadonlyMap<string, number>;
+};
+export function createHistory() {
+  return createStore<PracticeHistory>(() => ({
+    records: [],
+    latest: null,
+    forgetting: new Map(),
+  }));
+}
+function elapsed(
+  current: Extract<Lifecycle, { status: "inProgress" }>,
+  at: number,
+) {
+  return current.durationMs + Math.max(0, at - current.since);
+}
+
 export function beginPractice(
   plan: PracticeSession,
   now: () => number = Date.now,
+  history = createHistory(),
 ) {
+  const lifecycle = createStore<Lifecycle>(() => ({
+    status: "inProgress",
+    since: now(),
+    durationMs: 0,
+  }));
+  const running = () => lifecycle.getState().status === "inProgress";
   const pieces = new Map<number, Piece[]>();
   let positions = 0;
-  const items = plan.items.map(({ answer, occurrences }, index) => {
+  const items = plan.items.map(({ key, answer, occurrences }, index) => {
     const progress = createStore<Progress>(() => ({
       draft: "",
       ...newResponse(),
@@ -45,7 +84,7 @@ export function beginPractice(
       composing: false,
       revealedFrom: 0,
     }));
-    const item = { number: index + 1, answer, progress };
+    const item = { key, number: index + 1, answer, progress };
     positions += occurrences.length;
     for (const [occurrenceIndex, { spans }] of occurrences.entries()) {
       spans.forEach(({ nodeOffset, start, end }, part) => {
@@ -70,11 +109,13 @@ export function beginPractice(
 
   const completed = createStore<number>(() => 0);
   function requestHint(item: SessionItem, at: number) {
+    if (!running()) return;
     const { outcome, hints, composing } = item.progress.getState();
     if (outcome !== "unanswered" || composing || hints.exhausted) return;
     item.progress.setState({ hints: nextHint(item.answer, hints, at) });
   }
   function focus(item: SessionItem) {
+    if (!running()) return;
     active.setState(item, true);
     const state = item.progress.getState();
     if (state.outcome === "unanswered" && state.focusedAt === null)
@@ -86,6 +127,7 @@ export function beginPractice(
       item.progress.setState({ ...endFocus(state, now()), composing: false });
   }
   function check(item: SessionItem, draft: string, explicit = false) {
+    if (!running()) return false;
     const { progress, answer } = item;
     const state = progress.getState();
     if (state.outcome !== "unanswered" || state.composing) return false;
@@ -103,6 +145,7 @@ export function beginPractice(
     return correct;
   }
   function reveal(item: SessionItem, occurrenceIndex = 0) {
+    if (!running()) return;
     const state = item.progress.getState();
     if (state.composing) return;
     const next = revealAnswer(state, now());
@@ -117,10 +160,65 @@ export function beginPractice(
     completed.setState((n) => n + 1);
   }
   function assessCorrect(item: SessionItem) {
+    if (!running()) return;
     const next = selfAssess(item.progress.getState(), now());
     if (!next) return;
     active.setState(item, true);
     item.progress.setState(next);
+  }
+  function pause() {
+    const current = lifecycle.getState();
+    if (current.status !== "inProgress") return;
+    const at = now();
+    blur(active.getState());
+    lifecycle.setState(
+      {
+        status: "paused",
+        durationMs: elapsed(current, at),
+      },
+      true,
+    );
+  }
+  function resume() {
+    const current = lifecycle.getState();
+    if (current.status === "paused")
+      lifecycle.setState(
+        { status: "inProgress", durationMs: current.durationMs, since: now() },
+        true,
+      );
+  }
+  function finish() {
+    const current = lifecycle.getState();
+    if (current.status !== "inProgress") return null;
+    const at = now();
+    const duration = elapsed(current, at);
+    const snapshots = items.map((item) => {
+      const state = item.progress.getState();
+      return { item, state, timing: endFocus(state, at) };
+    });
+    const results = snapshots.map(({ item, state, timing }) =>
+      primaryResult(item, { ...state, ...timing }),
+    );
+    const record = settle(results, duration, at);
+    const report = { plan, ...record };
+    lifecycle.setState({ status: "completed", report }, true);
+    for (const { item, state, timing } of snapshots) {
+      if (state.draft || state.composing || state.focusedAt !== null)
+        item.progress.setState({ ...timing, draft: "", composing: false });
+    }
+    history.setState(({ records, forgetting }) => ({
+      records: [...records, record],
+      latest: report,
+      forgetting: updateForgettingCounts(forgetting, record),
+    }));
+    return report;
+  }
+  function discard() {
+    if (!running() && lifecycle.getState().status !== "paused") return;
+    lifecycle.setState({ status: "discarded" }, true);
+    for (const item of items)
+      item.progress.setState(item.progress.getInitialState(), true);
+    completed.setState(0);
   }
   function submit() {
     const item = active.getState();
@@ -128,6 +226,12 @@ export function beginPractice(
   }
   return {
     plan,
+    lifecycle,
+    history,
+    finish,
+    discard,
+    pause,
+    resume,
     items,
     positions,
     pieces,

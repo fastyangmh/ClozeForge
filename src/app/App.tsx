@@ -1,3 +1,4 @@
+import { Report } from "../features/practice/Report";
 import { createStore, useStore } from "zustand";
 import { clsx } from "clsx";
 import {
@@ -12,8 +13,8 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { Library } from "../features/library/Library";
 import type { PracticeSession } from "../domain/cloze/practice";
-import { beginPractice } from "../features/practice/session";
-import { Practice } from "../features/practice/Practice";
+import { beginPractice, createHistory } from "../features/practice/session";
+import { Practice, confirmDiscard } from "../features/practice/Practice";
 import { Appearance } from "./Appearance";
 import { routes, useCompactLayout, useRoute } from "./navigation";
 import { useLanguage, usePreferences } from "./preferences";
@@ -43,7 +44,13 @@ export function App() {
   const [session, setSession] = useState<ReturnType<
     typeof beginPractice
   > | null>(null);
-  const start = (plan: PracticeSession) => setSession(beginPractice(plan));
+  const [history] = useState(createHistory);
+  const records = useStore(history);
+  function start(plan: PracticeSession) {
+    if (session && !confirmDiscard(session, t)) return;
+    setSession(beginPractice(plan, Date.now, history));
+    if (route !== "practice") location.assign("#/practice");
+  }
   const [draft] = useState(() => createStore<string>(() => ""));
   const note = useStore(draft, (text) => (route === "document" ? text : ""));
   const t = useLanguage();
@@ -130,7 +137,9 @@ export function App() {
             ) : (
               <p>{t.emptyPractice}</p>
             ))}
-          {route === "report" && <p>{t.emptyReport}</p>}
+          {route === "report" && (
+            <Report t={t} history={records} onStart={start} />
+          )}
           {route === "settings" && <Appearance t={t} detailed />}
         </main>
       </div>

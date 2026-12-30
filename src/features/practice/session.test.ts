@@ -141,3 +141,85 @@ test("after revealing a different item, the original item can be self-assessed w
   expect(second.progress.getState().outcome).toBe("forgotten");
   expect(session.completed.getState()).toBe(2);
 });
+
+test("finishing early settles just the answered primary result once and leaves the other item Unanswered", () => {
+  let at = 20;
+  const plan = startPractice(
+    createDocument(
+      "doc",
+      "Redis Kafka Git Vim Java Rust Docker MySQL Postgres Nginx",
+    ),
+    0,
+  )!;
+  const session = beginPractice(plan, () => at);
+  const [first, second] = session.items;
+  session.reveal(first!);
+  session.check(second!, "secret draft");
+  expect(session.history.getState().records).toHaveLength(0);
+  at = 3050;
+  const report = session.finish()!;
+  expect(session.lifecycle.getState().status).toBe("completed");
+  expect(report.durationMs).toBe(3030);
+  expect(report.results.map((row) => row.outcome)).toEqual([
+    "forgotten",
+    "unanswered",
+  ]);
+  expect(report.settled.map((row) => row.answer)).toEqual(["Redis"]);
+  expect(JSON.stringify(report.results)).not.toContain("secret draft");
+  expect(second!.progress.getState().draft).toBe("");
+  session.assessCorrect(first!);
+  session.reveal(second!);
+  session.finish();
+  session.discard();
+  expect(session.lifecycle.getState().status).toBe("completed");
+  expect(session.history.getState().records).toHaveLength(1);
+  expect(session.history.getState().latest).toEqual(report);
+  expect(session.history.getState().records[0]).not.toHaveProperty("plan");
+  expect(session.history.getState().forgetting.get(first!.key)).toBe(1);
+  expect(first!.progress.getState().outcome).toBe("forgotten");
+  expect(second!.progress.getState().outcome).toBe("unanswered");
+});
+
+test("Paused sessions keep progress but accrue no time or learning effects until resumed and finished", () => {
+  let at = 100;
+  const { session, item } = timedPractice("Redis", () => at);
+  session.focus(item);
+  session.check(item, "Re");
+  at = 500;
+  session.pause();
+  expect(session.lifecycle.getState().status).toBe("paused");
+  session.reveal(item);
+  session.check(item, "Redis");
+  session.requestHint(item, 600);
+  expect(item.progress.getState().draft).toBe("Re");
+  expect(item.progress.getState().hints.events).toHaveLength(0);
+  expect(session.history.getState().records).toHaveLength(0);
+  at = 8500;
+  session.resume();
+  session.focus(item);
+  at = 9100;
+  session.check(item, "Redis");
+  expect(session.history.getState().records).toHaveLength(0);
+  const report = session.finish()!;
+  expect(report.durationMs).toBe(1000);
+  expect(report.results[0]?.durationMs).toBe(1000);
+  expect(report.results[0]?.outcome).toBe("recalled");
+});
+
+test("discarding a paused session clears all progress and can never settle it", () => {
+  const { session, item } = timedPractice("Redis", () => 200);
+  session.requestHint(item, 100);
+  session.check(item, "Re", true);
+  session.pause();
+  session.discard();
+  session.resume();
+  expect(session.finish()).toBeNull();
+  expect(session.lifecycle.getState().status).toBe("discarded");
+  expect(session.history.getState().records).toHaveLength(0);
+  expect(item.progress.getState()).toMatchObject({
+    draft: "",
+    errors: 0,
+    attempts: [],
+    hints: { events: [] },
+  });
+});

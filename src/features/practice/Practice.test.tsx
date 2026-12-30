@@ -238,6 +238,7 @@ test("replay resets drafts on the saved selection and a fresh draw creates a new
       description: /try again/i,
     }),
   ).toBe(fields[1]);
+  vi.spyOn(window, "confirm").mockReturnValue(true);
   await user.click(screen.getByRole("button", { name: "Replay selection" }));
   expect(screen.getByRole("article").textContent).toEqual(selected);
   expect(screen.getByRole("textbox", { name: "Answer 2" })).toHaveProperty(
@@ -356,6 +357,7 @@ test("strict matching overrides tolerances for inline and explicit checks, inclu
       screen.getByRole("checkbox", { name: "Ignore case" }) as HTMLInputElement
     ).matches(":disabled"),
   ).toBe(true);
+  vi.spyOn(window, "confirm").mockReturnValue(true);
   for (const action of ["Start practice", "Replay selection", "Fresh draw"]) {
     await user.click(screen.getByRole("button", { name: action }));
     const field = await screen.findByRole("textbox", { name: "Answer" });
@@ -466,4 +468,89 @@ test("leaving Practice while typing stops the item timer and retains the draft",
   at += 300;
   await user.keyboard("dis");
   expect(session.items[0]!.progress.getState().durationMs).toBe(500);
+});
+
+async function startWithDraft(user: ReturnType<typeof userEvent.setup>) {
+  render(<App />);
+  await user.type(screen.getByRole("textbox"), "Redis");
+  await user.click(screen.getByRole("button", { name: "Start practice" }));
+  await user.type(await screen.findByRole("textbox", { name: "Answer" }), "Re");
+}
+
+test("pausing keeps a draft and cancelling discard protects it before a confirmed discard clears it", async () => {
+  const user = userEvent.setup();
+  const confirm = vi
+    .spyOn(window, "confirm")
+    .mockReturnValueOnce(false)
+    .mockReturnValueOnce(true);
+  await startWithDraft(user);
+  await user.click(screen.getByRole("button", { name: "Pause" }));
+  expect(screen.queryByRole("textbox")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Discard" }));
+  await user.click(screen.getByRole("button", { name: "Resume" }));
+  expect(screen.getByRole("textbox")).toHaveProperty("value", "Re");
+  await user.click(screen.getByRole("button", { name: "Discard" }));
+  expect(confirm).toHaveBeenCalledTimes(2);
+  expect(
+    await screen.findByRole("textbox", { name: "Markdown note" }),
+  ).toHaveProperty("value", "Redis");
+  await user.click(screen.getByRole("link", { name: "Practice Report" }));
+  expect(
+    await screen.findByText("Finish a practice session to see your report."),
+  ).toBeTruthy();
+});
+
+test("starting over asks before replacing an ongoing Practice Session", async () => {
+  const user = userEvent.setup();
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  await startWithDraft(user);
+  await user.click(screen.getByRole("button", { name: "Replay selection" }));
+  expect(confirm).toHaveBeenCalledOnce();
+  expect(screen.getByRole("textbox")).toHaveProperty("value", "Re");
+});
+
+test("early finish reports Forgotten separately from Unanswered and excludes unfinished hints", async () => {
+  const { user, first, second } = await twoItems();
+  await user.click(first);
+  await user.keyboard("{Alt>}r{/Alt}");
+  await user.click(second);
+  await user.keyboard("{Alt>}h{/Alt}");
+  await user.click(screen.getByRole("button", { name: "Finish practice" }));
+  await screen.findByRole("heading", { name: "Practice Report" });
+  expect(screen.getByText("50%")).toBeTruthy();
+  expect(screen.getByText("Unanswered 1")).toBeTruthy();
+  expect(screen.getByText("Redis")).toBeTruthy();
+  expect(screen.getByText("Forgetting count 1")).toBeTruthy();
+  expect(screen.getByText("Hint usage").nextElementSibling?.textContent).toBe(
+    "0%",
+  );
+  expect(
+    screen.getByText("Forgotten", { selector: "dt" }).nextElementSibling
+      ?.textContent,
+  ).toBe("100%");
+  expect(
+    screen.getByText("Independent recall").nextElementSibling?.textContent,
+  ).toBe("0%");
+});
+
+test("discarding an old version leaves the current Library note unchanged", async () => {
+  const user = userEvent.setup();
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+  render(<App />);
+  await user.type(screen.getByRole("textbox"), "Redis");
+  await user.click(screen.getByRole("button", { name: "Start practice" }));
+  await screen.findByRole("article");
+  await user.click(screen.getByRole("button", { name: "Toggle navigation" }));
+  await user.click(screen.getByRole("link", { name: "Library" }));
+  const field = await screen.findByRole("textbox", { name: "Markdown note" });
+  await user.clear(field);
+  await user.type(field, "Kafka");
+  await user.click(screen.getByRole("link", { name: "Practice" }));
+  await user.click(await screen.findByRole("button", { name: "Discard" }));
+  expect(
+    await screen.findByRole("textbox", { name: "Markdown note" }),
+  ).toHaveProperty("value", "Kafka");
+  expect(confirm).toHaveBeenCalledWith(
+    expect.stringContaining("current Library note"),
+  );
 });

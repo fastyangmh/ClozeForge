@@ -1,8 +1,5 @@
-import { practiceSeed } from "../../infrastructure/random";
-import {
-  redrawPractice,
-  type PracticeSession,
-} from "../../domain/cloze/practice";
+import { startFresh } from "./draw";
+import type { PracticeSession } from "../../domain/cloze/practice";
 import { RotateCcw, Shuffle, ChevronLeft, ChevronRight } from "lucide-react";
 import { InlineAnswer, move } from "./InlineAnswer";
 import { Fragment, useEffect, useLayoutEffect, useRef } from "react";
@@ -117,17 +114,50 @@ function Feedback({ session, t }: Props) {
   );
 }
 
+export function confirmDiscard(session: ActivePractice, t: Labels) {
+  const status = session.lifecycle.getState().status;
+  if (status === "discarded" || status === "completed") return true;
+  if (!window.confirm(t.confirmDiscard)) return false;
+  session.discard();
+  return true;
+}
+
 export function Practice({
   session,
   t,
   onStart,
 }: Props & { onStart: (plan: PracticeSession) => void }) {
   const { plan } = session;
+  const status = useStore(session.lifecycle, (state) => state.status);
   useEffect(() => () => session.blur(session.active.getState()), [session]);
-  function redraw() {
-    const next = redrawPractice(plan, practiceSeed());
-    if (next) onStart(next);
-  }
+  const discard = (
+    <Button
+      variant="ghost"
+      onClick={() => {
+        if (confirmDiscard(session, t)) location.hash = "/library";
+      }}
+    >
+      {t.discard}
+    </Button>
+  );
+  if (status === "discarded") return <p>{t.emptyPractice}</p>;
+  if (status === "paused")
+    return (
+      <section className="mt-6 rounded-2xl border border-line bg-panel p-6">
+        <p className="mb-4 font-medium">{t.paused}</p>
+        <Button onClick={session.resume}>{t.resume}</Button>
+        {discard}
+      </section>
+    );
+  if (status === "completed")
+    return (
+      <p>
+        {t.completed}{" "}
+        <a className="text-primary underline" href="#/report">
+          {t.report}
+        </a>
+      </p>
+    );
   return (
     <div data-practice className="mt-6 rounded-2xl border border-line bg-panel">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3 text-sm font-medium text-muted">
@@ -140,7 +170,11 @@ export function Practice({
             <RotateCcw aria-hidden />
             {t.replay}
           </Button>
-          <Button variant="ghost" size="sm" onClick={redraw}>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => startFresh(plan, onStart)}
+          >
             <Shuffle aria-hidden />
             {t.redraw}
           </Button>
@@ -181,6 +215,21 @@ export function Practice({
         )}
       </article>
       <Feedback session={session} t={t} />
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line p-4">
+        {discard}
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={session.pause}>
+            {t.pause}
+          </Button>
+          <Button
+            onClick={() => {
+              if (session.finish()) location.hash = "/report";
+            }}
+          >
+            {t.finish}
+          </Button>
+        </div>
+      </div>
     </div>
   );
 }

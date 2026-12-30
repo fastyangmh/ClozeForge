@@ -1,3 +1,4 @@
+import { acceptDiscard } from "./discard";
 import { expect, test } from "@playwright/test";
 import { watchForErrors } from "./errors";
 for (const locale of ["en", "zh-TW"]) {
@@ -17,6 +18,7 @@ for (const locale of ["en", "zh-TW"]) {
         name: zh ? "答案" : "Answer",
       });
       async function checkRetry(wrong: string, correct: string) {
+        acceptDiscard(page);
         await start.press("Enter");
         await answer.fill(wrong);
         await answer.press("Enter");
