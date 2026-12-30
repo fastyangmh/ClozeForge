@@ -162,7 +162,7 @@ export function App({ initialWorkspace }: { initialWorkspace?: Workspace }) {
     <>
       <header
         inert={restoring || applying}
-        className="flex h-16 items-center gap-2 border-b border-line bg-panel px-3 md:gap-4 md:px-6"
+        className="flex min-h-16 flex-wrap items-center gap-2 border-b border-line bg-panel px-3 py-2 md:gap-4 md:px-6"
       >
         <Button
           variant="ghost"

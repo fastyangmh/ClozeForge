@@ -86,10 +86,10 @@ After the MVP, priorities include reusable presets, cross-document review and sp
 ## Local development
 
 Use Node.js 24 LTS (see `.nvmrc`) and pnpm 10.34.10 (`npm install --global pnpm@10.34.10`).
-Once per machine or after a Playwright upgrade, install the matching Chromium
-browser and OS libraries with `pnpm exec playwright install --with-deps chromium`
+Once per machine or after a Playwright upgrade, install Chromium, Firefox, WebKit
+and their OS libraries with `pnpm exec playwright install --with-deps chromium firefox webkit`
 after installing packages. On a system with the libraries, use
-`pnpm exec playwright install chromium`.
+`pnpm exec playwright install chromium firefox webkit`.
 
 On WSL, keep the checkout on the Linux filesystem to avoid test worker startup
 timeouts when loading dependencies from a mounted Windows drive.
@@ -109,7 +109,9 @@ run without coverage and `pnpm format` to apply formatting.
 
 Use `pnpm dev` for development. `pnpm build` writes the static app to `dist/`.
 Run `pnpm preview` to inspect it or `pnpm test:e2e` to start an isolated preview
-and test it in desktop and mobile Chromium. Leave port 4173 free for tests.
+and run the full Chromium suite and cross-engine accessibility checks. See the
+[browser matrix and pending manual checks](docs/testing/browsers.md).
+Leave port 4173 free for tests.
 `pnpm check` builds the app before running these tests.
 
 The single package contains the React entry point in `src/app`, workflows in

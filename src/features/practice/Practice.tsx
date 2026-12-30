@@ -1,9 +1,10 @@
+import { usePracticeViewport } from "./viewport";
 import type { Workspace } from "../../app/workspace";
 import { FreshDraw } from "./Analysis";
 import type { PracticeSession } from "../../domain/cloze/practice";
 import { RotateCcw, ChevronLeft, ChevronRight } from "lucide-react";
 import { InlineAnswer, move } from "./InlineAnswer";
-import { Fragment, useEffect, useLayoutEffect, useRef } from "react";
+import { Fragment, useEffect } from "react";
 import { useStore } from "zustand";
 import type { Labels } from "../../app/preferences";
 import { Button } from "../../app/ui/Button";
@@ -36,32 +37,11 @@ function Feedback({ session, t }: Props) {
     progress,
     (state) => state.composing || !state.draft.trim(),
   );
-  const bar = useRef<HTMLElement>(null);
-  useLayoutEffect(() => {
-    const input = document.activeElement;
-    if (
-      !bar.current ||
-      !(
-        input instanceof HTMLInputElement ||
-        input instanceof HTMLTextAreaElement
-      ) ||
-      !bar.current.parentElement?.contains(input)
-    )
-      return;
-    const blank = input.closest("[data-blank]") ?? input;
-    const limit = bar.current.getBoundingClientRect().top;
-    const rect = blank.getBoundingClientRect();
-    const bottom =
-      rect.height + 16 < limit
-        ? rect.bottom
-        : input.getBoundingClientRect().bottom;
-    const overlap = bottom + 8 - limit;
-    if (overlap > 0) window.scrollBy(0, overlap);
-  }, [incorrect, number, completed, errors, hints, t]);
+  const bar = usePracticeViewport();
   return (
     <footer
       ref={bar}
-      className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-2 rounded-b-2xl border-t border-line bg-panel px-4 py-3"
+      className="sticky bottom-0 z-10 flex flex-wrap overflow-y-auto items-center justify-between gap-2 rounded-b-2xl border-t border-line bg-panel px-4 py-3"
     >
       <div className="flex items-center gap-2 text-sm tabular-nums">
         {canNavigate && (

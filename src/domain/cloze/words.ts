@@ -46,7 +46,9 @@ export function wordCandidates(text: string, filters = defaultStopWords) {
     const prose = text.slice(cursor, end);
     const segmenter = /\p{Script=Han}/u.test(prose) ? chinese : english;
     for (const { isWordLike, index, segment } of segmenter.segment(prose)) {
-      if (!isWordLike || !/[\p{L}\p{N}]/u.test(segment)) continue;
+      // Some Firefox builds segment Han words correctly but mark them non-word.
+      if (!isWordLike && !/\p{Script=Han}/u.test(segment)) continue;
+      if (!/[\p{L}\p{N}]/u.test(segment)) continue;
       if (isStopWord(segment, filters)) continue;
       candidates.push({ index: cursor + index, segment });
     }

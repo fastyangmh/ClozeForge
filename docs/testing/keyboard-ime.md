@@ -42,3 +42,26 @@ unexpected text transfer to the next field. Do not include private notes.
 Real-device results are pending. The automated checks exercise synthetic DOM
 events and Chromium composition via the DevTools Protocol. They cannot verify
 native candidate windows or physical and onscreen keyboard behavior.
+
+## Manual multiline, zoom and floating controls
+
+1. Import a synthetic two-line paragraph containing `Redis 是` followed by
+   `快取。`. Choose Sentence and start. Confirm Enter inserts a line break.
+   Submit an incomplete answer with Ctrl+Enter or Cmd+Enter outside composition.
+   Verify audible and visible error feedback, one recorded error and no loss
+   of focus. Request a hint, then enter the entire sentence.
+2. At normal and 200% browser zoom, navigate using only the keyboard. Test
+   the first and last field, Tab, reverse Tab, Escape, hint, reveal, assessment,
+   pause, resume, finish and retry. Check for a visible outline, no focus
+   trap, announcements of the field name and outcome, and no page overflow.
+3. On each phone, use a long note with blanks near both ends. Open the
+   keyboard, expand and collapse the candidate row, rotate the screen, then
+   move between blanks with the floating controls. The caret and current
+   answer must remain above the keyboard and feedback. Verify each control
+   can be tapped without inadvertently submitting another answer.
+4. Run both locales, light and dark themes and reduced motion. Record the
+   observations separately from the [automated matrix](browsers.md).
+
+| Date    | Device, OS, browser | IME or screen reader | Locale, theme, zoom | Scenario | Observed focus and outcome | Result |
+| ------- | ------------------- | -------------------- | ------------------- | -------- | -------------------------- | ------ |
+| Pending |                     |                      |                     |          |                            |        |

@@ -153,9 +153,7 @@ function Source({
           )}
         </>
       ) : (
-        <pre className="max-h-96 overflow-auto p-5 whitespace-pre-wrap wrap-anywhere">
-          {base.source}
-        </pre>
+        <DocumentSource text={base.source} t={t} />
       )}
     </section>
   );
@@ -187,4 +185,17 @@ function lineEndings(source: string) {
       })
       .join("");
   };
+}
+
+export function DocumentSource({ text, t }: { text: string; t: Labels }) {
+  return (
+    <pre
+      tabIndex={0}
+      role="region"
+      aria-label={t.documentSource}
+      className="max-h-96 overflow-auto p-5 whitespace-pre-wrap wrap-anywhere"
+    >
+      {text}
+    </pre>
+  );
 }

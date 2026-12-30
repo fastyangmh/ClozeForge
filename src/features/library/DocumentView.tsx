@@ -1,4 +1,4 @@
-import { MarkdownEditor } from "./MarkdownEditor";
+import { MarkdownEditor, DocumentSource } from "./MarkdownEditor";
 import { Review } from "../practice/Review";
 import type { PracticeSession } from "../../domain/cloze/practice";
 import { WeaknessList } from "./WeaknessList";
@@ -55,9 +55,9 @@ export function DocumentView({
           t={t}
         />
       ) : (
-        <pre className="max-h-96 overflow-auto rounded-2xl border border-line bg-panel p-5 whitespace-pre-wrap wrap-anywhere">
-          {note}
-        </pre>
+        <div className="rounded-2xl border border-line bg-panel">
+          <DocumentSource text={note} t={t} />
+        </div>
       )}
       {id && (
         <Review
