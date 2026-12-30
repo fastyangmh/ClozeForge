@@ -350,10 +350,13 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
     return exportBackup(this.db, draft);
   }
 
-  async previewBackup(text: string) {
+  async previewBackup(
+    text: string | ArrayBuffer,
+    signal = new AbortController().signal,
+  ) {
     await this.checkGeneration();
     const { previewBackup } = await import("./backup");
-    const preview = await previewBackup(this.db, text);
+    const preview = await previewBackup(this.db, text, signal);
     return {
       ...preview,
       replace: async () => {

@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { render, screen, cleanup, within } from "@testing-library/react";
+import {
+  render,
+  screen,
+  cleanup,
+  within,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, test, expect, vi } from "vitest";
 import { App } from "../../app/App";
@@ -53,4 +59,60 @@ test("Settings previews an incoming library and offers a current backup before e
   expect(await storage.list()).toEqual(await imported.list());
   await user.click(screen.getByRole("link", { name: "Library" }));
   expect(await screen.findByRole("button", { name: "Open New" })).toBeTruthy();
+});
+
+test("canceling a backup analysis terminates its worker and cannot replace any local records", async () => {
+  const user = userEvent.setup();
+  const storage = new LocalLibrary(new Database("cancel-restore"));
+  const workspace = createWorkspace(storage);
+  await storage.create({ name: "Keep", source: "Redis" });
+  await workspace.load();
+  history.replaceState(null, "", "#/settings");
+  render(<App initialWorkspace={workspace} />);
+  const terminate = vi.fn();
+  const started = vi.fn();
+  vi.stubGlobal(
+    "Worker",
+    class {
+      postMessage = started;
+      terminate = terminate;
+    },
+  );
+  try {
+    await user.upload(
+      screen.getByLabelText("JSON backup"),
+      new File([await storage.exportBackup()], "example.json", {
+        type: "application/json",
+      }),
+    );
+    await waitFor(() => expect(started).toHaveBeenCalledOnce());
+    await user.click(
+      await screen.findByRole("button", { name: "Cancel analysis" }),
+    );
+    expect(terminate).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(await storage.list()).toHaveLength(1);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test("cancel during file reading aborts the reader and permits an immediate retry", async () => {
+  const user = userEvent.setup();
+  history.replaceState(null, "", "#/settings");
+  render(<App />);
+  const read = vi
+    .spyOn(FileReader.prototype, "readAsArrayBuffer")
+    .mockImplementationOnce(() => {});
+  const abort = vi.spyOn(FileReader.prototype, "abort");
+  const input = screen.getByLabelText("JSON backup");
+  const file = new File(["{}"], "file.json", { type: "application/json" });
+  await user.upload(input, file);
+  expect(read).toHaveBeenCalledOnce();
+  await user.click(screen.getByRole("button", { name: "Cancel analysis" }));
+  expect(abort).toHaveBeenCalledOnce();
+  await user.upload(input, file);
+  expect(await screen.findByRole("alert")).toBeTruthy();
+  expect(read).toHaveBeenCalledTimes(2);
 });

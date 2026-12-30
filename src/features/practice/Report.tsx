@@ -1,9 +1,9 @@
-import { Shuffle, RotateCcw } from "lucide-react";
+import { RotateCcw } from "lucide-react";
 import type { Labels } from "../../app/preferences";
 import { Button, buttonVariants } from "../../app/ui/Button";
 import type { PracticeSession } from "../../domain/cloze/practice";
 import { retrySummary, summarize } from "../../domain/learning/report";
-import { startFresh } from "./draw";
+import { FreshDraw } from "./Analysis";
 import type { PracticeHistory } from "./session";
 
 import { percent, duration, Rates } from "./Rates";
@@ -128,10 +128,7 @@ export function Report({
         )}
       </section>
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" onClick={() => startFresh(plan, onStart)}>
-          <Shuffle aria-hidden />
-          {t.redraw}
-        </Button>
+        <FreshDraw key={report.id} plan={plan} onStart={onStart} t={t} />
         <Button variant="outline" onClick={() => onStart(plan)}>
           <RotateCcw aria-hidden />
           {t.replay}

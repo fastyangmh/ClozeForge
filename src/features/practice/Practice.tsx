@@ -1,6 +1,6 @@
-import { startFresh } from "./draw";
+import { FreshDraw } from "./Analysis";
 import type { PracticeSession } from "../../domain/cloze/practice";
-import { RotateCcw, Shuffle, ChevronLeft, ChevronRight } from "lucide-react";
+import { RotateCcw, ChevronLeft, ChevronRight } from "lucide-react";
 import { InlineAnswer, move } from "./InlineAnswer";
 import { Fragment, useEffect, useLayoutEffect, useRef } from "react";
 import { useStore } from "zustand";
@@ -193,14 +193,13 @@ export function Practice({
               <RotateCcw aria-hidden />
               {t.replay}
             </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => startFresh(plan, onStart)}
-            >
-              <Shuffle aria-hidden />
-              {t.redraw}
-            </Button>
+            <FreshDraw
+              key={session.id}
+              compact
+              plan={plan}
+              onStart={onStart}
+              t={t}
+            />
           </div>
         )}
       </div>

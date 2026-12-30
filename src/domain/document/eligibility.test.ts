@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
-import { createDocument, parseDocument } from "./document";
+import { parseDocument } from "./parse";
+import { createDocument } from "./document";
 import {
   defaultEligibility,
   eligibleRuns,
