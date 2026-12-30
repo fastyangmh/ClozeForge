@@ -1,3 +1,4 @@
+import { RevisionAction } from "./RevisionAction";
 import { useState } from "react";
 import type { Labels } from "../../app/preferences";
 import { Button } from "../../app/ui/Button";
@@ -61,9 +62,22 @@ export function ImportOptions({
         </div>
       )}
       <div className="flex gap-2 flex-wrap">
-        <Button disabled={busy} onClick={() => workspace.confirmImport(target)}>
-          {target ? t.updateDocument : t.createCopy}
-        </Button>
+        {target ? (
+          <RevisionAction
+            workspace={workspace}
+            id={target.id}
+            source={file.source}
+            versionId={target.versionId}
+            t={t}
+            disabled={busy}
+            label={t.updateDocument}
+            confirm={(preview) => workspace.confirmImport(target, preview)}
+          />
+        ) : (
+          <Button disabled={busy} onClick={() => workspace.confirmImport()}>
+            {t.createCopy}
+          </Button>
+        )}
         <Button
           disabled={busy}
           variant="outline"

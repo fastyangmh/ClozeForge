@@ -1,3 +1,8 @@
+import { analyzeRevision } from "../infrastructure/analysis";
+import {
+  matchesRevision,
+  type ProposedRevision,
+} from "../domain/document/document";
 import { createEditors } from "../features/library/editor";
 import { practiceRecency } from "../domain/learning/history";
 import { practiceSeed } from "../infrastructure/random";
@@ -231,10 +236,13 @@ export function createWorkspace(
     document: Document,
     settings: DrawSettings & { weakOnly?: boolean },
   ) {
-    const ignoredKeys = await storage.readIgnored(document.id);
+    const [latest, ignoredKeys] = await Promise.all([
+      storage.readDocument(document.id),
+      storage.readIgnored(document.id),
+    ]);
     const draw = drawValues(settings);
     return {
-      document,
+      document: latest,
       settings: { ...draw, ignoredKeys, weakOnly: settings.weakOnly ?? false },
       ...(draw.mode === "weakness" && {
         records: practice.history
@@ -306,7 +314,39 @@ export function createWorkspace(
       });
     }, true);
   }
-  function confirmImport(target?: DocumentSummary) {
+  async function previewRevision(
+    id: string,
+    source: string,
+    signal: AbortSignal,
+  ): Promise<ProposedRevision> {
+    const [doc, settings] = await Promise.all([
+      storage.readDocument(id),
+      documentSettings(id),
+    ]);
+    signal.throwIfAborted();
+    const entry = state.getState().entries.find((entry) => entry.id === id);
+    if (!entry || doc.version.id !== entry.versionId)
+      throw new Error("Document changed");
+    const session = practice.current.getState();
+    const known = new Set(entry.ignoredKeys);
+    for (const row of practice.history.getState().records)
+      if (row.documentId === id)
+        for (const result of row.results) known.add(result.key);
+    if (session?.plan.version.documentId === id)
+      for (const item of session.plan.items) known.add(item.key);
+    const preview = await analyzeRevision(
+      {
+        document: doc,
+        settings,
+        source,
+        archivedKeys: entry.archivedKeys ?? [],
+        knownKeys: [...known],
+      },
+      signal,
+    );
+    return { ...preview, versionId: doc.version.id, documentId: id, source };
+  }
+  function confirmImport(target?: DocumentSummary, preview?: ProposedRevision) {
     const proposal = state.getState().proposal;
     if (!proposal) return;
     const { file } = proposal;
@@ -314,11 +354,14 @@ export function createWorkspace(
       if (!target) return storage.create(file, defaults);
       await editors.ready(target.id);
       const { version } = await storage.readDocument(target.id);
-      if (version.id !== target.versionId)
+      if (
+        version.id !== target.versionId ||
+        !matchesRevision(preview, version, file.source)
+      )
         throw new Error("Document changed since preview");
       return storage.revise(version, undefined, file.source, {
-        name: file.name,
-        previousName: target.name,
+        rename: { name: file.name, previousName: target.name },
+        archivedKeys: preview?.archivedKeys,
       });
     }, true);
   }
@@ -424,6 +467,7 @@ export function createWorkspace(
     edit,
     readDocument: (id: string) => storage.readDocument(id),
     previewDraw,
+    previewRevision,
     prepareDraw,
     documentSettings,
     practiceSeed,

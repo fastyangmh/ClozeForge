@@ -1,3 +1,4 @@
+import type { RevisionInput } from "../domain/cloze/revision";
 import { defaultAmount } from "../domain/cloze/amount";
 import type { RuleResult, RuleStages } from "../domain/cloze/rules";
 import {
@@ -191,4 +192,14 @@ export async function analyzeBackup(
   signal.throwIfAborted();
   if (reply.kind !== "backup") throw new Error("Invalid backup");
   return reply.records;
+}
+
+export async function analyzeRevision(
+  input: RevisionInput,
+  signal: AbortSignal,
+) {
+  const result = await request({ kind: "revision", input }, signal);
+  signal.throwIfAborted();
+  if (result.kind !== "revision") throw new Error("Revision analysis failed");
+  return result.preview;
 }

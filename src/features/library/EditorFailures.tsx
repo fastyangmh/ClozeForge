@@ -34,7 +34,7 @@ export function EditorFailures({
             onClick={() =>
               editor.state.getState().status === "failed"
                 ? editor.flush()
-                : editor.save()
+                : editor.retry()
             }
           >
             {t.retryStorage}

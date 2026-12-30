@@ -1,3 +1,4 @@
+import { compareRevision, type RevisionInput } from "../domain/cloze/revision";
 import type { RuleProgress, RuleResult } from "../domain/cloze/rules";
 import { parseBackup } from "./backup-format";
 import { restoreRecords } from "./backup-records";
@@ -17,9 +18,15 @@ export type PracticeInput = DrawHistory & {
 export type AnalysisRequest =
   | { kind: "practice"; input: PracticeInput }
   | { kind: "candidates"; input: Omit<PracticeInput, "seed"> }
+  | { kind: "revision"; input: RevisionInput }
   | { kind: "backup"; text: string | ArrayBuffer };
 
 export function compute(job: AnalysisRequest, progress?: RuleProgress) {
+  if (job.kind === "revision")
+    return {
+      kind: "revision" as const,
+      preview: compareRevision(job.input, progress),
+    };
   if (job.kind === "backup")
     return {
       kind: "backup" as const,

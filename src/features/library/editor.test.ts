@@ -50,11 +50,16 @@ test("an explicit save can recover after a failed transaction and keeps the prev
   const editor = await workspace.editors.open(first.id);
   editor.change("Kafka");
   vi.spyOn(library, "revise").mockRejectedValueOnce(new Error("quota"));
-  await editor.save();
+  const preview = await workspace.previewRevision(
+    first.id,
+    "Kafka",
+    new AbortController().signal,
+  );
+  await editor.save(preview);
   expect(editor.state.getState().status).toBe("saveFailed");
   expect(await library.readDraft(first.id)).toBe("Kafka");
   expect(workspace.state.getState().note).toBe("Redis");
-  await editor.save();
+  await editor.retry();
   expect(workspace.state.getState().note).toBe("Kafka");
   expect(first.version.source).toBe("Redis");
   expect(await library.readDraft(first.id)).toBeUndefined();
@@ -110,6 +115,11 @@ test("a draft conflict blocks only its own import target", async () => {
   );
   await workspace.confirmImport(
     workspace.state.getState().entries.find((d) => d.id === two.id),
+    await workspace.previewRevision(
+      two.id,
+      "Updated",
+      new AbortController().signal,
+    ),
   );
   expect((await library.readDocument(two.id)).version.source).toBe("Updated");
   expect(editor.state.getState()).toMatchObject({

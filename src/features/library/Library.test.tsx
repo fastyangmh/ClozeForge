@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
+import { beginPractice } from "../practice/session";
+import { startPractice } from "../../domain/cloze/practice";
 import { Database, LocalLibrary } from "../../infrastructure/database";
 import { createWorkspace } from "../../app/workspace";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import { drawValues, usePreferences } from "../../app/preferences";
@@ -352,7 +354,10 @@ test("reimport suggests updating the matching name, supports a chosen target, an
   const target = await screen.findByLabelText("Import as");
   expect(target).toHaveProperty("value", one.id);
   await user.selectOptions(target, two.id);
-  await user.click(screen.getByRole("button", { name: "Update document" }));
+  await user.click(screen.getByRole("button", { name: "Preview changes" }));
+  await user.click(
+    await screen.findByRole("button", { name: "Update document" }),
+  );
   await screen.findByDisplayValue("New");
   expect((await library.readDocument(two.id)).version).toMatchObject({
     revision: 2,
@@ -362,7 +367,10 @@ test("reimport suggests updating the matching name, supports a chosen target, an
   await upload("Renamed.md", "Redis");
   expect(await screen.findByText(/another name/)).toBeTruthy();
   await user.selectOptions(screen.getByLabelText("Import as"), one.id);
-  await user.click(screen.getByRole("button", { name: "Update document" }));
+  await user.click(screen.getByRole("button", { name: "Preview changes" }));
+  await user.click(
+    await screen.findByRole("button", { name: "Update document" }),
+  );
   await screen.findByRole("button", { name: "Open Renamed.md" });
   expect(await library.readDocument(one.id)).toEqual(one);
   await upload("Other.md", "Delta");
@@ -418,7 +426,75 @@ test("a UTF-16 file identified by its BOM opens and local edits preserve untouch
   );
   const field = screen.getByLabelText("Document source");
   await user.type(field, "!");
-  await user.click(screen.getByRole("button", { name: "Save changes" }));
+  await user.click(screen.getByRole("button", { name: "Preview changes" }));
+  await user.click(await screen.findByRole("button", { name: "Save changes" }));
   await screen.findByText("Revision 2");
   expect(workspace.state.getState().note).toBe(source + "!");
+});
+
+test("preview reports distinct changes before committing, archives a studied Word and matches an exact return after backup", async () => {
+  const library = new LocalLibrary(new Database());
+  const first = await library.create({
+    name: "Study",
+    source: "# Old\n\nProducer Kafka Redis",
+  });
+  const session = beginPractice(
+    startPractice(first, 1, { amount: { kind: "all" } })!,
+  );
+  session.reveal(session.items.find((item) => item.answer === "Kafka")!);
+  await library.writePractice({ kind: "complete", report: session.finish()! });
+  const workspace = createWorkspace(library);
+  await workspace.load();
+  history.replaceState(null, "", "/#/document/" + first.id);
+  const view = render(<App initialWorkspace={workspace} />);
+  const user = userEvent.setup();
+  const press = async (name: string) =>
+    user.click(await screen.findByRole("button", { name }));
+  await press("Edit Markdown");
+  const editor = screen.getByLabelText("Document source");
+  await user.clear(editor);
+  await user.paste("# New\n\n**Producer** Queue redis");
+  await press("Preview changes");
+  const preview = await screen.findByRole("region", {
+    name: "Revision preview",
+  });
+  for (const count of ["Retained 1", "Added 1", "Removed 2", "Uncertain 1"])
+    expect(preview.textContent).toContain(count);
+  expect(await library.readDocument(first.id)).toEqual(first);
+  await press("Save changes");
+  await screen.findByText("Revision 2");
+  await waitFor(() =>
+    expect(screen.getByText("Kafka").closest("li")?.textContent).toContain(
+      "Archived",
+    ),
+  );
+  view.unmount();
+  const copy = new LocalLibrary(new Database("copy"));
+  await (await copy.previewBackup(await workspace.exportBackup())).replace();
+  const restored = createWorkspace(copy);
+  await restored.load();
+  render(<App initialWorkspace={restored} />);
+  await waitFor(() =>
+    expect(screen.getByText("Kafka").closest("li")?.textContent).toContain(
+      "Archived",
+    ),
+  );
+  await press("Edit Markdown");
+  const field = screen.getByLabelText("Document source");
+  await user.clear(field);
+  await user.paste("Kafka");
+  await press("Preview changes");
+  expect(
+    (await screen.findByRole("region", { name: "Revision preview" }))
+      .textContent,
+  ).toContain("Retained 1");
+  await press("Save changes");
+  await screen.findByText("Revision 3");
+  expect(await screen.findByText("Forgetting count 1")).toBeTruthy();
+  await waitFor(() =>
+    expect(
+      screen.getByText("Kafka", { selector: "strong" }).closest("li")
+        ?.textContent,
+    ).not.toContain("Archived"),
+  );
 });

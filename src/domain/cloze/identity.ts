@@ -18,7 +18,7 @@ export function parseItemKey(key: string, documentId?: string) {
       answer &&
       itemKey(id, type, answer) === key
     )
-      return { key, answer, type } as const;
+      return { key, answer, type, documentId: id } as const;
   }
   throw new Error("Invalid Practice Item key");
 }

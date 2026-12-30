@@ -77,6 +77,7 @@ const document = z.strictObject({
   sourceLength: count,
   excerpt: text,
   draw: z.optional(draw),
+  archivedKeys: z.optional(ignoredKeys),
   ignoredKeys: z.optional(ignoredKeys),
 });
 const version = z.strictObject({

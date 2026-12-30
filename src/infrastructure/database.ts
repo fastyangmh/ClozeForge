@@ -32,6 +32,7 @@ import { Dexie, liveQuery, type Table } from "dexie";
 import {
   createDocument,
   reviseDocument,
+  obsoleteVersions,
   type DocumentVersion,
 } from "../domain/document/document";
 import type {
@@ -100,6 +101,24 @@ export class Database extends Dexie {
     this.version(5).stores({
       editorDrafts: "[documentId+versionId+token],&documentId",
     });
+    this.version(6).stores({ plans: "id,plan.version.id" });
+  }
+
+  async prune(documentId: string) {
+    const ids = await this.versions
+      .where("[documentId+revision]")
+      .between([documentId, 0], [documentId, Infinity])
+      .reverse()
+      .primaryKeys();
+    if (ids.length <= 6) return;
+    // Both history and progress retain their immutable Practice Session plan.
+    const references = await this.plans
+      .where("plan.version.id")
+      .anyOf(ids)
+      .uniqueKeys();
+    await this.versions.bulkDelete(
+      obsoleteVersions(ids, new Set(references.map(String))),
+    );
   }
   async indexClosedRounds(records: readonly RecordedEvents[]) {
     await this.closedRounds.bulkPut(
@@ -337,10 +356,13 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
     this.savedPlan = undefined;
     const stored = await this.db.transaction(
       "rw",
-      plans,
-      progress,
-      this.db.history,
-      this.db.replacements,
+      [
+        plans,
+        progress,
+        this.db.history,
+        this.db.replacements,
+        this.db.versions,
+      ],
       async (tx) => {
         await this.checkGeneration();
         const prior = await this.db.history.get({ id });
@@ -355,7 +377,11 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
           return id;
         } else {
           await progress.delete(id);
-          if (!prior) await plans.delete(id);
+          if (!prior) {
+            const removed = await plans.get(id);
+            await plans.delete(id);
+            if (removed) await this.db.prune(removed.plan.version.documentId);
+          }
         }
       },
     );
@@ -589,13 +615,17 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
     base: DocumentVersion,
     previousToken: string | undefined,
     source: string,
-    rename?: { name: string; previousName: string },
+    options?: {
+      rename?: { name: string; previousName: string };
+      archivedKeys?: string[] | undefined;
+    },
   ) {
     const { documents, versions, editorDrafts, replacements } = this.db;
     const id = base.documentId;
+    const rename = options?.rename;
     return this.db.transaction(
       "rw",
-      [documents, versions, editorDrafts, replacements],
+      [documents, versions, editorDrafts, replacements, this.db.plans],
       async () => {
         await this.checkGeneration();
         const entry = await documents.get(id);
@@ -608,10 +638,14 @@ export class LocalLibrary implements LibraryStorage, PracticeStorage {
         )
           throw new Error("Document or draft changed");
         const version = reviseDocument(base, source, newId());
-        if (version !== base) await versions.add(version);
+        if (version !== base) {
+          await versions.add(version);
+          await this.db.prune(id);
+        }
         await documents.update(id, {
           versionId: version.id,
           name: rename?.name.trim() || entry.name,
+          ...(options?.archivedKeys && { archivedKeys: options.archivedKeys }),
           openedAt: Date.now(),
           ...sourceSummary(source),
         });

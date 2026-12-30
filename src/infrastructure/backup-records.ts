@@ -36,7 +36,7 @@ function byId<T extends { id: string }>(rows: T[]) {
   return map;
 }
 
-function checkIgnored(documentId: string, keys: readonly string[]) {
+function checkKeys(documentId: string, keys: readonly string[]) {
   const unique = new Set(keys);
   check(unique.size === keys.length);
   for (const key of keys) parseItemKey(key, documentId);
@@ -49,7 +49,7 @@ type Items = PracticeSession["items"];
 // so that a different segmenter never gets to redraw a saved selection.
 function checkSelection(plan: PracticeSession) {
   const { items, tree, eligibility, version } = plan;
-  const ignored = checkIgnored(version.documentId, plan.ignoredKeys);
+  const ignored = checkKeys(version.documentId, plan.ignoredKeys);
   const marks = new Map<string, string>();
   if (selectsTypeWithoutExtraction(plan, "custom"))
     for (const { answer, occurrence } of manualMarks(tree, eligibility)) {
@@ -217,7 +217,8 @@ export function restoreRecords(data: Backup) {
       version?.documentId === doc.id &&
         version.source.length === doc.sourceLength,
     );
-    checkIgnored(doc.id, doc.ignoredKeys ?? []);
+    checkKeys(doc.id, doc.ignoredKeys ?? []);
+    checkKeys(doc.id, doc.archivedKeys ?? []);
     if (!doc.name.trim()) doc.name = pastedName(version.source);
   }
   const edited = new Set<string>();

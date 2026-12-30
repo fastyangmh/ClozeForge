@@ -22,7 +22,7 @@ test("an imported copy keeps its own identity and immutable version after renami
   await library.favorite(original.id, true);
   db.close();
   await db.open();
-  expect(db.verno).toBe(5);
+  expect(db.verno).toBe(6);
   const saved = await library.open(original.id);
   expect(saved.version).toEqual(original.version);
   expect(Object.isFrozen(saved.version)).toBe(true);
