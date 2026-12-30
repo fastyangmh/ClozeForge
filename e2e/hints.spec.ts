@@ -16,7 +16,7 @@ for (const locale of ["en", "zh-TW"]) {
       await page
         .getByRole("button", { name: zh ? "開始練習" : "Start practice" })
         .click();
-      const answer = page.getByRole("textbox");
+      const answer = page.getByRole("article").getByRole("textbox");
       const hint = page.getByRole("button", { name: zh ? "提示" : "Hint" });
       await answer.fill("Co");
       await hint.click();
@@ -86,7 +86,7 @@ test("a hint stays above the floating controls on a narrow screen", async ({
         "the ".repeat(300),
     );
   await page.getByRole("button", { name: "Start practice" }).click();
-  const answer = page.getByRole("textbox");
+  const answer = page.getByRole("article").getByRole("textbox");
   await answer.focus();
   await answer.evaluate((node) => {
     const top = document.querySelector("footer")!.getBoundingClientRect().top;

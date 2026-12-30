@@ -12,7 +12,7 @@ for (const locale of ["en", "zh-TW"]) {
     await page
       .getByRole("button", { name: zh ? "開始練習" : "Start practice" })
       .click();
-    const answers = page.getByRole("textbox");
+    const answers = page.getByRole("article").getByRole("textbox");
     const reveal = page.getByRole("button", {
       name: zh ? "公布答案" : "Reveal answer",
     });

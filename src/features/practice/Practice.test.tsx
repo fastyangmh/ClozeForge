@@ -25,7 +25,9 @@ test("an empty or excluded note stays in the Library with no session", async () 
   await user.click(screen.getByRole("textbox"));
   await user.paste("# Heading only");
   await user.click(start);
-  expect(screen.getByRole("alert").textContent).toMatch(/no eligible words/i);
+  expect((await screen.findByRole("alert")).textContent).toMatch(
+    /no eligible words/i,
+  );
   expect(screen.getByRole("heading", { name: "Library" })).toBeTruthy();
 });
 
@@ -168,7 +170,7 @@ test("turning off only the Chinese stop words makes 的 eligible while 'the' sta
   await user.type(screen.getByRole("textbox"), "the 的");
   const start = screen.getByRole("button", { name: "Start practice" });
   await user.click(start);
-  expect(screen.getByRole("alert")).toBeTruthy();
+  expect(await screen.findByRole("alert")).toBeTruthy();
   await user.click(screen.getByText("Word filters"));
   await user.click(
     screen.getByRole("checkbox", { name: "Skip common Chinese words" }),
@@ -269,7 +271,9 @@ async function twoItems() {
     "Redis Kafka 快取 MySQL Git Rust Nginx Vim Swift Java\n\nRedis",
   );
   await user.click(screen.getByRole("button", { name: "Start practice" }));
-  const [first, second, repeat] = await screen.findAllByRole("textbox");
+  const [first, second, repeat] = await screen.findAllByRole("textbox", {
+    name: /^Answer \d+$/,
+  });
   if (!first || !second || !repeat) throw new Error("Missing Occurrence");
   return { user, first, second, repeat };
 }
@@ -374,7 +378,9 @@ test("a hint beside a repeated blank keeps focus and the full draft while the ke
   render(<App />);
   await user.type(screen.getByRole("textbox"), "Consumer Consumer");
   await user.click(screen.getByRole("button", { name: "Start practice" }));
-  const [first, second] = await screen.findAllByRole("textbox");
+  const [first, second] = await screen.findAllByRole("textbox", {
+    name: "Answer",
+  });
   const hints = screen.getAllByRole("button", { name: "Hint" });
   await user.type(second!, "Co");
   await user.click(hints[1]!);
@@ -427,7 +433,7 @@ test("revealing an unanswered item restores every eligible Occurrence and offers
   await user.click(screen.getByRole("textbox"));
   await user.paste("Re**dis** and Redis");
   await user.click(screen.getByRole("button", { name: "Start practice" }));
-  const [first] = await screen.findAllByRole("textbox");
+  const [first] = await screen.findAllByRole("textbox", { name: "Answer" });
   await user.click(first!);
   await user.keyboard("{Alt>}r{/Alt}");
   expect(screen.queryByRole("textbox")).toBeNull();

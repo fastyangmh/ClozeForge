@@ -1,23 +1,24 @@
 import { practiceSeed } from "../../infrastructure/random";
 import { FilterOptions } from "./FilterOptions";
-import { createDocument } from "../../domain/document/document";
+import type { Workspace } from "../../app/workspace";
+import { Documents } from "./Documents";
 import {
   startPractice,
   type PracticeSession,
 } from "../../domain/cloze/practice";
-import { useStore, type StoreApi } from "zustand";
-import { useEffect, useRef, useState } from "react";
+import { useStore } from "zustand";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { ArrowRight, FileText, LockKeyhole, Upload } from "lucide-react";
 import { Button, buttonVariants } from "../../app/ui/Button";
 import { MarkdownSelection } from "./MarkdownSelection";
 import { usePreferences, type Labels } from "../../app/preferences";
 
 export function Library({
-  draft,
+  workspace,
   t,
   onStart,
 }: {
-  draft: StoreApi<string>;
+  workspace: Workspace;
   t: Labels;
   onStart: (session: PracticeSession) => void;
 }) {
@@ -29,35 +30,55 @@ export function Library({
     grading,
     setGrading,
   } = usePreferences();
-  const note = useStore(draft);
+  const {
+    note,
+    current,
+    entries,
+    busy: writing,
+    preferences,
+  } = useStore(workspace.state);
+  const fileName = useRef("");
+  const editor = useRef<HTMLTextAreaElement>(null);
   const [reader] = useState(() => new FileReader());
   const fileInput = useRef<HTMLInputElement>(null);
   const [noWords, setNoWords] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [reading, setReading] = useState(false);
+  const busy = reading || writing;
 
+  const onLoad = useEffectEvent(() => {
+    void workspace.save(t, {
+      name: fileName.current,
+      source: String(reader.result),
+    });
+  });
   useEffect(() => {
     const controller = new AbortController();
     const options = { signal: controller.signal };
-    reader.addEventListener(
-      "load",
-      () => draft.setState(String(reader.result)),
-      options,
-    );
+    reader.addEventListener("load", () => onLoad(), options);
     reader.addEventListener("error", () => setFailed(true), options);
-    reader.addEventListener("loadend", () => setBusy(false), options);
+    reader.addEventListener("loadend", () => setReading(false), options);
     return () => {
       controller.abort();
       reader.abort();
     };
-  }, [draft, reader]);
+  }, [reader]);
 
-  function start() {
+  function replaceDraft() {
+    return !!current || !note || window.confirm(t.replace);
+  }
+
+  async function open(id: string) {
+    if (!replaceDraft()) return;
+    setNoWords(false);
+    setFailed(false);
+    if (await workspace.open(id)) editor.current?.focus();
+  }
+
+  async function start() {
     const seed = practiceSeed();
-    const document = createDocument(
-      crypto.getRandomValues(new Uint32Array(4)).join("-"),
-      note,
-    );
+    const document = await workspace.save(t);
+    if (!document || !editor.current) return;
     const session = startPractice(document, seed, {
       eligibility,
       stopWords,
@@ -75,23 +96,28 @@ export function Library({
       setFailed(true);
       return;
     }
-    if (note && !window.confirm(t.replace)) return;
+    if (!replaceDraft()) return;
     setNoWords(false);
     setFailed(false);
-    setBusy(true);
+    fileName.current = file.name;
+    setReading(true);
     reader.readAsText(file);
   }
 
   return (
     <>
-      <div className="relative">
-        <p className="text-muted lg:pr-52">{t.intro}</p>
-        <img
-          className="absolute right-0 bottom-[-12px] hidden w-48 lg:block"
-          src="./books.svg"
-          alt=""
-        />
-      </div>
+      {entries.length ? (
+        <Documents workspace={workspace} onOpen={open} t={t} busy={busy} />
+      ) : (
+        <div className="relative">
+          <p className="text-muted lg:pr-52">{t.intro}</p>
+          <img
+            className="absolute right-0 bottom-[-12px] hidden w-48 lg:block"
+            src="./books.svg"
+            alt=""
+          />
+        </div>
+      )}
       <section className="mt-8 rounded-2xl border border-line bg-panel shadow-[0_4px_18px_-8px_#1a47341a]">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3 sm:px-6">
           <label
@@ -130,13 +156,14 @@ export function Library({
         )}
         <textarea
           className="block min-h-60 w-full resize-y p-4 font-mono text-base leading-7 placeholder:text-muted focus-visible:-outline-offset-3 sm:min-h-72 sm:p-6"
+          ref={editor}
           id="markdown"
           readOnly={busy}
           placeholder={t.placeholder}
           value={note}
           onChange={(event) => {
             setNoWords(false);
-            draft.setState(event.target.value);
+            workspace.edit(event.target.value);
           }}
         />
         <MarkdownSelection
@@ -198,10 +225,27 @@ export function Library({
             {note.length} {t.characters}
           </span>
           <div className="flex flex-wrap items-center justify-end gap-2">
+            {current && (
+              <span className="text-sm text-primary">{t.savedNote}</span>
+            )}
+            {!current && note.trim() && (
+              <Button
+                disabled={busy}
+                variant="outline"
+                onClick={() => workspace.save(t)}
+              >
+                {t.saveNote}
+              </Button>
+            )}
             {note.trim() && !busy && (
               <a
                 className={buttonVariants({ variant: "ghost" })}
                 href="#/document"
+                onClick={async (event) => {
+                  event.preventDefault();
+                  if ((await workspace.save(t)) && editor.current)
+                    location.assign("#/document");
+                }}
               >
                 {t.open}
               </a>
@@ -212,12 +256,20 @@ export function Library({
             </Button>
           </div>
         </div>
+        {!current && note.trim() && (
+          <p className="px-6 pb-4 text-sm text-muted">{t.unsaved}</p>
+        )}
         {noWords && (
           <p className="px-6 pb-4 text-sm" role="alert">
             {t.noWords}
           </p>
         )}
       </section>
+      {preferences === "saved" && (
+        <p className="mt-4 text-center text-sm text-primary">
+          {t.savedPreferences}
+        </p>
+      )}
       <p className="mt-5 flex items-center justify-center gap-2 text-sm text-muted">
         <LockKeyhole size={15} aria-hidden />
         {t.privacy}

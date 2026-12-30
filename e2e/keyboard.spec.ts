@@ -33,7 +33,7 @@ for (const locale of ["en", "zh-TW"]) {
         .getByRole("button", { name: zh ? "開始練習" : "Start practice" })
         .press("Enter");
       await expect(page.getByRole("navigation")).toBeHidden();
-      const fields = page.getByRole("textbox");
+      const fields = page.getByRole("article").getByRole("textbox");
       await expect(fields).toHaveCount(3);
       const first = fields.first(),
         second = fields.nth(1);
@@ -95,8 +95,8 @@ test("auto-advance keeps the next input visible after many repeated Occurrences 
         "the ".repeat(500),
     );
   await page.getByRole("button", { name: "Start practice" }).click();
-  await page.getByRole("textbox").first().fill("Redis");
-  const field = page.getByRole("textbox");
+  await page.getByRole("article").getByRole("textbox").first().fill("Redis");
+  const field = page.getByRole("article").getByRole("textbox");
   await expect(field).toBeFocused();
   await expect(field).toBeInViewport({ ratio: 1 });
   await page.keyboard.type("wrong");
@@ -126,7 +126,7 @@ test("expanded error feedback cannot cover a directly focused blank", async ({
         "the ".repeat(300),
     );
   await page.getByRole("button", { name: "Start practice" }).click();
-  const field = page.getByRole("textbox").first();
+  const field = page.getByRole("article").getByRole("textbox").first();
   await field.evaluate((input) => {
     const top = document.querySelector("footer")!.getBoundingClientRect().top;
     window.scrollBy(0, input.getBoundingClientRect().bottom - top + 2);

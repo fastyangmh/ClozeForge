@@ -1,0 +1,87 @@
+import { preferenceValues, usePreferences } from "../app/preferences";
+import { afterEach, beforeEach, expect, test } from "vitest";
+import { Database, LocalLibrary } from "./database";
+
+const db = new Database("library-test");
+const library = new LocalLibrary(db);
+beforeEach(async () => {
+  await db.open();
+});
+afterEach(async () => {
+  await db.delete();
+});
+
+test("an imported copy keeps its own identity and immutable version after renaming, favoriting and reopening the database", async () => {
+  const source = "# 快取\r\n\r\nRedis\n";
+  const original = await library.create("cache.md", source);
+  expect(original.id).not.toBe(original.version.id);
+  expect(original.version.documentId).toBe(original.id);
+  await library.rename(original.id, "Local cache");
+  await library.favorite(original.id, true);
+  db.close();
+  await db.open();
+  expect(db.verno).toBe(1);
+  const saved = await library.open(original.id);
+  expect(saved.version).toEqual(original.version);
+  expect(Object.isFrozen(saved.version)).toBe(true);
+  expect(await library.list()).toMatchObject([
+    {
+      id: original.id,
+      name: "Local cache",
+      favorite: true,
+      versionId: original.version.id,
+    },
+  ]);
+});
+
+test("two chosen same-name copies have separate identities and exact matches require equal source", async () => {
+  const first = await library.create("note.md", "Redis");
+  const second = await library.create("note.md", "Kafka");
+  expect(first.id).not.toBe(second.id);
+  expect(first.version.id).not.toBe(second.version.id);
+  expect(await library.match("note.md", "Kafka")).toEqual({
+    kind: "exact",
+    id: second.id,
+  });
+  expect(await library.match("note.md", "Other")).toEqual({ kind: "name" });
+  expect(await library.match("new.md", "Redis")).toEqual({ kind: "source" });
+  expect(await library.match("new.md", "Other")).toEqual({ kind: "new" });
+  await library.rename(second.id, "Queue");
+  expect((await library.open(first.id)).version.source).toBe("Redis");
+  expect((await library.list()).map((d) => d.name).sort()).toEqual([
+    "Queue",
+    "note.md",
+  ]);
+});
+
+test("failed version creation rolls back its metadata and invalid targets do not create rows", async () => {
+  const fail = () => {
+    throw new Error("Interrupted");
+  };
+  db.versions.hook("creating", fail);
+  try {
+    await expect(library.create("note.md", "test")).rejects.toThrow(
+      "Interrupted",
+    );
+  } finally {
+    db.versions.hook("creating").unsubscribe(fail);
+  }
+  expect(await library.list()).toEqual([]);
+  await expect(library.open("missing")).rejects.toThrow();
+  await expect(library.rename("missing", " ")).rejects.toThrow();
+  await expect(library.favorite("missing", true)).rejects.toThrow();
+});
+
+test("language, theme and the practice defaults survive a database reopen without serializing actions", async () => {
+  const values = preferenceValues(usePreferences.getInitialState());
+  const next = {
+    ...values,
+    theme: "dark",
+    language: "zh-TW",
+    grading: { ...values.grading, strict: true },
+  } as const;
+  await library.savePreferences(next);
+  db.close();
+  await db.open();
+  expect(await library.loadPreferences()).toEqual(next);
+});
